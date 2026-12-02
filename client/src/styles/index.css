@@ -1,0 +1,77 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --elara-forest: #193c32;
+  --elara-dark: #102b24;
+  --elara-ivory: #f8f6f1;
+  --elara-cream: #eee9df;
+  --elara-gold: #c4a36a;
+  --elara-charcoal: #252823;
+  --elara-white: #ffffff;
+  --elara-muted: #77766f;
+  --elara-hairline: rgba(25, 60, 50, 0.14);
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: var(--elara-ivory);
+    color: var(--elara-charcoal);
+  }
+
+  body {
+    overflow-x: hidden;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: 'Playfair Display', Georgia, serif;
+    letter-spacing: -0.01em;
+  }
+
+  /* Accessible keyboard focus ring aligned with brand palette */
+  :focus-visible {
+    outline: 2px solid #c4a36a;
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .elara-container {
+    @apply mx-auto w-full max-w-editorial px-5 sm:px-8 lg:px-12;
+  }
+
+  .elara-section {
+    @apply py-16 sm:py-20 lg:py-28;
+  }
+
+  .elara-hairline {
+    border-color: rgba(25, 60, 50, 0.14);
+  }
+
+  .elara-hairline-gold {
+    border-color: rgba(196, 163, 106, 0.35);
+  }
+
+  .elara-eyebrow {
+    @apply font-ui text-xs font-medium tracking-[0.18em] uppercase text-elara-gold;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

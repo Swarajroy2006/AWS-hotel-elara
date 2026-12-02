@@ -1,0 +1,65 @@
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { ROUTES } from '../constants/routes.js';
+import PublicLayout from '../layouts/PublicLayout.jsx';
+import AuthLayout from '../layouts/AuthLayout.jsx';
+import AdminLayout from '../layouts/AdminLayout.jsx';
+import GuestLayout from '../layouts/GuestLayout.jsx';
+
+import HomePage from '../pages/public/HomePage.jsx';
+import RoomsPage from '../pages/public/RoomsPage.jsx';
+import RoomDetailsPage from '../pages/public/RoomDetailsPage.jsx';
+import FacilitiesPage from '../pages/public/FacilitiesPage.jsx';
+import DiningPage from '../pages/public/DiningPage.jsx';
+import AboutPage from '../pages/public/AboutPage.jsx';
+import ContactPage from '../pages/public/ContactPage.jsx';
+import NotFoundPage from '../pages/public/NotFoundPage.jsx';
+
+import LoginPage from '../pages/auth/LoginPage.jsx';
+import RegisterPage from '../pages/auth/RegisterPage.jsx';
+import ForgotPasswordPage from '../pages/auth/ForgotPasswordPage.jsx';
+
+import AdminDashboardPage from '../pages/admin/AdminDashboardPage.jsx';
+import GuestAccountPage from '../pages/booking/GuestAccountPage.jsx';
+
+/**
+ * Application route configuration.
+ * Separates Public Website, Auth UI Preparation, Guest Portal Shell, and Admin Console Shell.
+ */
+export function AppRouter() {
+  return (
+    <Routes>
+      {/* Public Hotel Website */}
+      <Route element={<PublicLayout />}>
+        <Route path={ROUTES.HOME} element={<HomePage />} />
+        <Route path={ROUTES.ROOMS} element={<RoomsPage />} />
+        <Route path={ROUTES.ROOM_DETAILS} element={<RoomDetailsPage />} />
+        <Route path={ROUTES.FACILITIES} element={<FacilitiesPage />} />
+        <Route path={ROUTES.DINING} element={<DiningPage />} />
+        <Route path={ROUTES.ABOUT} element={<AboutPage />} />
+        <Route path={ROUTES.CONTACT} element={<ContactPage />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Route>
+
+      {/* Authentication UI Preparation (Cognito integration in Phase 2) */}
+      <Route element={<AuthLayout />}>
+        <Route path={ROUTES.LOGIN} element={<LoginPage />} />
+        <Route path={ROUTES.REGISTER} element={<RegisterPage />} />
+        <Route path={ROUTES.FORGOT_PASSWORD} element={<ForgotPasswordPage />} />
+      </Route>
+
+      {/* Guest & Admin Layout Foundations */}
+      <Route element={<GuestLayout />}>
+        <Route path={ROUTES.GUEST_ACCOUNT} element={<GuestAccountPage />} />
+      </Route>
+
+      <Route element={<AdminLayout />}>
+        <Route path={ROUTES.ADMIN_DASHBOARD} element={<AdminDashboardPage />} />
+      </Route>
+
+      {/* Legacy redirect fallback */}
+      <Route path="/home" element={<Navigate to={ROUTES.HOME} replace />} />
+    </Routes>
+  );
+}
+
+export default AppRouter;

@@ -1,0 +1,282 @@
+import { useState } from 'react';
+import { Clock, Mail, MapPin, Phone } from 'lucide-react';
+import { HOTEL_INFO } from '../../constants/hotelInfo.js';
+import { submitContactInquiry } from '../../services/api/hotelService.js';
+import SectionHeader from '../../components/common/SectionHeader.jsx';
+import Button from '../../components/common/Button.jsx';
+import StatusBanner from '../../components/common/StatusBanner.jsx';
+
+const INITIAL_FORM = {
+  fullName: '',
+  email: '',
+  phone: '',
+  topic: 'Suite Reservation Inquiry',
+  message: '',
+};
+
+/**
+ * Contact Page (/contact) with accessible inquiry form prepared for Phase 2 backend,
+ * property coordinates, concierge contacts, map placeholder, and social links.
+ */
+function ContactPage() {
+  const [form, setForm] = useState(INITIAL_FORM);
+  const [errors, setErrors] = useState({});
+  const [submitting, setSubmitting] = useState(false);
+  const [submissionStatus, setSubmissionStatus] = useState(null);
+
+  const validate = () => {
+    const next = {};
+    if (!form.fullName.trim()) next.fullName = 'Please enter your full name.';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+      next.email = 'Please provide a valid email address.';
+    }
+    if (form.message.trim().length < 15) {
+      next.message = 'Please share a brief note (at least 15 characters).';
+    }
+    setErrors(next);
+    return Object.keys(next).length === 0;
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    setSubmissionStatus(null);
+    if (!validate()) return;
+
+    setSubmitting(true);
+    try {
+      const result = await submitContactInquiry(form);
+      setSubmissionStatus(result);
+      if (result.delivered) {
+        setForm(INITIAL_FORM);
+      }
+    } catch {
+      setSubmissionStatus({
+        delivered: false,
+        message: 'Unable to reach the concierge endpoint right now. Please try again later.',
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="pt-28 pb-20 sm:pt-32">
+      <section className="border-b elara-hairline pb-12">
+        <div className="elara-container">
+          <SectionHeader
+            eyebrow="Concierge & Inquiries"
+            title="We are here to shape your stay."
+            description="Reach our concierge team regarding suite preferences, private celebrations, dietary arrangements, or airport transfers."
+          />
+        </div>
+      </section>
+
+      <section className="pt-12">
+        <div className="elara-container grid gap-12 lg:grid-cols-12">
+          {/* Contact Form */}
+          <div className="lg:col-span-7">
+            <form
+              onSubmit={handleSubmit}
+              noValidate
+              className="rounded-sm border elara-hairline bg-white p-6 sm:p-10 space-y-6"
+            >
+              <div>
+                <h2 className="font-display text-2xl text-elara-dark">Send a Message</h2>
+                <p className="mt-1 text-sm text-elara-muted">
+                  Prepared for direct Express backend submission in Phase 2.
+                </p>
+              </div>
+
+              <div className="grid gap-5 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="contact-name"
+                    className="mb-1.5 block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted"
+                  >
+                    Full Name *
+                  </label>
+                  <input
+                    id="contact-name"
+                    type="text"
+                    value={form.fullName}
+                    onChange={(e) => setForm({ ...form, fullName: e.target.value })}
+                    placeholder="Claire Beaumont"
+                    aria-invalid={Boolean(errors.fullName)}
+                    className="w-full rounded-sm border border-elara-forest/20 bg-elara-ivory/50 px-3.5 py-2.5 text-sm text-elara-dark"
+                    required
+                  />
+                  {errors.fullName && (
+                    <p className="mt-1 text-xs text-red-700">{errors.fullName}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="contact-email"
+                    className="mb-1.5 block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted"
+                  >
+                    Email Address *
+                  </label>
+                  <input
+                    id="contact-email"
+                    type="email"
+                    value={form.email}
+                    onChange={(e) => setForm({ ...form, email: e.target.value })}
+                    placeholder="claire@example.com"
+                    aria-invalid={Boolean(errors.email)}
+                    className="w-full rounded-sm border border-elara-forest/20 bg-elara-ivory/50 px-3.5 py-2.5 text-sm text-elara-dark"
+                    required
+                  />
+                  {errors.email && <p className="mt-1 text-xs text-red-700">{errors.email}</p>}
+                </div>
+              </div>
+
+              <div className="grid gap-5 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="contact-phone"
+                    className="mb-1.5 block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted"
+                  >
+                    Phone (Optional)
+                  </label>
+                  <input
+                    id="contact-phone"
+                    type="tel"
+                    value={form.phone}
+                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                    placeholder="+1 (555) 000-0000"
+                    className="w-full rounded-sm border border-elara-forest/20 bg-elara-ivory/50 px-3.5 py-2.5 text-sm text-elara-dark"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="contact-topic"
+                    className="mb-1.5 block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted"
+                  >
+                    Inquiry Topic
+                  </label>
+                  <select
+                    id="contact-topic"
+                    value={form.topic}
+                    onChange={(e) => setForm({ ...form, topic: e.target.value })}
+                    className="w-full rounded-sm border border-elara-forest/20 bg-elara-ivory/50 px-3.5 py-2.5 text-sm text-elara-dark"
+                  >
+                    <option>Suite Reservation Inquiry</option>
+                    <option>Veranda Dining & Private Tables</option>
+                    <option>Botanical Spa Appointments</option>
+                    <option>Retreats & Atelier Gatherings</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="contact-message"
+                  className="mb-1.5 block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted"
+                >
+                  Message *
+                </label>
+                <textarea
+                  id="contact-message"
+                  rows={5}
+                  value={form.message}
+                  onChange={(e) => setForm({ ...form, message: e.target.value })}
+                  placeholder="Share preferred travel dates, suite wishes, or special requests..."
+                  aria-invalid={Boolean(errors.message)}
+                  className="w-full rounded-sm border border-elara-forest/20 bg-elara-ivory/50 px-3.5 py-2.5 text-sm text-elara-dark"
+                  required
+                />
+                {errors.message && (
+                  <p className="mt-1 text-xs text-red-700">{errors.message}</p>
+                )}
+              </div>
+
+              <Button type="submit" variant="primary" size="lg" disabled={submitting}>
+                {submitting ? 'Validating…' : 'Send Inquiry'}
+              </Button>
+
+              {submissionStatus && (
+                <StatusBanner
+                  title={submissionStatus.delivered ? 'Inquiry Sent' : 'Phase 1 Form Validation'}
+                >
+                  {submissionStatus.message}
+                </StatusBanner>
+              )}
+            </form>
+          </div>
+
+          {/* Address, Direct Contacts & Map Placeholder */}
+          <aside className="lg:col-span-5 space-y-6">
+            <div className="rounded-sm border elara-hairline bg-white p-6 sm:p-8 space-y-5">
+              <h2 className="font-display text-2xl text-elara-dark">Property Coordinates</h2>
+              <div className="space-y-4 text-sm text-elara-charcoal">
+                <div className="flex items-start gap-3">
+                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-elara-gold" aria-hidden="true" />
+                  <div>
+                    <p className="font-medium text-elara-dark">{HOTEL_INFO.name}</p>
+                    <p className="text-elara-muted">{HOTEL_INFO.address.street}</p>
+                    <p className="text-elara-muted">
+                      {HOTEL_INFO.address.city}, {HOTEL_INFO.address.region}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3">
+                  <Phone className="h-4 w-4 shrink-0 text-elara-gold" aria-hidden="true" />
+                  <span>{HOTEL_INFO.contact.phone}</span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <Mail className="h-4 w-4 shrink-0 text-elara-gold" aria-hidden="true" />
+                  <span>{HOTEL_INFO.contact.conciergeEmail}</span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <Clock className="h-4 w-4 shrink-0 text-elara-gold" aria-hidden="true" />
+                  <span>
+                    Check-in {HOTEL_INFO.hours.checkIn} · Check-out {HOTEL_INFO.hours.checkOut}
+                  </span>
+                </div>
+              </div>
+
+              <div className="border-t elara-hairline pt-5">
+                <p className="font-ui text-xs uppercase tracking-[0.16em] text-elara-gold mb-3">
+                  Connect
+                </p>
+                <div className="flex flex-wrap gap-4 text-sm">
+                  {HOTEL_INFO.socials.map((item) => (
+                    <a
+                      key={item.label}
+                      href={item.href}
+                      target={item.href.startsWith('http') ? '_blank' : undefined}
+                      rel={item.href.startsWith('http') ? 'noreferrer' : undefined}
+                      className="text-elara-forest underline decoration-elara-gold/60 underline-offset-4 hover:text-elara-dark"
+                    >
+                      {item.label} ({item.handle})
+                    </a>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Map Placeholder */}
+            <div className="rounded-sm border elara-hairline bg-elara-cream/70 p-6 sm:p-8">
+              <p className="font-ui text-xs uppercase tracking-[0.16em] text-elara-gold">
+                Location Map Placeholder
+              </p>
+              <div className="mt-4 flex aspect-[16/10] flex-col items-center justify-center rounded-sm border border-dashed border-elara-forest/30 bg-elara-ivory/80 p-6 text-center">
+                <MapPin className="h-7 w-7 text-elara-forest mb-2" aria-hidden="true" />
+                <p className="font-display text-lg text-elara-dark">
+                  36.5552° N, 121.9233° W
+                </p>
+                <p className="mt-1 text-xs text-elara-muted max-w-xs">
+                  Interactive map embed can be connected in future phases with your preferred mapping key.
+                </p>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+export default ContactPage;

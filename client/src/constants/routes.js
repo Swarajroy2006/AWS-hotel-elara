@@ -1,0 +1,28 @@
+/**
+ * Centralized application route definitions.
+ * Public, authentication, guest portal, and admin foundation routes.
+ */
+export const ROUTES = {
+  HOME: '/',
+  ROOMS: '/rooms',
+  ROOM_DETAILS: '/rooms/:roomId',
+  getRoomDetails: (roomId) => `/rooms/${roomId}`,
+  FACILITIES: '/facilities',
+  DINING: '/dining',
+  ABOUT: '/about',
+  CONTACT: '/contact',
+  LOGIN: '/login',
+  REGISTER: '/register',
+  FORGOT_PASSWORD: '/forgot-password',
+  GUEST_ACCOUNT: '/account',
+  ADMIN_DASHBOARD: '/admin',
+};
+
+export const PUBLIC_NAV_LINKS = [
+  { label: 'Home', to: ROUTES.HOME },
+  { label: 'Rooms', to: ROUTES.ROOMS },
+  { label: 'Facilities', to: ROUTES.FACILITIES },
+  { label: 'Dining', to: ROUTES.DINING },
+  { label: 'About', to: ROUTES.ABOUT },
+  { label: 'Contact', to: ROUTES.CONTACT },
+];

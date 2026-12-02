@@ -1,9 +1,18 @@
+import { BrowserRouter } from 'react-router-dom';
+import { BookingSearchProvider } from './context/BookingSearchContext.jsx';
+import AppRouter from './routes/AppRouter.jsx';
+
 /**
- * Root application component placeholder.
- * Routing, providers, and UI pages will be added in future phases.
+ * Root application component wrapping router and shared booking search context.
  */
 function App() {
-  return null;
+  return (
+    <BrowserRouter>
+      <BookingSearchProvider>
+        <AppRouter />
+      </BookingSearchProvider>
+    </BrowserRouter>
+  );
 }
 
 export default App;
