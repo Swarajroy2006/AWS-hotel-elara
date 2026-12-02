@@ -64,7 +64,7 @@ function HomePage() {
         />
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-b from-elara-dark/70 via-elara-dark/45 to-elara-dark/80"
+          className="absolute inset-0 bg-gradient-to-b from-elara-dark/75 via-elara-dark/60 to-elara-dark/85"
         />
 
         <div className="elara-container relative z-10 text-center text-elara-ivory">
