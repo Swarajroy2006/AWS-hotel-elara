@@ -430,7 +430,9 @@ function AdminDashboardPage() {
                     <td className="px-4 py-4 text-elara-muted">{room.maxOccupancy}</td>
                     <td className="px-4 py-4 text-elara-muted">{room.status.toLowerCase()}</td>
                     <td className="space-x-3 px-4 py-4">
-                      <button type="button" onClick={() => openEditRoom(room)} className="text-elara-forest underline">Edit</button>
+                      {room.status === 'ACTIVE' && (
+                        <button type="button" onClick={() => openEditRoom(room)} className="text-elara-forest underline">Edit</button>
+                      )}
                       <button
                         type="button"
                         onClick={() => changeRoomStatus(room)}

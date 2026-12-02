@@ -52,6 +52,7 @@ All admin endpoints require a verified access token in the configured Cognito gr
 | `GET /admin/rooms/:roomId` | — | Room details including image metadata |
 | `PUT /admin/rooms/:roomId` | Complete validated room fields | Updates active room |
 | `DELETE /admin/rooms/:roomId` | — | Archives the room; booking/reservation history is retained |
+| `PATCH /admin/rooms/:roomId/status` | `{ status: "ACTIVE" \| "ARCHIVED" }` | Archives or restores a room without deleting its record |
 | `POST /admin/rooms/:roomId/images` | Multipart `image` | Validates and uploads JPEG/PNG/WebP to S3, stores its key and metadata |
 | `DELETE /admin/rooms/:roomId/images` | `{ key }` | Removes an image attached to the named room |
 | `GET /admin/bookings` | Optional `status`, `from`, `to`, `search` | Search/filter booking and guest snapshots |
