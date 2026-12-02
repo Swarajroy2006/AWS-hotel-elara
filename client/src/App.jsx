@@ -1,5 +1,6 @@
 import { BrowserRouter } from 'react-router-dom';
 import { BookingSearchProvider } from './context/BookingSearchContext.jsx';
+import { AuthProvider } from './context/AuthContext.jsx';
 import AppRouter from './routes/AppRouter.jsx';
 
 /**
@@ -7,10 +8,12 @@ import AppRouter from './routes/AppRouter.jsx';
  */
 function App() {
   return (
-    <BrowserRouter>
-      <BookingSearchProvider>
-        <AppRouter />
-      </BookingSearchProvider>
+    <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <AuthProvider>
+        <BookingSearchProvider>
+          <AppRouter />
+        </BookingSearchProvider>
+      </AuthProvider>
     </BrowserRouter>
   );
 }

@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Calendar, Users, Sparkles } from 'lucide-react';
 import { useBookingSearch } from '../../context/BookingSearchContext.jsx';
 import { ROOM_CATEGORIES } from '../../constants/temporaryFixtures.js';
 import { ROUTES } from '../../constants/routes.js';
 import { calculateNights, formatCurrency } from '../../utils/formatters.js';
 import Button from '../common/Button.jsx';
-import StatusBanner from '../common/StatusBanner.jsx';
+import { getRoomAvailability, createBooking } from '../../services/api/bookingsService.js';
+import { useAuth } from '../../context/AuthContext.jsx';
 
 /**
  * Reusable stay search / availability panel.
@@ -15,8 +16,14 @@ import StatusBanner from '../common/StatusBanner.jsx';
  */
 export function BookingSearchBar({ mode = 'hero', room = null }) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const { user } = useAuth();
   const { searchCriteria, updateSearchCriteria } = useBookingSearch();
-  const [phaseNoticeVisible, setPhaseNoticeVisible] = useState(false);
+  const [availability, setAvailability] = useState(null);
+  const [availabilityLoading, setAvailabilityLoading] = useState(false);
+  const [bookingLoading, setBookingLoading] = useState(false);
+  const [requestError, setRequestError] = useState('');
+  const [bookingComplete, setBookingComplete] = useState(false);
 
   const nights = calculateNights(searchCriteria.checkIn, searchCriteria.checkOut);
   const effectiveNights = nights > 0 ? nights : 1;
@@ -35,7 +42,47 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
 
   const handleDetailInquiry = (event) => {
     event.preventDefault();
-    setPhaseNoticeVisible(true);
+    setAvailability(null);
+    setRequestError('');
+    setBookingComplete(false);
+    setAvailabilityLoading(true);
+    getRoomAvailability(room.roomId, {
+      checkIn: searchCriteria.checkIn,
+      checkOut: searchCriteria.checkOut,
+      guests: searchCriteria.adults,
+    })
+      .then(setAvailability)
+      .catch((error) => {
+        setRequestError(
+          error.response?.data?.error?.message || 'Availability could not be checked. Try again.'
+        );
+      })
+      .finally(() => setAvailabilityLoading(false));
+  };
+
+  const handleBooking = async () => {
+    if (!user) {
+      navigate(`${ROUTES.LOGIN}?next=${encodeURIComponent(location.pathname)}`);
+      return;
+    }
+    setBookingLoading(true);
+    setRequestError('');
+    try {
+      await createBooking({
+        roomId: room.roomId,
+        checkIn: searchCriteria.checkIn,
+        checkOut: searchCriteria.checkOut,
+        guests: searchCriteria.adults,
+      });
+      setBookingComplete(true);
+    } catch (error) {
+      setRequestError(
+        error.response?.data?.error?.message || 'Your booking could not be completed. Try again.'
+      );
+      setAvailability(null);
+    } finally {
+      setBookingLoading(false);
+    }
   };
 
   if (mode === 'detail' && room) {
@@ -69,8 +116,13 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
               <input
                 id="detail-checkin"
                 type="date"
+                min={new Date(Date.now() + 86400000).toISOString().slice(0, 10)}
                 value={searchCriteria.checkIn}
-                onChange={(e) => updateSearchCriteria({ checkIn: e.target.value })}
+                onChange={(e) => {
+                  updateSearchCriteria({ checkIn: e.target.value });
+                  setAvailability(null);
+                  setBookingComplete(false);
+                }}
                 className="w-full rounded-sm border border-elara-forest/20 bg-elara-ivory/60 px-3 py-2.5 text-sm text-elara-dark"
                 required
               />
@@ -87,7 +139,11 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
                 type="date"
                 min={searchCriteria.checkIn}
                 value={searchCriteria.checkOut}
-                onChange={(e) => updateSearchCriteria({ checkOut: e.target.value })}
+                onChange={(e) => {
+                  updateSearchCriteria({ checkOut: e.target.value });
+                  setAvailability(null);
+                  setBookingComplete(false);
+                }}
                 className="w-full rounded-sm border border-elara-forest/20 bg-elara-ivory/60 px-3 py-2.5 text-sm text-elara-dark"
                 required
               />
@@ -104,7 +160,11 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
             <select
               id="detail-guests"
               value={searchCriteria.adults}
-              onChange={(e) => updateSearchCriteria({ adults: Number(e.target.value) })}
+              onChange={(e) => {
+                updateSearchCriteria({ adults: Number(e.target.value) });
+                setAvailability(null);
+                setBookingComplete(false);
+              }}
               className="w-full rounded-sm border border-elara-forest/20 bg-elara-ivory/60 px-3 py-2.5 text-sm text-elara-dark"
             >
               {Array.from({ length: room.maxOccupancy }, (_, i) => i + 1).map((num) => (
@@ -133,17 +193,44 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
             </div>
           </div>
 
-          <Button type="submit" variant="primary" size="lg" className="w-full">
-            Check Stay Availability
+          <Button type="submit" variant="primary" size="lg" className="w-full" disabled={availabilityLoading}>
+            {availabilityLoading ? 'Checking dates…' : 'Check availability'}
           </Button>
         </form>
 
-        {phaseNoticeVisible && (
-          <StatusBanner title="Phase 1 UI Preview" className="mt-4">
-            Live room availability checks and reservations will connect to the DynamoDB booking
-            engine in Phase 3. Your selected dates ({searchCriteria.checkIn} to{' '}
-            {searchCriteria.checkOut}) are preserved in session state.
-          </StatusBanner>
+        {availability?.available && !bookingComplete && (
+          <div className="mt-4 space-y-3 rounded-sm border border-green-300 bg-green-50 p-4 text-sm text-green-950">
+            <p>These dates are available. Your total will be recalculated when you reserve.</p>
+            <Button
+              type="button"
+              onClick={handleBooking}
+              variant="primary"
+              size="md"
+              className="w-full"
+              disabled={bookingLoading}
+            >
+              {bookingLoading ? 'Confirming stay…' : user ? 'Reserve this suite' : 'Sign in to reserve'}
+            </Button>
+          </div>
+        )}
+
+        {availability && !availability.available && (
+          <p role="status" className="mt-4 rounded-sm border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+            This room is not available for the selected dates. Choose another stay window.
+          </p>
+        )}
+        {requestError && (
+          <p role="alert" className="mt-4 rounded-sm border border-red-300 bg-red-50 p-3 text-sm text-red-900">
+            {requestError}
+          </p>
+        )}
+        {bookingComplete && (
+          <div role="status" className="mt-4 rounded-sm border border-green-300 bg-green-50 p-4 text-sm text-green-950">
+            Your reservation is confirmed.
+            <Link to={ROUTES.GUEST_ACCOUNT} className="mt-2 block font-medium text-elara-forest underline">
+              View your bookings
+            </Link>
+          </div>
         )}
 
         <p className="mt-4 text-center text-xs text-elara-muted">

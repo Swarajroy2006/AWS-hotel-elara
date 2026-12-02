@@ -1,14 +1,14 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { ROUTES } from '../../constants/routes.js';
 import Button from '../../components/common/Button.jsx';
-import StatusBanner from '../../components/common/StatusBanner.jsx';
+import { confirmGuestRegistration, registerGuest } from '../../services/api/authService.js';
 
 /**
- * Guest Registration UI (/register).
- * Prepared for Amazon Cognito sign-up in Phase 2 without fake auth logic.
+ * Guest registration with Cognito email verification.
  */
 function RegisterPage() {
+  const navigate = useNavigate();
   const [form, setForm] = useState({
     firstName: '',
     lastName: '',
@@ -17,9 +17,13 @@ function RegisterPage() {
     confirmPassword: '',
   });
   const [errors, setErrors] = useState({});
-  const [phaseNotice, setPhaseNotice] = useState(false);
+  const [awaitingCode, setAwaitingCode] = useState(false);
+  const [code, setCode] = useState('');
+  const [serverError, setServerError] = useState('');
+  const [message, setMessage] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     const next = {};
     if (!form.firstName.trim()) next.firstName = 'First name is required.';
@@ -34,8 +38,42 @@ function RegisterPage() {
       next.confirmPassword = 'Passwords do not match.';
     }
     setErrors(next);
-    if (Object.keys(next).length === 0) {
-      setPhaseNotice(true);
+    if (Object.keys(next).length > 0) return;
+
+    setSubmitting(true);
+    setServerError('');
+    try {
+      const result = await registerGuest({
+        firstName: form.firstName.trim(),
+        lastName: form.lastName.trim(),
+        email: form.email.trim(),
+        password: form.password,
+      });
+      setAwaitingCode(true);
+      setMessage(result.message);
+    } catch (error) {
+      setServerError(
+        error.response?.data?.error?.message || 'Account creation failed. Please try again.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleConfirm = async (event) => {
+    event.preventDefault();
+    setSubmitting(true);
+    setServerError('');
+    try {
+      const result = await confirmGuestRegistration({ email: form.email.trim(), code: code.trim() });
+      setMessage(result.message);
+      navigate(ROUTES.LOGIN, { replace: true });
+    } catch (error) {
+      setServerError(
+        error.response?.data?.error?.message || 'The verification code could not be confirmed.'
+      );
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -51,6 +89,26 @@ function RegisterPage() {
         </p>
       </header>
 
+      {awaitingCode ? (
+        <form onSubmit={handleConfirm} className="space-y-4">
+          <p className="text-sm leading-relaxed text-elara-muted">{message}</p>
+          <label htmlFor="reg-code" className="block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted">
+            Verification code
+          </label>
+          <input
+            id="reg-code"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            value={code}
+            onChange={(event) => setCode(event.target.value)}
+            className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
+            required
+          />
+          <Button type="submit" variant="primary" size="lg" className="w-full" disabled={submitting}>
+            {submitting ? 'Verifying…' : 'Verify account'}
+          </Button>
+        </form>
+      ) : (
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
@@ -151,16 +209,15 @@ function RegisterPage() {
           )}
         </div>
 
-        <Button type="submit" variant="primary" size="lg" className="w-full">
-          Create Guest Account
+        <Button type="submit" variant="primary" size="lg" className="w-full" disabled={submitting}>
+          {submitting ? 'Creating account…' : 'Create Guest Account'}
         </Button>
       </form>
-
-      {phaseNotice && (
-        <StatusBanner title="Phase 2 Registration Pending" className="mt-5">
-          Registration form validated. Account creation with Amazon Cognito will be connected in
-          Phase 2.
-        </StatusBanner>
+      )}
+      {serverError && (
+        <p role="alert" className="mt-4 rounded-sm border border-red-300 bg-red-50 p-3 text-sm text-red-900">
+          {serverError}
+        </p>
       )}
 
       <p className="mt-8 border-t elara-hairline pt-6 text-center text-sm text-elara-muted">

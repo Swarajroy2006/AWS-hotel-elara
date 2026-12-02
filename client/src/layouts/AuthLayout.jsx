@@ -5,8 +5,7 @@ import { MEDIA_ASSETS } from '../constants/media.js';
 import { ROUTES } from '../constants/routes.js';
 
 /**
- * Architectural split layout for Authentication UI preparation pages
- * (/login, /register, /forgot-password).
+ * Split layout for sign-in, registration, and account-recovery pages.
  */
 export function AuthLayout({ children }) {
   return (
@@ -69,7 +68,7 @@ export function AuthLayout({ children }) {
         </div>
 
         <p className="text-center font-ui text-xs text-elara-muted lg:text-left">
-          Authentication UI prepared for Amazon Cognito integration in Phase 2.
+          Guest authentication uses the configured Hotel Elara sign-in service.
         </p>
       </main>
     </div>

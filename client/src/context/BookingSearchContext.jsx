@@ -5,8 +5,7 @@ const BookingSearchContext = createContext(null);
 
 /**
  * Shared stay search state (check-in, check-out, guest count, room preference).
- * Preserves dates selected on the Homepage widget across /rooms and /rooms/:roomId
- * so Phase 3 can seamlessly pass them into the full booking engine.
+ * Preserves selected stay details from the public search through room booking.
  */
 export function BookingSearchProvider({ children }) {
   const defaults = useMemo(() => getDefaultStayDates(), []);

@@ -11,11 +11,10 @@ import { useBookingSearch } from '../../context/BookingSearchContext.jsx';
 import { formatCurrency } from '../../utils/formatters.js';
 import RoomCard from '../../components/rooms/RoomCard.jsx';
 import Button from '../../components/common/Button.jsx';
-import StatusBanner from '../../components/common/StatusBanner.jsx';
 
 /**
  * Public Room Catalog (/rooms) with category, price, capacity, bed type,
- * amenity filters, and sorting designed to connect directly to Express APIs in Phase 2.
+ * Filters and stay availability are loaded from the Express rooms API.
  */
 function RoomsPage() {
   const [searchParams] = useSearchParams();
@@ -59,10 +58,12 @@ function RoomsPage() {
     getRooms({
       category,
       maxPrice,
-      guests,
+      ...(guests ? { guests } : {}),
       bedType,
       amenities: selectedAmenities,
       sortBy,
+      checkIn: searchCriteria.checkIn,
+      checkOut: searchCriteria.checkOut,
     })
       .then((res) => {
         if (!active) return;
@@ -79,7 +80,16 @@ function RoomsPage() {
     return () => {
       active = false;
     };
-  }, [category, maxPrice, guests, bedType, selectedAmenities, sortBy]);
+  }, [
+    category,
+    maxPrice,
+    guests,
+    bedType,
+    selectedAmenities,
+    sortBy,
+    searchCriteria.checkIn,
+    searchCriteria.checkOut,
+  ]);
 
   const toggleAmenity = (amenity) => {
     setSelectedAmenities((prev) =>
@@ -137,11 +147,6 @@ function RoomsPage() {
       {/* Catalog & Filters */}
       <section id="catalog" className="pt-10">
         <div className="elara-container">
-          <StatusBanner title="Development Catalog Notice" className="mb-8">
-            Displaying curated Phase 1 room fixtures. Live DynamoDB inventory and dynamic date
-            availability checks will connect in Phases 2 and 3.
-          </StatusBanner>
-
           {/* Category pills + Sort bar */}
           <div className="flex flex-col gap-4 border-b elara-hairline pb-6 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex flex-wrap gap-2" role="group" aria-label="Room categories">

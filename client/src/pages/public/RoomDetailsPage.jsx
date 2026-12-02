@@ -25,18 +25,27 @@ function RoomDetailsPage() {
   const { roomId } = useParams();
   const [room, setRoom] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [lightboxIndex, setLightboxIndex] = useState(null);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setLoadError('');
     setActiveImageIndex(0);
 
     getRoomById(roomId)
       .then((res) => {
         if (!active) return;
         setRoom(res.room);
+      })
+      .catch((error) => {
+        if (active) {
+          setLoadError(
+            error.response?.data?.error?.message || 'Room details could not be loaded.'
+          );
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -64,7 +73,7 @@ function RoomDetailsPage() {
         <p className="elara-eyebrow">Accommodation Unavailable</p>
         <h1 className="mt-3 font-display text-4xl text-elara-dark">Suite Not Found</h1>
         <p className="mt-4 text-base text-elara-muted">
-          The room or suite you requested could not be located in our current collection.
+          {loadError || 'The room or suite you requested could not be located in our current collection.'}
         </p>
         <Button to={ROUTES.ROOMS} variant="primary" size="md" className="mt-8">
           Return to Rooms & Suites

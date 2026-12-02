@@ -1,22 +1,25 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import { ROUTES } from '../../constants/routes.js';
 import Button from '../../components/common/Button.jsx';
-import StatusBanner from '../../components/common/StatusBanner.jsx';
+import { useAuth } from '../../context/AuthContext.jsx';
 
 /**
- * Guest & Staff Login UI (/login).
- * Visual layout & client-side form validation prepared for Amazon Cognito (Phase 2).
+ * Guest sign-in page backed by the Express Cognito authentication endpoints.
  */
 function LoginPage() {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const { signIn, isAdmin, authError } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState({});
-  const [phaseNotice, setPhaseNotice] = useState(false);
+  const [serverError, setServerError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     const next = {};
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
@@ -26,8 +29,28 @@ function LoginPage() {
       next.password = 'Password must be at least 8 characters.';
     }
     setErrors(next);
-    if (Object.keys(next).length === 0) {
-      setPhaseNotice(true);
+    setServerError('');
+    if (Object.keys(next).length > 0) return;
+
+    setSubmitting(true);
+    try {
+      const session = await signIn({ email: email.trim(), password });
+      const requestedPath = searchParams.get('next');
+      const destination =
+        requestedPath?.startsWith('/') && !requestedPath.startsWith('//')
+          ? requestedPath
+          : session?.isAdmin || isAdmin
+            ? ROUTES.ADMIN_DASHBOARD
+            : ROUTES.GUEST_ACCOUNT;
+      navigate(destination, { replace: true });
+    } catch (error) {
+      setServerError(
+        error.response?.data?.error?.message ||
+          authError ||
+          'Sign-in failed. Check your details and try again.'
+      );
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -102,16 +125,15 @@ function LoginPage() {
           {errors.password && <p className="mt-1 text-xs text-red-700">{errors.password}</p>}
         </div>
 
-        <Button type="submit" variant="primary" size="lg" className="w-full">
-          Sign In
+        <Button type="submit" variant="primary" size="lg" className="w-full" disabled={submitting}>
+        {submitting ? 'Signing in…' : 'Sign In'}
         </Button>
       </form>
 
-      {phaseNotice && (
-        <StatusBanner title="Phase 2 Authentication Pending" className="mt-5">
-          Client-side form validation succeeded. Live sign-in via Amazon Cognito will be enabled
-          in Phase 2.
-        </StatusBanner>
+      {serverError && (
+        <p role="alert" className="mt-4 rounded-sm border border-red-300 bg-red-50 p-3 text-sm text-red-900">
+        {serverError}
+        </p>
       )}
 
       <p className="mt-8 border-t elara-hairline pt-6 text-center text-sm text-elara-muted">

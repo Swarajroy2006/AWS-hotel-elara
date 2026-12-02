@@ -1,14 +1,9 @@
 import { MEDIA_ASSETS } from './media.js';
 
 /**
- * TEMPORARY PHASE 1 DEVELOPMENT FIXTURES
- * ---------------------------------------------------------------------------
- * These fixtures provide structured sample content for the public website
- * while the Express + DynamoDB backend (Phase 2) and Booking Engine (Phase 3)
- * are not yet implemented.
- *
- * All service modules in `src/services/api/` expose async interfaces mirroring
- * future REST endpoints so Phase 2/3 integration requires minimal changes.
+ * Local development fixtures for room previews and static hotel editorial content.
+ * Live room search and booking use the backend by default; room fixtures require
+ * VITE_USE_FIXTURES=true in a development build.
  */
 
 export const ROOM_CATEGORIES = [

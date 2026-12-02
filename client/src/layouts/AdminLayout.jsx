@@ -1,45 +1,51 @@
 import { useState } from 'react';
-import { Link, Outlet } from 'react-router-dom';
+import { Link, NavLink, Outlet, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   BedDouble,
   CalendarCheck,
+  Globe,
   LayoutDashboard,
   LogOut,
   Menu,
-  Settings,
-  Users,
   X,
 } from 'lucide-react';
 import { HOTEL_INFO } from '../constants/hotelInfo.js';
 import { ROUTES } from '../constants/routes.js';
+import { useAuth } from '../context/AuthContext.jsx';
 import { cn } from '../utils/cn.js';
 
 const ADMIN_NAV_ITEMS = [
-  { label: 'Overview', icon: LayoutDashboard, active: true },
-  { label: 'Rooms & Suites', icon: BedDouble, active: false },
-  { label: 'Bookings', icon: CalendarCheck, active: false },
-  { label: 'Guest Directory', icon: Users, active: false },
-  { label: 'Property Settings', icon: Settings, active: false },
+  { label: 'Overview', icon: LayoutDashboard, view: 'overview' },
+  { label: 'Rooms & suites', icon: BedDouble, view: 'rooms' },
+  { label: 'Bookings', icon: CalendarCheck, view: 'bookings' },
 ];
 
-/**
- * Admin management dashboard layout foundation (Phase 2 ready).
- * Provides responsive sidebar drawer, top navigation bar, and structured content shell.
- * Contains no fake API calls or mock CRUD actions.
- */
 function AdminLayout({ children }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const { user, signOut } = useAuth();
+  const [error, setError] = useState('');
+  const selectedView = searchParams.get('view') || 'overview';
 
-  const SidebarContent = () => (
+  const handleSignOut = async () => {
+    setError('');
+    try {
+      await signOut();
+      navigate(ROUTES.HOME, { replace: true });
+    } catch (requestError) {
+      setError(requestError.response?.data?.error?.message || 'You could not be signed out. Try again.');
+    }
+  };
+
+  const sidebarContent = (
     <div className="flex h-full flex-col justify-between bg-elara-dark text-elara-ivory">
       <div>
         <div className="flex h-20 items-center justify-between border-b border-elara-ivory/15 px-6">
           <Link to={ROUTES.HOME} className="flex flex-col">
-            <span className="font-display text-lg tracking-[0.16em] uppercase">
-              {HOTEL_INFO.name}
-            </span>
+            <span className="font-display text-lg tracking-[0.16em] uppercase">{HOTEL_INFO.name}</span>
             <span className="font-ui text-[10px] uppercase tracking-[0.2em] text-elara-gold">
-              Admin Shell
+              Operations
             </span>
           </Link>
           <button
@@ -52,64 +58,70 @@ function AdminLayout({ children }) {
           </button>
         </div>
 
-        <nav aria-label="Admin navigation" className="p-4 space-y-1">
-          {ADMIN_NAV_ITEMS.map(({ label, icon: Icon, active }) => (
-            <button
-              key={label}
-              type="button"
-              disabled={!active}
-              title="Connected in Phase 2"
+        <nav aria-label="Admin navigation" className="space-y-1 p-4">
+          {ADMIN_NAV_ITEMS.map(({ label, icon: Icon, view }) => (
+            <NavLink
+              key={view}
+              to={view === 'overview' ? ROUTES.ADMIN_DASHBOARD : `${ROUTES.ADMIN_DASHBOARD}?view=${view}`}
+              onClick={() => setSidebarOpen(false)}
               className={cn(
-                'flex w-full items-center gap-3 rounded-sm px-4 py-3 text-left font-ui text-xs uppercase tracking-[0.14em] transition-colors',
-                active
-                  ? 'bg-elara-forest text-elara-ivory border-l-2 border-elara-gold'
-                  : 'text-elara-ivory/55 cursor-not-allowed'
+                'flex w-full items-center gap-3 rounded-sm border-l-2 px-4 py-3 text-left font-ui text-xs uppercase tracking-[0.12em] transition-colors',
+                selectedView === view
+                  ? 'border-elara-gold bg-elara-forest text-elara-ivory'
+                  : 'border-transparent text-elara-ivory/70 hover:bg-elara-ivory/10'
               )}
             >
               <Icon className="h-4 w-4 text-elara-gold" aria-hidden="true" />
               <span>{label}</span>
-            </button>
+            </NavLink>
           ))}
         </nav>
       </div>
 
-      <div className="border-t border-elara-ivory/15 p-4">
+      <div className="space-y-2 border-t border-elara-ivory/15 p-4">
         <Link
           to={ROUTES.HOME}
-          className="flex items-center gap-3 rounded-sm px-4 py-2.5 font-ui text-xs uppercase tracking-[0.14em] text-elara-ivory/80 hover:bg-elara-ivory/10"
+          className="flex items-center gap-3 rounded-sm px-4 py-2.5 font-ui text-xs uppercase tracking-[0.12em] text-elara-ivory/80 hover:bg-elara-ivory/10"
+        >
+          <Globe className="h-4 w-4 text-elara-gold" aria-hidden="true" />
+          <span>Public website</span>
+        </Link>
+        <button
+          type="button"
+          onClick={handleSignOut}
+          className="flex w-full items-center gap-3 rounded-sm px-4 py-2.5 text-left font-ui text-xs uppercase tracking-[0.12em] text-elara-ivory/80 hover:bg-elara-ivory/10"
         >
           <LogOut className="h-4 w-4 text-elara-gold" aria-hidden="true" />
-          <span>Public Website</span>
-        </Link>
+          <span>Sign out</span>
+        </button>
       </div>
     </div>
   );
 
   return (
     <div className="flex min-h-screen bg-elara-ivory text-elara-charcoal">
-      {/* Desktop persistent sidebar */}
       <aside className="hidden w-64 shrink-0 lg:block">
         <div className="sticky top-0 h-screen">
-          <SidebarContent />
+          {sidebarContent}
         </div>
       </aside>
 
-      {/* Mobile slide-over sidebar */}
       {sidebarOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div
-            className="fixed inset-0 bg-elara-dark/60"
+          <button
+            type="button"
+            aria-label="Close navigation"
             onClick={() => setSidebarOpen(false)}
-            aria-hidden="true"
+            className="fixed inset-0 bg-elara-dark/60"
           />
           <aside className="relative z-10 w-64 max-w-[80vw]">
-            <SidebarContent />
+            {sidebarContent}
           </aside>
         </div>
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-20 items-center justify-between border-b elara-hairline bg-white px-5 sm:px-8">
+        <header className="sticky top-0 z-30 flex min-h-20 items-center justify-between gap-4 border-b elara-hairline bg-white px-5 py-3 sm:px-8">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -120,29 +132,27 @@ function AdminLayout({ children }) {
               <Menu className="h-5 w-5" />
             </button>
             <div>
-              <p className="font-ui text-[10px] uppercase tracking-[0.18em] text-elara-gold">
-                Phase 2 Foundation
-              </p>
-              <h1 className="font-display text-xl text-elara-dark">
-                Management Console
-              </h1>
+              <p className="font-ui text-[10px] uppercase tracking-[0.15em] text-elara-gold">Hotel operations</p>
+              <h1 className="font-display text-xl text-elara-dark">Management console</h1>
             </div>
           </div>
-
           <div className="flex items-center gap-4">
-            <span className="hidden sm:inline-block rounded-sm border border-elara-forest/15 bg-elara-ivory px-3 py-1.5 font-ui text-xs text-elara-muted">
-              Awaiting Cognito & DynamoDB
+            <span className="hidden max-w-48 truncate text-sm text-elara-muted sm:inline">
+              {user?.email}
             </span>
-            <Link
-              to={ROUTES.HOME}
-              className="font-ui text-xs uppercase tracking-[0.14em] text-elara-forest hover:underline"
-            >
-              Exit Console
+            <Link to={ROUTES.HOME} className="font-ui text-xs uppercase tracking-[0.12em] text-elara-forest hover:underline">
+              Exit console
             </Link>
           </div>
         </header>
-
-        <main className="flex-1 p-5 sm:p-8 lg:p-10">{children ?? <Outlet />}</main>
+        <main className="flex-1 p-5 sm:p-8 lg:p-10">
+          {error && (
+            <p role="alert" className="mb-6 rounded-sm border border-red-300 bg-red-50 p-3 text-sm text-red-900">
+              {error}
+            </p>
+          )}
+          {children ?? <Outlet />}
+        </main>
       </div>
     </div>
   );

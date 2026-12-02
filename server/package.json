@@ -6,13 +6,25 @@
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
-    "dev": "nodemon src/server.js"
+    "dev": "nodemon src/server.js",
+    "test": "node --test"
   },
   "dependencies": {
+    "@aws-sdk/client-cognito-identity-provider": "^3.1184.0",
+    "@aws-sdk/client-dynamodb": "^3.1184.0",
+    "@aws-sdk/client-s3": "^3.1184.0",
+    "@aws-sdk/lib-dynamodb": "^3.1184.0",
+    "@aws-sdk/s3-request-presigner": "^3.1184.0",
+    "aws-jwt-verify": "^5.2.1",
+    "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.1",
-    "hotel-elara": "file:.."
+    "express-rate-limit": "^8.7.5",
+    "helmet": "^8.3.0",
+    "hotel-elara": "file:..",
+    "multer": "^2.5.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "nodemon": "^3.1.7"

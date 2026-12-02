@@ -65,7 +65,7 @@ export function Footer() {
                   to={ROUTES.GUEST_ACCOUNT}
                   className="transition-colors hover:text-elara-gold-light"
                 >
-                  Guest Portal Shell
+                  Guest Account
                 </Link>
               </li>
               <li>
@@ -73,7 +73,7 @@ export function Footer() {
                   to={ROUTES.ADMIN_DASHBOARD}
                   className="transition-colors hover:text-elara-gold-light"
                 >
-                  Staff Admin Shell
+                  Admin sign-in
                 </Link>
               </li>
             </ul>

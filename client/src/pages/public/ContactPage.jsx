@@ -83,7 +83,7 @@ function ContactPage() {
               <div>
                 <h2 className="font-display text-2xl text-elara-dark">Send a Message</h2>
                 <p className="mt-1 text-sm text-elara-muted">
-                  Prepared for direct Express backend submission in Phase 2.
+                  This form validates your details but does not send messages yet. For a response, please call or email our concierge.
                 </p>
               </div>
 
@@ -193,12 +193,12 @@ function ContactPage() {
               </div>
 
               <Button type="submit" variant="primary" size="lg" disabled={submitting}>
-                {submitting ? 'Validating…' : 'Send Inquiry'}
+                {submitting ? 'Checking…' : 'Check inquiry details'}
               </Button>
 
               {submissionStatus && (
                 <StatusBanner
-                  title={submissionStatus.delivered ? 'Inquiry Sent' : 'Phase 1 Form Validation'}
+                  title={submissionStatus.delivered ? 'Inquiry Sent' : 'Inquiry not sent'}
                 >
                   {submissionStatus.message}
                 </StatusBanner>

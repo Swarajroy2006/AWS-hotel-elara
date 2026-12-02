@@ -1,7 +1,6 @@
 /**
- * Configurable media asset map for Hotel Elara.
- * In Phase 1, resolves to curated local assets under /public/images.
- * In Phase 2, these keys can be seamlessly mapped to Amazon S3 / CloudFront URLs.
+ * Paths for locally shipped hotel editorial imagery. Uploaded room photos use
+ * short-lived URLs returned by the Express API.
  */
 const IMAGE_BASE = import.meta.env.VITE_ASSET_BASE_URL || '/images';
 

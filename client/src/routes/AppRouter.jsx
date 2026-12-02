@@ -4,6 +4,7 @@ import PublicLayout from '../layouts/PublicLayout.jsx';
 import AuthLayout from '../layouts/AuthLayout.jsx';
 import AdminLayout from '../layouts/AdminLayout.jsx';
 import GuestLayout from '../layouts/GuestLayout.jsx';
+import { ProtectedRoute } from './ProtectedRoute.jsx';
 
 import HomePage from '../pages/public/HomePage.jsx';
 import RoomsPage from '../pages/public/RoomsPage.jsx';
@@ -22,8 +23,7 @@ import AdminDashboardPage from '../pages/admin/AdminDashboardPage.jsx';
 import GuestAccountPage from '../pages/booking/GuestAccountPage.jsx';
 
 /**
- * Application route configuration.
- * Separates Public Website, Auth UI Preparation, Guest Portal Shell, and Admin Console Shell.
+ * Public pages and authenticated guest/admin application routes.
  */
 export function AppRouter() {
   return (
@@ -40,20 +40,23 @@ export function AppRouter() {
         <Route path="*" element={<NotFoundPage />} />
       </Route>
 
-      {/* Authentication UI Preparation (Cognito integration in Phase 2) */}
+      {/* Authentication */}
       <Route element={<AuthLayout />}>
         <Route path={ROUTES.LOGIN} element={<LoginPage />} />
         <Route path={ROUTES.REGISTER} element={<RegisterPage />} />
         <Route path={ROUTES.FORGOT_PASSWORD} element={<ForgotPasswordPage />} />
       </Route>
 
-      {/* Guest & Admin Layout Foundations */}
-      <Route element={<GuestLayout />}>
-        <Route path={ROUTES.GUEST_ACCOUNT} element={<GuestAccountPage />} />
+      <Route element={<ProtectedRoute />}>
+        <Route element={<GuestLayout />}>
+          <Route path={ROUTES.GUEST_ACCOUNT} element={<GuestAccountPage />} />
+        </Route>
       </Route>
 
-      <Route element={<AdminLayout />}>
-        <Route path={ROUTES.ADMIN_DASHBOARD} element={<AdminDashboardPage />} />
+      <Route element={<ProtectedRoute admin />}>
+        <Route element={<AdminLayout />}>
+          <Route path={ROUTES.ADMIN_DASHBOARD} element={<AdminDashboardPage />} />
+        </Route>
       </Route>
 
       {/* Legacy redirect fallback */}
