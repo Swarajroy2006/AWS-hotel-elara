@@ -76,3 +76,4 @@ export function FacilityCard({ facility, compact = false }) {
 }
 
 export default FacilityCard;
+

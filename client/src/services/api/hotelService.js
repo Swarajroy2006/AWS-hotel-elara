@@ -50,3 +50,4 @@ export async function submitContactInquiry(payload) {
       'Form validation succeeded. Live message delivery will connect to the Express backend in Phase 2.',
   };
 }
+

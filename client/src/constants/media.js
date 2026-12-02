@@ -32,3 +32,4 @@ export const MEDIA_ASSETS = {
     cocktail: `${IMAGE_BASE}/dining-cocktail.jpg`,
   },
 };
+

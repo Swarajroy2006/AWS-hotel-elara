@@ -26,3 +26,4 @@ export const PUBLIC_NAV_LINKS = [
   { label: 'About', to: ROUTES.ABOUT },
   { label: 'Contact', to: ROUTES.CONTACT },
 ];
+

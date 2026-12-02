@@ -30,3 +30,4 @@ export const HOTEL_INFO = {
     { label: 'Journal', handle: 'Elara Notes', href: '/about' },
   ],
 };
+

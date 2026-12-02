@@ -476,3 +476,4 @@ export const TESTIMONIALS_FIXTURE = [
     stayNote: 'Stayed in Forest Terrace King',
   },
 ];
+

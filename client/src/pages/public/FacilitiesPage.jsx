@@ -86,3 +86,4 @@ function FacilitiesPage() {
 }
 
 export default FacilitiesPage;
+

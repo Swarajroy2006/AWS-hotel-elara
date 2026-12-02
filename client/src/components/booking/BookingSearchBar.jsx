@@ -252,3 +252,4 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
 }
 
 export default BookingSearchBar;
+

@@ -104,3 +104,4 @@ export function LightboxModal({ images, activeIndex, onClose, onSelectIndex }) {
 }
 
 export default LightboxModal;
+

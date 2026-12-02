@@ -36,3 +36,4 @@ export function getDefaultStayDates() {
     checkOut: checkOut.toISOString().split('T')[0],
   };
 }
+

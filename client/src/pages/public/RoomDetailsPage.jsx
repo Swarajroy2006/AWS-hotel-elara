@@ -244,3 +244,4 @@ function RoomDetailsPage() {
 }
 
 export default RoomDetailsPage;
+
