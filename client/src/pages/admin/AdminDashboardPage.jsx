@@ -4,12 +4,12 @@ import { BedDouble, CalendarCheck, CircleDollarSign, Users } from 'lucide-react'
 import Button from '../../components/common/Button.jsx';
 import { ROUTES } from '../../constants/routes.js';
 import {
-  archiveAdminRoom,
   deleteAdminRoomImage,
   getAdminBookings,
   getAdminDashboard,
   getAdminRooms,
   saveAdminRoom,
+  setAdminRoomStatus,
   updateAdminBookingStatus,
   uploadAdminRoomImage,
 } from '../../services/api/adminService.js';
@@ -172,13 +172,15 @@ function AdminDashboardPage() {
     }
   };
 
-  const archiveRoom = async (room) => {
-    if (!window.confirm(`Archive ${room.name}? Existing booking history will be preserved.`)) return;
+  const changeRoomStatus = async (room) => {
+    const status = room.status === 'ACTIVE' ? 'ARCHIVED' : 'ACTIVE';
+    const action = status === 'ARCHIVED' ? 'archive' : 'restore';
+    if (!window.confirm(`${action === 'archive' ? 'Archive' : 'Restore'} ${room.name}? Existing booking history will be preserved.`)) return;
     setError('');
     setNotice('');
     try {
-      await archiveAdminRoom(room.roomId);
-      setNotice(`${room.name} archived. Its reservation history remains intact.`);
+      await setAdminRoomStatus(room.roomId, status);
+      setNotice(`${room.name} ${status === 'ACTIVE' ? 'restored to' : 'removed from'} active inventory.`);
       await loadOverview();
     } catch (requestError) {
       setError(requestError.response?.data?.error?.message || 'Room could not be archived.');
@@ -429,9 +431,13 @@ function AdminDashboardPage() {
                     <td className="px-4 py-4 text-elara-muted">{room.status.toLowerCase()}</td>
                     <td className="space-x-3 px-4 py-4">
                       <button type="button" onClick={() => openEditRoom(room)} className="text-elara-forest underline">Edit</button>
-                      {room.status === 'ACTIVE' && (
-                        <button type="button" onClick={() => archiveRoom(room)} className="text-red-800 underline">Archive</button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => changeRoomStatus(room)}
+                        className={room.status === 'ACTIVE' ? 'text-red-800 underline' : 'text-elara-forest underline'}
+                      >
+                        {room.status === 'ACTIVE' ? 'Archive' : 'Restore'}
+                      </button>
                     </td>
                   </tr>
                 ))}

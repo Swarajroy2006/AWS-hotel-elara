@@ -11,6 +11,7 @@ import {
   getRoom,
   listBookings,
   removeRoomImage,
+  setRoomStatus,
   updateAdminBooking,
   updateRoom,
 } from '../services/hotel-service.js';
@@ -84,6 +85,22 @@ router.delete(
   '/rooms/:roomId',
   asyncHandler(async (request, response) => {
     const room = await archiveRoom(request.app.locals.repository, request.params.roomId);
+    response.json({ success: true, room });
+  })
+);
+
+router.patch(
+  '/rooms/:roomId/status',
+  asyncHandler(async (request, response) => {
+    const status = request.body?.status;
+    if (!['ACTIVE', 'ARCHIVED'].includes(status)) {
+      throw new AppError(400, 'Status must be ACTIVE or ARCHIVED.', 'INVALID_ROOM_STATUS');
+    }
+    const room = await setRoomStatus(
+      request.app.locals.repository,
+      request.params.roomId,
+      status
+    );
     response.json({ success: true, room });
   })
 );

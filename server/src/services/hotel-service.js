@@ -142,6 +142,21 @@ export async function archiveRoom(repository, roomId) {
   return repository.saveRoom(room, { expectedUpdatedAt: current.updatedAt });
 }
 
+export async function setRoomStatus(repository, roomId, status) {
+  const current = await repository.getRoom(roomId);
+  if (!current) throw new AppError(404, 'Room not found.', 'ROOM_NOT_FOUND');
+  if (current.status === status) return presentRoom(current, { admin: true });
+  const room = {
+    ...current,
+    status,
+    updatedAt: new Date().toISOString(),
+  };
+  return presentRoom(
+    await repository.saveRoom(room, { expectedUpdatedAt: current.updatedAt }),
+    { admin: true }
+  );
+}
+
 export async function addRoomImage(repository, roomId, file) {
   const room = await repository.getRoom(roomId);
   if (!room || room.status !== 'ACTIVE') throw new AppError(404, 'Active room not found.', 'ROOM_NOT_FOUND');

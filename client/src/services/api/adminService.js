@@ -22,6 +22,14 @@ export async function archiveAdminRoom(roomId) {
   return response.data.room;
 }
 
+export async function setAdminRoomStatus(roomId, status) {
+  const response = await httpClient.patch(
+    `/admin/rooms/${encodeURIComponent(roomId)}/status`,
+    { status }
+  );
+  return response.data.room;
+}
+
 export async function uploadAdminRoomImage(roomId, file) {
   const body = new FormData();
   body.append('image', file);

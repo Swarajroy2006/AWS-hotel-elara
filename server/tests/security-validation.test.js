@@ -24,7 +24,11 @@ test('admin authorization relies on a verified Cognito group claim', () => {
 
 test('unauthenticated requests are rejected before Cognito configuration is checked', () => {
   let error;
-  requireAuth({}, {}, (nextError) => { error = nextError; });
+  requireAuth(
+    { get: () => undefined, cookies: {} },
+    {},
+    (nextError) => { error = nextError; }
+  );
   assert.equal(error.status, 401);
   assert.equal(error.code, 'AUTH_REQUIRED');
 });

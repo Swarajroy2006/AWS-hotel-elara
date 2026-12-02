@@ -6,6 +6,7 @@ import {
   cancelBooking,
   createBooking,
   getGuestBooking,
+  setRoomStatus,
 } from '../src/services/hotel-service.js';
 import { getNights } from '../src/utils/dates.js';
 
@@ -80,6 +81,15 @@ test('archiving a room preserves existing reservation history', async () => {
 
   assert.equal((await repository.getBooking(booking.bookingId)).status, 'CONFIRMED');
   assert.equal((await repository.getRoom(booking.roomId)).status, 'ARCHIVED');
+});
+
+test('room status can be restored without deleting the room record', async () => {
+  const repository = new MemoryRepository();
+  await setRoomStatus(repository, 'forest-terrace-king', 'ARCHIVED');
+  const restored = await setRoomStatus(repository, 'forest-terrace-king', 'ACTIVE');
+
+  assert.equal(restored.status, 'ACTIVE');
+  assert.equal((await repository.getRoom('forest-terrace-king')).status, 'ACTIVE');
 });
 
 test('date validation rejects past check-in and stays over the transaction limit', () => {
