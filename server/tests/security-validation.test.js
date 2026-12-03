@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { requireAdmin, requireAuth } from '../src/middleware/auth.js';
+import { isAdminUser, requireAdmin, requireAuth } from '../src/middleware/auth.js';
 import { validateRoomImage } from '../src/services/s3-service.js';
 
 test('admin authorization relies on a verified Cognito group claim', () => {
@@ -20,6 +20,12 @@ test('admin authorization relies on a verified Cognito group claim', () => {
     (error) => { adminError = error; }
   );
   assert.equal(adminError, undefined);
+});
+
+test('admin login eligibility requires membership in the configured Cognito group', () => {
+  assert.equal(isAdminUser({ 'cognito:groups': ['Admins'] }), true);
+  assert.equal(isAdminUser({ 'cognito:groups': ['Guests'] }), false);
+  assert.equal(isAdminUser({}), false);
 });
 
 test('unauthenticated requests are rejected before Cognito configuration is checked', () => {

@@ -27,7 +27,23 @@ test('health and public room endpoints return live in-memory repository data', a
   assert.equal(session.status, 200);
   assert.equal((await session.json()).authenticated, false);
 
-  const admin = await fetch(`${baseUrl}/admin/dashboard`);
-  assert.equal(admin.status, 401);
-  assert.equal((await admin.json()).error.code, 'AUTH_REQUIRED');
+  const adminEndpoints = [
+    ['GET', '/admin/dashboard'],
+    ['GET', '/admin/rooms'],
+    ['GET', '/admin/rooms/test-room'],
+    ['POST', '/admin/rooms'],
+    ['PUT', '/admin/rooms/test-room'],
+    ['DELETE', '/admin/rooms/test-room'],
+    ['PATCH', '/admin/rooms/test-room/status'],
+    ['POST', '/admin/rooms/test-room/images'],
+    ['DELETE', '/admin/rooms/test-room/images'],
+    ['GET', '/admin/bookings'],
+    ['PATCH', '/admin/bookings/test-booking/status'],
+  ];
+
+  for (const [method, path] of adminEndpoints) {
+    const response = await fetch(`${baseUrl}${path}`, { method });
+    assert.equal(response.status, 401, `${method} ${path} must require authentication`);
+    assert.equal((await response.json()).error.code, 'AUTH_REQUIRED');
+  }
 });

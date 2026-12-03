@@ -18,19 +18,33 @@ function getToken(request) {
   return request.cookies?.elara_access || null;
 }
 
-export async function requireAuth(request, _response, next) {
-  const token = getToken(request);
-  if (!token) return next(new AppError(401, 'Sign in to continue.', 'AUTH_REQUIRED'));
+export async function verifyAccessToken(token) {
   if (!accessTokenVerifier) {
-    return next(new AppError(503, 'Authentication is not configured for this deployment.', 'AUTH_NOT_CONFIGURED'));
+    throw new AppError(503, 'Authentication is not configured for this deployment.', 'AUTH_NOT_CONFIGURED');
   }
 
   try {
-    request.user = await accessTokenVerifier.verify(token);
+    return await accessTokenVerifier.verify(token);
+  } catch {
+    throw new AppError(401, 'Your session is invalid or has expired. Sign in again.', 'INVALID_SESSION');
+  }
+}
+
+export function isAdminUser(user) {
+  const groups = user?.['cognito:groups'];
+  return Array.isArray(groups) && groups.includes(environment.cognito.adminGroup);
+}
+
+export async function requireAuth(request, _response, next) {
+  const token = getToken(request);
+  if (!token) return next(new AppError(401, 'Sign in to continue.', 'AUTH_REQUIRED'));
+
+  try {
+    request.user = await verifyAccessToken(token);
     request.accessToken = token;
     return next();
-  } catch {
-    return next(new AppError(401, 'Your session is invalid or has expired. Sign in again.', 'INVALID_SESSION'));
+  } catch (error) {
+    return next(error);
   }
 }
 
@@ -40,8 +54,7 @@ export async function optionalAuth(request, response, next) {
 }
 
 export function requireAdmin(request, _response, next) {
-  const groups = request.user?.['cognito:groups'];
-  if (!Array.isArray(groups) || !groups.includes(environment.cognito.adminGroup)) {
+  if (!isAdminUser(request.user)) {
     return next(new AppError(403, 'Administrator access is required.', 'ADMIN_REQUIRED'));
   }
   return next();

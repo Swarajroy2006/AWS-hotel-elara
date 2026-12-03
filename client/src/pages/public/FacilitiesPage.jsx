@@ -12,6 +12,7 @@ import Button from '../../components/common/Button.jsx';
 function FacilitiesPage() {
   const [facilities, setFacilities] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -19,6 +20,9 @@ function FacilitiesPage() {
       .then((res) => {
         if (!active) return;
         setFacilities(res.facilities);
+      })
+      .catch(() => {
+        if (active) setError('Facilities could not be loaded. Please try again later.');
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -43,11 +47,17 @@ function FacilitiesPage() {
       <section className="pt-12">
         <div className="elara-container">
           {loading ? (
-            <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
+            <div role="status" aria-label="Loading facilities" className="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
               {[1, 2, 3].map((n) => (
-                <div key={n} className="h-96 animate-pulse rounded-sm bg-elara-cream" />
+                <div key={n} aria-hidden="true" className="h-96 animate-pulse rounded-sm bg-elara-cream" />
               ))}
             </div>
+          ) : error ? (
+            <p role="alert" className="rounded-sm border border-red-300 bg-red-50 p-5 text-sm text-red-900">
+              {error}
+            </p>
+          ) : facilities.length === 0 ? (
+            <p className="py-10 text-center text-sm text-elara-muted">No facilities are available right now.</p>
           ) : (
             <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
               {facilities.map((facility) => (

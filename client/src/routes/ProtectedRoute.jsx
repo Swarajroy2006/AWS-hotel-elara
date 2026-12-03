@@ -14,9 +14,12 @@ export function ProtectedRoute({ admin = false }) {
     );
   }
   if (!user) {
+    const loginPath = admin
+      ? `${ROUTES.LOGIN}?mode=admin`
+      : `${ROUTES.LOGIN}?next=${encodeURIComponent(location.pathname + location.search)}`;
     return (
       <Navigate
-        to={`${ROUTES.LOGIN}?next=${encodeURIComponent(location.pathname + location.search)}`}
+        to={loginPath}
         replace
         state={{ authError }}
       />

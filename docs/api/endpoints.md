@@ -12,6 +12,7 @@ Authentication uses HTTP-only same-site cookies. “Guest” means a verified Co
 | `POST /auth/register` | Public, rate-limited | `{ firstName, lastName, email, password }` | Cognito guest signup; verification required |
 | `POST /auth/confirm` | Public, rate-limited | `{ email, code }` | Confirms guest signup |
 | `POST /auth/login` | Public, rate-limited | `{ email, password }` | Starts Cognito password flow and sets HTTP-only session cookies |
+| `POST /auth/admin-login` | Public, rate-limited | `{ email, password }` | Starts the same Cognito flow; sets cookies only after verifying membership in the configured admin group |
 | `POST /auth/refresh` | Refresh cookie, rate-limited | — | Rotates the access cookie using the refresh cookie |
 | `POST /auth/logout` | Public | — | Revokes refresh token where configured and clears cookies |
 | `POST /auth/forgot-password` | Public, rate-limited | `{ email }` | Begins Cognito recovery; message does not reveal whether account exists |

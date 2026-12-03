@@ -10,8 +10,9 @@ export async function confirmGuestRegistration(payload) {
   return response.data;
 }
 
-export async function signIn(payload) {
-  const response = await httpClient.post('/auth/login', payload);
+export async function signIn(payload, { admin = false } = {}) {
+  const endpoint = admin ? '/auth/admin-login' : '/auth/login';
+  const response = await httpClient.post(endpoint, payload);
   return response.data;
 }
 

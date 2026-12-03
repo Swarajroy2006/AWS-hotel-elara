@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
-import { optionalAuth, requireAuth } from '../middleware/auth.js';
+import { isAdminUser, optionalAuth, requireAuth, verifyAccessToken } from '../middleware/auth.js';
 import { environment } from '../config/environment.js';
 import {
   confirmRegistration,
@@ -86,6 +86,25 @@ router.post(
     const session = await login(credentials);
     setSessionCookies(response, session, session.username);
     response.json({ success: true, message: 'Signed in.' });
+  })
+);
+
+router.post(
+  '/admin-login',
+  loginLimiter,
+  asyncHandler(async (request, response) => {
+    const credentials = emailPasswordSchema.parse(request.body);
+    const session = await login(credentials);
+    const claims = await verifyAccessToken(session.AccessToken);
+    if (!isAdminUser(claims)) {
+      throw new AppError(
+        403,
+        'This account does not have administrator access. Use Guest Login instead.',
+        'ADMIN_REQUIRED'
+      );
+    }
+    setSessionCookies(response, session, session.username);
+    response.json({ success: true, message: 'Administrator signed in.' });
   })
 );
 

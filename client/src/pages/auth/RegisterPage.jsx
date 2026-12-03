@@ -97,8 +97,10 @@ function RegisterPage() {
           </label>
           <input
             id="reg-code"
+            name="code"
             inputMode="numeric"
             autoComplete="one-time-code"
+            spellCheck={false}
             value={code}
             onChange={(event) => setCode(event.target.value)}
             className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
@@ -120,6 +122,7 @@ function RegisterPage() {
             </label>
             <input
               id="reg-first"
+              name="given-name"
               type="text"
               autoComplete="given-name"
               value={form.firstName}
@@ -139,6 +142,7 @@ function RegisterPage() {
             </label>
             <input
               id="reg-last"
+              name="family-name"
               type="text"
               autoComplete="family-name"
               value={form.lastName}
@@ -159,8 +163,10 @@ function RegisterPage() {
           </label>
           <input
             id="reg-email"
+            name="email"
             type="email"
             autoComplete="email"
+            spellCheck={false}
             value={form.email}
             onChange={(e) => setForm({ ...form, email: e.target.value })}
             className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
@@ -178,6 +184,7 @@ function RegisterPage() {
           </label>
           <input
             id="reg-password"
+            name="new-password"
             type="password"
             autoComplete="new-password"
             value={form.password}
@@ -197,6 +204,7 @@ function RegisterPage() {
           </label>
           <input
             id="reg-confirm"
+            name="confirm-password"
             type="password"
             autoComplete="new-password"
             value={form.confirmPassword}
