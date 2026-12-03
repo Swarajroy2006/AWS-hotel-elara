@@ -27,7 +27,7 @@ export function RoomCard({ room }) {
         </span>
       </Link>
 
-      <div className="flex flex-1 flex-col p-6 sm:p-7">
+      <div className="flex flex-1 flex-col p-4 sm:p-7">
         <div className="flex items-start justify-between gap-4">
           <h3 className="font-display text-2xl font-normal leading-snug text-elara-dark">
             <Link to={detailsUrl} className="hover:text-elara-forest transition-colors">

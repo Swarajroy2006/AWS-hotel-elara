@@ -16,9 +16,9 @@ const VARIANT_CLASSES = {
 };
 
 const SIZE_CLASSES = {
-  sm: 'px-4 py-2 text-xs tracking-[0.14em]',
-  md: 'px-6 py-3 text-xs tracking-[0.16em]',
-  lg: 'px-8 py-3.5 text-xs tracking-[0.18em]',
+  sm: 'min-h-11 px-4 py-2 text-xs tracking-[0.14em]',
+  md: 'min-h-11 px-6 py-3 text-xs tracking-[0.16em]',
+  lg: 'min-h-12 px-6 py-3.5 text-xs tracking-[0.18em] sm:px-8',
 };
 
 /**

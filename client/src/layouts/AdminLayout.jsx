@@ -121,7 +121,7 @@ function AdminLayout({ children }) {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex min-h-20 items-center justify-between gap-4 border-b elara-hairline bg-white px-5 py-3 sm:px-8">
+        <header className="sticky top-0 z-30 flex min-h-16 items-center justify-between gap-3 border-b elara-hairline bg-white px-3 py-3 sm:min-h-20 sm:px-8">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -145,7 +145,7 @@ function AdminLayout({ children }) {
             </Link>
           </div>
         </header>
-        <main className="flex-1 p-5 sm:p-8 lg:p-10">
+        <main className="min-w-0 flex-1 p-3 sm:p-8 lg:p-10">
           {error && (
             <p role="alert" className="mb-6 rounded-sm border border-red-300 bg-red-50 p-3 text-sm text-red-900">
               {error}

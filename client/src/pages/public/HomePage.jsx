@@ -116,7 +116,7 @@ function HomePage() {
             <p className="max-w-xl text-base leading-relaxed text-elara-muted">
               Rather than spectacle, we build for quiet permanence—hand-troweled lime plaster, smoked white oak, organic Belgian linen, and warm unhurried hospitality from the moment you cross our threshold.
             </p>
-            <div className="grid grid-cols-3 gap-6 border-t elara-hairline pt-6 max-w-lg">
+            <div className="grid grid-cols-1 gap-5 border-t elara-hairline pt-6 max-w-lg sm:grid-cols-3">
               <div>
                 <p className="font-display text-3xl text-elara-forest">28</p>
                 <p className="mt-1 font-ui text-xs uppercase tracking-[0.14em] text-elara-muted">
