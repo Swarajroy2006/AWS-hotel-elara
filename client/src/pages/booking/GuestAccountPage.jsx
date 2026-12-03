@@ -132,7 +132,7 @@ function GuestAccountPage() {
     <div className="mx-auto max-w-4xl space-y-8">
       <header>
         <p className="elara-eyebrow">Guest account</p>
-        <h1 className="mt-2 font-display text-4xl text-elara-dark">Your stays at Elara</h1>
+        <h1 className="mt-2 font-display text-3xl leading-tight text-elara-dark sm:text-4xl">Your stays at Elara</h1>
       </header>
 
       <nav aria-label="Account sections" className="flex gap-6 border-b elara-hairline">

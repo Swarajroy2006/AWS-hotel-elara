@@ -192,7 +192,7 @@ function ContactPage() {
                 )}
               </div>
 
-              <Button type="submit" variant="primary" size="lg" disabled={submitting}>
+              <Button type="submit" variant="primary" size="lg" className="w-full sm:w-auto" disabled={submitting}>
                 {submitting ? 'Checking…' : 'Check inquiry details'}
               </Button>
 

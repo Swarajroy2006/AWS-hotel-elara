@@ -19,9 +19,11 @@
     scroll-behavior: smooth;
     background-color: var(--elara-ivory);
     color: var(--elara-charcoal);
+    -webkit-text-size-adjust: 100%;
   }
 
   body {
+    min-width: 280px;
     overflow-x: hidden;
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   }
@@ -39,15 +41,42 @@
     outline: 2px solid #c4a36a;
     outline-offset: 2px;
   }
+
+  img,
+  svg {
+    max-width: 100%;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button,
+  [role='button'],
+  input,
+  select,
+  textarea {
+    touch-action: manipulation;
+  }
+
+  input,
+  select,
+  textarea {
+    max-width: 100%;
+  }
 }
 
 @layer components {
   .elara-container {
-    @apply mx-auto w-full max-w-editorial px-5 sm:px-8 lg:px-12;
+    @apply mx-auto w-full max-w-editorial px-4 sm:px-8 lg:px-12;
   }
 
   .elara-section {
-    @apply py-16 sm:py-20 lg:py-28;
+    @apply py-12 sm:py-20 lg:py-28;
   }
 
   .elara-hairline {
@@ -60,6 +89,35 @@
 
   .elara-eyebrow {
     @apply font-ui text-xs font-medium tracking-[0.18em] uppercase text-elara-gold;
+  }
+}
+
+@media (max-width: 639px) {
+  input,
+  select,
+  textarea {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  button,
+  [role='button'] {
+    min-height: 44px;
+  }
+
+  h1,
+  h2,
+  h3,
+  p {
+    overflow-wrap: anywhere;
+  }
+
+  table {
+    font-size: 13px;
+  }
+
+  .elara-eyebrow {
+    letter-spacing: 0.14em;
   }
 }
 

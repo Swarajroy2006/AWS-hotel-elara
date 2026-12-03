@@ -205,6 +205,7 @@ Important placeholder directories include `server/src/controllers`, `server/src/
 | API client | **Partial** | Axios credentials and refresh interceptor are implemented; not end-to-end verified with live auth/AWS. |
 | Form handling | **Completed locally** | Controlled React forms with client validation and server error rendering. |
 | Loading/error handling | **Completed locally** | Page/service loading states and displayed API error messages are present; no global error boundary. |
+| Mobile layout | **Completed** | Responsive navigation, shorter mobile header, fluid containers, stacked public statistics, 44px button/control targets, 16px mobile form text, 2-column guest account navigation, compact admin header and horizontally scrollable admin tables. |
 
 Frontend routes:
 
@@ -505,19 +506,20 @@ Scripts:
 
 Observed results:
 
-- **Server tests: Executed and failed** before tests ran because server imports could not resolve `cookie-parser`, `@aws-sdk/client-s3`, and `aws-jwt-verify`. Node reported 3 test files failed and 0 tests passed.
-- **Client build: Executed and failed** because `tailwindcss` could not be resolved from the current client installation.
+- **Dependencies restored:** `npm run install:all` completed using the existing package manifests and lockfiles. No manifest versions were changed.
+- **Server tests: Executed and passed** after dependency restoration: 11 tests passed, 0 failed.
+- **Client build: Executed and passed** after dependency restoration: Vite production build completed successfully.
 - **Tests/run cloud integrations: Not executed**.
 - **DynamoDB integration: Not executed**.
 - **Cognito integration: Not executed**.
 - **S3 integration: Not executed**.
-- **Full browser/app smoke test: Not executed**.
+- **Full browser/app smoke test: Not executed**. Visual responsive behavior was updated in source but was not verified with browser screenshots.
 
-The package manifests declare the missing dependencies, but the current installed package state is incomplete. This document does not install or remove anything.
+The package manifests declare the dependencies restored in `node_modules`; `node_modules` remains untracked/ignored.
 
 ## 18. Known Issues and Limitations
 
-- The current node_modules installation is incomplete; server tests and client build do not start successfully until dependencies are restored.
+- Mobile controls use 44px minimum targets and 16px mobile form text to reduce zoom and improve tap usability.
 - No AWS account resources or credentials are verified.
 - Cognito pool/client configuration is absent from the repository examples and cannot be verified.
 - DynamoDB table/bucket may not exist until CloudFormation and manual setup are completed.

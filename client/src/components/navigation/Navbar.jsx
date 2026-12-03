@@ -47,13 +47,13 @@ export function Navbar() {
           : 'border-b elara-hairline bg-elara-ivory/95 text-elara-dark backdrop-blur-md'
       )}
     >
-      <div className="elara-container flex h-20 items-center justify-between gap-6">
+      <div className="elara-container flex h-16 items-center justify-between gap-2 sm:h-20 sm:gap-6">
         <Link
           to={ROUTES.HOME}
-          className="flex flex-col leading-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-elara-gold"
+          className="flex min-w-0 flex-col leading-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-elara-gold"
           aria-label={`${HOTEL_INFO.name} Home`}
         >
-          <span className="font-display text-xl sm:text-2xl tracking-[0.18em] uppercase">
+          <span className="truncate font-display text-base tracking-[0.12em] uppercase sm:text-2xl sm:tracking-[0.18em]">
             {HOTEL_INFO.name}
           </span>
           <span
@@ -129,7 +129,7 @@ export function Navbar() {
           aria-controls="mobile-navigation-drawer"
           aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
           className={cn(
-            'inline-flex h-11 w-11 items-center justify-center rounded-sm border lg:hidden transition-colors',
+            'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-sm border lg:hidden transition-colors',
             overHero
               ? 'border-elara-ivory/35 text-elara-ivory hover:bg-elara-ivory/10'
               : 'border-elara-forest/20 text-elara-dark hover:bg-elara-cream'
@@ -143,7 +143,7 @@ export function Navbar() {
       {mobileMenuOpen && (
         <div
           id="mobile-navigation-drawer"
-          className="fixed inset-x-0 top-20 bottom-0 z-40 overflow-y-auto bg-elara-ivory px-6 py-8 text-elara-dark lg:hidden border-t elara-hairline"
+          className="fixed inset-x-0 bottom-0 top-16 z-40 overflow-y-auto bg-elara-ivory px-4 py-6 text-elara-dark sm:px-6 lg:hidden border-t elara-hairline"
         >
           <nav aria-label="Mobile navigation" className="flex flex-col divide-y divide-elara-forest/10">
             {PUBLIC_NAV_LINKS.map((item) => (

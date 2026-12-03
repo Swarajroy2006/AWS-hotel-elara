@@ -33,7 +33,7 @@ export function GuestLayout({ children }) {
             {HOTEL_INFO.name}
           </Link>
 
-          <nav aria-label="Guest account navigation" className="flex flex-wrap items-center gap-5 sm:gap-7">
+          <nav aria-label="Guest account navigation" className="grid w-full grid-cols-2 gap-x-3 gap-y-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:gap-7">
             <Link
               to={ROUTES.GUEST_ACCOUNT}
               aria-current={activeView === 'profile' ? 'page' : undefined}

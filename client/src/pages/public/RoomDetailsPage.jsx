@@ -161,7 +161,7 @@ function RoomDetailsPage() {
           <div className="lg:col-span-7 xl:col-span-8 space-y-10">
             <header className="border-b elara-hairline pb-8">
               <p className="elara-eyebrow">{room.category}</p>
-              <h1 className="mt-2 font-display text-3xl font-normal text-elara-dark sm:text-5xl">
+              <h1 className="mt-2 font-display text-3xl font-normal leading-tight text-elara-dark sm:text-5xl">
                 {room.name}
               </h1>
               <p className="mt-3 font-editorial italic text-2xl text-elara-forest">

@@ -46,7 +46,7 @@ export function AuthLayout({ children }) {
         </p>
       </aside>
 
-      <main className="flex flex-col justify-between px-6 py-8 sm:px-12 lg:col-span-7 lg:px-16 lg:py-12">
+      <main className="flex flex-col justify-between px-4 py-6 sm:px-12 lg:col-span-7 lg:px-16 lg:py-12">
         <div className="flex items-center justify-between lg:hidden">
           <Link
             to={ROUTES.HOME}
