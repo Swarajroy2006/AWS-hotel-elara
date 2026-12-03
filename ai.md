@@ -10,12 +10,13 @@ This document describes the repository as inspected on 2026-12-03. Source code a
 - **Main implemented features:**
   - Responsive public hotel website and room catalog/details.
   - Date and capacity-aware room availability.
-  - Cognito-facing registration, verification, login, logout, refresh, profile, and password recovery flows.
+  - Cognito-facing guest registration, verification, login, logout, refresh, profile, and password recovery flows.
+  - Separate guest/admin login modes; admin login checks the signed Cognito access token and configured group on the server before setting cookies.
   - Guest profile and booking history/cancellation.
   - Admin dashboard, room create/edit/archive/restore, image upload/delete, booking filtering, cancellation and completion.
   - Memory repository for local development and tests.
   - DynamoDB single-table repository and CloudFormation template.
-- **Implementation status:** Frontend and backend code are present, but the local test/build environment was incomplete and the previous `ai.md` claim of successful tests/build is not accurate for this inspection. Cloud integration is **not verified**.
+- **Implementation status:** Frontend production build and backend tests pass in the current working tree. Cognito, DynamoDB, and S3 integration remain **unverified** because live AWS configuration is not available.
 
 ## 2. Technology Stack
 
@@ -37,10 +38,8 @@ This document describes the repository as inspected on 2026-12-03. Source code a
 | Testing | Node.js built-in `node:test` runner |
 | Process runner | concurrently, nodemon |
 
-### Installed but not yet used or currently unavailable
+### Configuration-dependent availability
 
-- AWS SDK dependencies are declared and server source imports them, but the package dependencies were missing from the current server `node_modules`, so server tests could not start.
-- Tailwind CSS is declared and configured, but the package was missing from the current client `node_modules`, so the client build failed.
 - The chatbot folder structure is present, but no chatbot handler or API is implemented.
 - Room-image functionality is coded but depends on a configured S3 bucket.
 - Cognito functionality is coded but depends on a configured user pool and app client.
@@ -196,7 +195,7 @@ Important placeholder directories include `server/src/controllers`, `server/src/
 | React/Vite setup | **Completed** | React 18, Vite 5, strict mode, browser router, Tailwind/PostCSS configured. |
 | Routing | **Completed** | Public, auth, guest and admin routes are declared in `AppRouter.jsx`. |
 | Public layouts/pages | **Completed locally** | Home, rooms, room details, facilities, dining, about, contact, and not-found. |
-| Auth pages | **Partial** | Login, registration/verification, and forgot/reset password forms call Cognito-facing API services. Actual Cognito use requires configuration. |
+| Auth pages | **Partial** | Guest login and registration/verification call Cognito-facing APIs. Admin login uses the same pool/client and verifies the configured Cognito group server-side before setting cookies. Live auth requires configuration. |
 | Guest dashboard | **Partial** | `/account` supports profile and bookings, cancellation, and server-owned booking history. |
 | Admin dashboard | **Partial** | `/admin` supports overview, room, and booking views. Live behavior requires Cognito admin membership and configured repository/cloud services. |
 | Shared components | **Completed** | Buttons, facility cards, section headers, status banner, navbar, footer, room cards, lightbox and booking search bar. |
@@ -205,7 +204,7 @@ Important placeholder directories include `server/src/controllers`, `server/src/
 | API client | **Partial** | Axios credentials and refresh interceptor are implemented; not end-to-end verified with live auth/AWS. |
 | Form handling | **Completed locally** | Controlled React forms with client validation and server error rendering. |
 | Loading/error handling | **Completed locally** | Page/service loading states and displayed API error messages are present; no global error boundary. |
-| Mobile layout | **Completed** | Responsive navigation, shorter mobile header, fluid containers, stacked public statistics, 44px button/control targets, 16px mobile form text, 2-column guest account navigation, compact admin header and horizontally scrollable admin tables. |
+| Mobile layout | **Completed** | Responsive navigation, shorter mobile header, fluid containers, 44px button/control targets, 16px mobile form text, 2-column guest account navigation, compact admin header and horizontally scrollable admin tables. Public/auth routes were checked at 320px and 375px widths in a local browser. |
 
 Frontend routes:
 
@@ -277,26 +276,27 @@ The repository can use these structures, but no AWS table was deployed or querie
 
 | AWS Service | Intended Purpose | Actual Implementation | Status |
 |---|---|---|---|
-| DynamoDB | Hotel data and bookings | SDK repository, single-table keys/GSIs, CloudFormation template | **Implemented but unverified** |
-| Cognito | Authentication | Signup, confirmation, login, refresh, revoke, password recovery/profile APIs and JWT middleware | **Implemented but unverified** |
-| S3 | Room images | Admin uploads/deletes, signature validation, metadata keys and presigned reads | **Implemented but unverified** |
+| DynamoDB | Hotel data and bookings | Existing table is active with PK/SK, GSI1 and GSI2; app's read-only room query succeeded and returned zero records | **Read verified; writes unverified** |
+| Cognito | Authentication | Signup, confirmation, login, refresh, revoke, password recovery/profile APIs and JWT middleware | **Blocked: pool/client IDs absent; AWS access denied pool discovery** |
+| S3 | Room images | Admin uploads/deletes, signature validation, metadata keys and presigned reads | **Blocked: bucket not configured; AWS access denied bucket discovery/creation** |
 | Lambda | Future chatbot fulfillment | Placeholder directory and a default export/index file only | **Not implemented** |
 | Lex V2 | Future chatbot | No implementation or resource configuration | **Planned** |
 | SNS | Notifications | No implementation | **Planned** |
 | CloudWatch | Monitoring | No resource integration or alarms; request console logging only | **Planned** |
 
-No AWS resource IDs, live credentials, deployed stacks, or verified cloud connectivity are present in this repository.
+The existing DynamoDB table was not modified or recreated. No Cognito pool/client IDs or S3 bucket name are configured in the local server environment; no Cognito or S3 resources were created.
 
 ## 9. Authentication and Authorization
 
 - **Registration:** Implemented Cognito API flow; **Partial/Unverified**.
 - **Email verification:** Implemented as a second signup step; **Partial/Unverified**.
 - **Login:** Cognito `USER_PASSWORD_AUTH`; access/refresh cookies are set; **Partial/Unverified**.
+- **Admin login:** Uses the same Cognito pool/client; server verifies the access JWT and configured admin group before setting cookies; unauthorized accounts receive 403. Live Cognito behavior is **Unverified**.
 - **Logout:** Revokes refresh token when available and clears cookies; **Partial/Unverified**.
 - **Refresh:** Refresh cookie/username flow; **Partial/Unverified**.
 - **Password recovery:** Forgot-password and reset-password flows; **Partial/Unverified**.
 - **JWT verification:** Implemented server-side with Cognito issuer/JWKS validation; **Partial/Unverified**.
-- **Admin role:** Cognito group claim checked on the backend; frontend also uses `isAdmin` for routing.
+- **Admin role:** Cognito group claim checked by backend login and API authorization; frontend `isAdmin` is only a navigation gate.
 - **Guest authorization:** Booking reads/cancellation compare `request.user.sub` against the booking `userSub`.
 - **Protected frontend routes:** Implemented with `ProtectedRoute`.
 - **Protected backend routes:** Booking and auth profile routes require authentication; admin routes require authentication plus admin group.
@@ -385,6 +385,7 @@ Base path: `/api`. No API routes exist outside those listed below.
 | POST | `/api/auth/register` | Cognito guest signup | None, rate-limited | Guest public | `{ firstName, lastName, email, password }` | Success/message |
 | POST | `/api/auth/confirm` | Confirm signup code | None, rate-limited | Guest public | `{ email, code }` | Success/message |
 | POST | `/api/auth/login` | Cognito login and session cookies | None, rate-limited | Guest public | `{ email, password }` | Success/message |
+| POST | `/api/auth/admin-login` | Cognito login for administrators | None, rate-limited | Configured Cognito admin group required before cookies are set | `{ email, password }` | Success/message or 403 |
 | POST | `/api/auth/refresh` | Rotate access cookie | Refresh cookie | Session | None | Success/message |
 | POST | `/api/auth/logout` | Revoke refresh token and clear cookies | Optional refresh | Public | None | `204` |
 | POST | `/api/auth/forgot-password` | Start password recovery | None, rate-limited | Public | `{ email }` | Success/message |
@@ -493,8 +494,8 @@ Actual `.env` files are ignored and should not be copied into documentation. No 
 
 Existing tests:
 
-- `server/tests/api.test.js`: health, public rooms, validation and unauthenticated admin route.
-- `server/tests/booking.test.js`: server-priced booking, memory concurrency, cancellation, ownership, archiving and date validation.
+- `server/tests/api.test.js`: health, public rooms, validation and unauthenticated checks across admin routes.
+- `server/tests/booking.test.js`: server-priced booking, memory concurrency, cancellation, ownership, admin room/booking actions, archiving and date validation.
 - `server/tests/security-validation.test.js`: admin claim check, unauthenticated auth rejection and image validation.
 
 Scripts:
@@ -506,14 +507,15 @@ Scripts:
 
 Observed results:
 
-- **Dependencies restored:** `npm run install:all` completed using the existing package manifests and lockfiles. No manifest versions were changed.
-- **Server tests: Executed and passed** after dependency restoration: 11 tests passed, 0 failed.
-- **Client build: Executed and passed** after dependency restoration: Vite production build completed successfully.
-- **Tests/run cloud integrations: Not executed**.
-- **DynamoDB integration: Not executed**.
-- **Cognito integration: Not executed**.
-- **S3 integration: Not executed**.
-- **Full browser/app smoke test: Not executed**. Visual responsive behavior was updated in source but was not verified with browser screenshots.
+- **Dependencies:** Client dependencies restored with `npm ci --prefix client`; no manifest or lockfile versions were changed.
+- **Server tests:** 14 tests passed, 0 failed, including admin room/booking actions, unauthenticated checks across all admin API routes and Cognito-group membership checks.
+- **Client build:** Vite production build passed after restoring the existing client lockfile dependencies with `npm ci --prefix client`. The initial build attempt failed because `tailwindcss` was missing.
+- **Local browser checks:** Public/auth pages had no horizontal overflow at 375px, and admin login had no overflow at 320px. Guest/admin forms selected `/auth/login` and `/auth/admin-login` respectively; with Cognito configuration intentionally blank, both displayed the expected setup error. No browser JavaScript errors were observed.
+- **Cognito authorization flow:** Not tested live. No claim is made that valid/invalid accounts were authenticated against AWS.
+- **DynamoDB:** Existing configured table was inspected read-only and the app's room-index query succeeded; it contains zero room records. Local `server/.env` now selects this existing table with `DATA_STORE=dynamodb`; no table writes were made.
+- **Cognito:** Not tested; pool/client settings are absent, and the current IAM credentials cannot list user pools.
+- **S3:** No bucket was created; the current IAM credentials deny bucket discovery and bucket creation.
+- Authenticated guest/admin dashboards and live account workflows were not browser-tested because Cognito credentials/configuration are unavailable.
 
 The package manifests declare the dependencies restored in `node_modules`; `node_modules` remains untracked/ignored.
 
@@ -535,7 +537,7 @@ The package manifests declare the dependencies restored in `node_modules`; `node
 - MFA/challenge Cognito flows are unsupported.
 - There is no public guest-only reservation detail page, although guest detail API support exists.
 - No real deployment, TLS, DNS or hosted frontend configuration is documented as already deployed.
-- Admin route UI depends on Cognito group claims and cannot be exercised with no Cognito configuration.
+- Admin dashboard UI and successful/unauthorized Cognito sign-in require a configured pool, app client and account membership in the admin group.
 - Do not treat `docs/aws/dynamodb-s3.yml` as proof that resources exist.
 
 ## 19. Remaining Development Tasks

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Quote, Sparkles } from 'lucide-react';
+import { ArrowRight, Sparkles } from 'lucide-react';
 import { HOTEL_INFO } from '../../constants/hotelInfo.js';
 import { MEDIA_ASSETS } from '../../constants/media.js';
 import { ROUTES } from '../../constants/routes.js';
@@ -9,7 +9,6 @@ import {
   getDiningOverview,
   getFacilities,
   getGalleryImages,
-  getTestimonials,
 } from '../../services/api/hotelService.js';
 import Button from '../../components/common/Button.jsx';
 import SectionHeader from '../../components/common/SectionHeader.jsx';
@@ -19,31 +18,42 @@ import FacilityCard from '../../components/common/FacilityCard.jsx';
 import LightboxModal from '../../components/common/LightboxModal.jsx';
 
 /**
- * Public Homepage (/) implementing all 11 editorial luxury hotel sections.
+ * Public homepage with editorial hotel content and live room inventory.
  */
 function HomePage() {
   const [featuredRooms, setFeaturedRooms] = useState([]);
   const [facilities, setFacilities] = useState([]);
   const [dining, setDining] = useState(null);
   const [gallery, setGallery] = useState([]);
-  const [testimonials, setTestimonials] = useState([]);
+  const [roomsLoading, setRoomsLoading] = useState(true);
+  const [roomsError, setRoomsError] = useState('');
+  const [contentError, setContentError] = useState('');
   const [lightboxIndex, setLightboxIndex] = useState(null);
 
   useEffect(() => {
     let active = true;
+    getFeaturedRooms()
+      .then((roomsRes) => {
+        if (active) setFeaturedRooms(roomsRes.rooms.slice(0, 3));
+      })
+      .catch(() => {
+        if (active) setRoomsError('Featured rooms could not be loaded. Please try again later.');
+      })
+      .finally(() => {
+        if (active) setRoomsLoading(false);
+      });
+
     Promise.all([
-      getFeaturedRooms(),
       getFacilities(),
       getDiningOverview(),
       getGalleryImages(),
-      getTestimonials(),
-    ]).then(([roomsRes, facRes, diningRes, galRes, testRes]) => {
+    ]).then(([facRes, diningRes, galRes]) => {
       if (!active) return;
-      setFeaturedRooms(roomsRes.rooms.slice(0, 3));
       setFacilities(facRes.facilities.slice(0, 4));
       setDining(diningRes.dining);
       setGallery(galRes.images);
-      setTestimonials(testRes.testimonials);
+    }).catch(() => {
+      if (active) setContentError('Hotel information could not be loaded. Please try again later.');
     });
     return () => {
       active = false;
@@ -103,6 +113,11 @@ function HomePage() {
           <BookingSearchBar mode="hero" />
         </div>
       </section>
+      {contentError && (
+        <p role="alert" className="elara-container mt-6 text-sm text-red-800">
+          {contentError}
+        </p>
+      )}
 
       {/* 4. Hotel Introduction */}
       <section className="elara-section">
@@ -111,31 +126,11 @@ function HomePage() {
             <SectionHeader
               eyebrow="The Sanctuary"
               title="Architecture shaped by stillness, light, and coastal timber."
-              description="Tucked along a quiet cypress ridge above the Pacific mist, Hotel Elara comprises twenty-eight thoughtfully proportioned suites, a saltwater courtyard pool, and a seasonal hearth dining room."
+              description="Tucked along a quiet cypress ridge above the Pacific mist, Hotel Elara brings thoughtfully proportioned suites together with a saltwater courtyard pool and seasonal hearth dining."
             />
             <p className="max-w-xl text-base leading-relaxed text-elara-muted">
               Rather than spectacle, we build for quiet permanence—hand-troweled lime plaster, smoked white oak, organic Belgian linen, and warm unhurried hospitality from the moment you cross our threshold.
             </p>
-            <div className="grid grid-cols-1 gap-5 border-t elara-hairline pt-6 max-w-lg sm:grid-cols-3">
-              <div>
-                <p className="font-display text-3xl text-elara-forest">28</p>
-                <p className="mt-1 font-ui text-xs uppercase tracking-[0.14em] text-elara-muted">
-                  Private Suites
-                </p>
-              </div>
-              <div>
-                <p className="font-display text-3xl text-elara-forest">2.4</p>
-                <p className="mt-1 font-ui text-xs uppercase tracking-[0.14em] text-elara-muted">
-                  Acres of Gardens
-                </p>
-              </div>
-              <div>
-                <p className="font-display text-3xl text-elara-forest">24h</p>
-                <p className="mt-1 font-ui text-xs uppercase tracking-[0.14em] text-elara-muted">
-                  Concierge Care
-                </p>
-              </div>
-            </div>
             <div className="pt-2">
               <Link
                 to={ROUTES.ABOUT}
@@ -175,9 +170,15 @@ function HomePage() {
           </div>
 
           <div className="mt-12 grid gap-8 md:grid-cols-2 lg:grid-cols-3">
-            {featuredRooms.map((room) => (
-              <RoomCard key={room.roomId} room={room} />
-            ))}
+            {roomsLoading ? (
+              <p role="status" className="text-sm text-elara-muted">Loading featured rooms…</p>
+            ) : roomsError ? (
+              <p role="alert" className="text-sm text-red-800">{roomsError}</p>
+            ) : featuredRooms.length ? (
+              featuredRooms.map((room) => <RoomCard key={room.roomId} room={room} />)
+            ) : (
+              <p className="text-sm text-elara-muted">No featured rooms are available right now.</p>
+            )}
           </div>
         </div>
       </section>
@@ -197,9 +198,13 @@ function HomePage() {
           </div>
 
           <div className="mt-12 grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
-            {facilities.map((facility) => (
-              <FacilityCard key={facility.id} facility={facility} compact />
-            ))}
+            {facilities.length ? (
+              facilities.map((facility) => (
+                <FacilityCard key={facility.id} facility={facility} compact />
+              ))
+            ) : (
+              <p className="text-sm text-elara-muted">Facility information is unavailable right now.</p>
+            )}
           </div>
         </div>
       </section>
@@ -267,8 +272,9 @@ function HomePage() {
             align="center"
           />
 
-          <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {gallery.map((item, index) => (
+          {gallery.length ? (
+            <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {gallery.map((item, index) => (
               <button
                 key={item.id}
                 type="button"
@@ -289,47 +295,15 @@ function HomePage() {
                   <p className="mt-0.5 font-display text-lg">{item.title}</p>
                 </div>
               </button>
-            ))}
-          </div>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-8 text-center text-sm text-elara-muted">Property photographs are unavailable right now.</p>
+          )}
         </div>
       </section>
 
-      {/* 9. Guest Testimonials */}
-      <section className="elara-section bg-elara-cream/70 border-y elara-hairline">
-        <div className="elara-container">
-          <SectionHeader
-            eyebrow="Guest Reflections"
-            title="Words from recent stays"
-            align="center"
-          />
-
-          <div className="mt-12 grid gap-8 md:grid-cols-3">
-            {testimonials.map((item) => (
-              <figure
-                key={item.id}
-                className="flex flex-col justify-between rounded-sm border elara-hairline bg-white p-7 sm:p-8"
-              >
-                <div>
-                  <Quote className="h-5 w-5 text-elara-gold mb-4" aria-hidden="true" />
-                  <blockquote className="font-editorial italic text-xl leading-relaxed text-elara-dark">
-                    &ldquo;{item.quote}&rdquo;
-                  </blockquote>
-                </div>
-                <figcaption className="mt-6 border-t elara-hairline pt-4">
-                  <p className="font-ui text-xs font-semibold uppercase tracking-[0.14em] text-elara-forest">
-                    {item.guest}
-                  </p>
-                  <p className="mt-0.5 text-xs text-elara-muted">
-                    {item.origin} · {item.stayNote}
-                  </p>
-                </figcaption>
-              </figure>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* 10. Call to Action */}
+      {/* Closing call to action */}
       <section className="elara-section bg-elara-forest text-elara-ivory">
         <div className="elara-container text-center max-w-3xl">
           <Sparkles className="mx-auto h-5 w-5 text-elara-gold-light mb-4" aria-hidden="true" />

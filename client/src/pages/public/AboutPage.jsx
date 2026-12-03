@@ -31,7 +31,7 @@ function AboutPage() {
             <SectionHeader
               eyebrow="Our Story"
               title="Built as an antidote to hurried travel."
-              description="Hotel Elara began with a simple architectural sketch on a coastal ridge—twenty-eight inward-facing suites gathered around olive trees, still water, and morning sunlight."
+              description="Hotel Elara began with a simple architectural sketch on a coastal ridge—private suites gathered around olive trees, still water, and morning sunlight."
             />
             <p className="text-base leading-relaxed text-elara-muted">
               Opened as a family-stewarded boutique retreat, Elara draws inspiration from Mediterranean monasteries and California coastal timber houses. We believe the rarest luxury today is unhurried silence paired with genuine human warmth.

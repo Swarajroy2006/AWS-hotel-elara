@@ -13,6 +13,7 @@ import Button from '../../components/common/Button.jsx';
  */
 function DiningPage() {
   const [dining, setDining] = useState(null);
+  const [error, setError] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
 
   useEffect(() => {
@@ -20,6 +21,8 @@ function DiningPage() {
     getDiningOverview().then((res) => {
       if (!active) return;
       setDining(res.dining);
+    }).catch(() => {
+      if (active) setError('Dining information could not be loaded. Please try again later.');
     });
     return () => {
       active = false;
@@ -29,7 +32,13 @@ function DiningPage() {
   if (!dining) {
     return (
       <div className="elara-container pt-36 pb-24">
-        <div className="h-72 animate-pulse rounded-sm bg-elara-cream" />
+        {error ? (
+          <p role="alert" className="rounded-sm border border-red-300 bg-red-50 p-5 text-sm text-red-900">
+            {error}
+          </p>
+        ) : (
+          <div role="status" className="h-72 animate-pulse rounded-sm bg-elara-cream" />
+        )}
       </div>
     );
   }
@@ -149,7 +158,7 @@ function DiningPage() {
           </div>
 
           <div className="mt-10 grid gap-6 md:grid-cols-2">
-            {visibleItems.map((item) => (
+            {visibleItems.length ? visibleItems.map((item) => (
               <article
                 key={item.id}
                 className="flex flex-col sm:flex-row overflow-hidden rounded-sm border elara-hairline bg-white"
@@ -183,7 +192,9 @@ function DiningPage() {
                   </p>
                 </div>
               </article>
-            ))}
+            )) : (
+              <p className="text-sm text-elara-muted">No menu items are available in this category right now.</p>
+            )}
           </div>
         </div>
       </section>

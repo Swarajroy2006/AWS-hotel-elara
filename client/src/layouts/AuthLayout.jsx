@@ -1,4 +1,4 @@
-import { Link, Outlet } from 'react-router-dom';
+import { Link, Outlet, useSearchParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { HOTEL_INFO } from '../constants/hotelInfo.js';
 import { MEDIA_ASSETS } from '../constants/media.js';
@@ -8,6 +8,9 @@ import { ROUTES } from '../constants/routes.js';
  * Split layout for sign-in, registration, and account-recovery pages.
  */
 export function AuthLayout({ children }) {
+  const [searchParams] = useSearchParams();
+  const adminMode = searchParams.get('mode') === 'admin';
+
   return (
     <div className="grid min-h-screen lg:grid-cols-12 bg-elara-ivory">
       <aside className="relative hidden lg:col-span-5 lg:flex flex-col justify-between overflow-hidden bg-elara-dark p-12 text-elara-ivory">
@@ -28,7 +31,7 @@ export function AuthLayout({ children }) {
 
         <div className="relative z-10 space-y-4">
           <p className="font-ui text-xs uppercase tracking-[0.2em] text-elara-gold">
-            Guest Sanctuary Access
+            {adminMode ? 'Hotel Operations Access' : 'Guest Sanctuary Access'}
           </p>
           <h1 className="font-display text-4xl leading-tight text-elara-ivory">
             {HOTEL_INFO.name}
@@ -68,7 +71,7 @@ export function AuthLayout({ children }) {
         </div>
 
         <p className="text-center font-ui text-xs text-elara-muted lg:text-left">
-          Guest authentication uses the configured Hotel Elara sign-in service.
+          Guest and administrator access use the configured Hotel Elara sign-in service.
         </p>
       </main>
     </div>

@@ -53,8 +53,10 @@ function ForgotPasswordPage() {
           </label>
           <input
             id="forgot-email"
+            name="email"
             type="email"
             autoComplete="email"
+            spellCheck={false}
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
@@ -72,8 +74,10 @@ function ForgotPasswordPage() {
               </label>
               <input
                 id="reset-code"
+                name="code"
                 inputMode="numeric"
                 autoComplete="one-time-code"
+                spellCheck={false}
                 value={code}
                 onChange={(event) => setCode(event.target.value)}
                 className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
@@ -86,6 +90,7 @@ function ForgotPasswordPage() {
               </label>
               <input
                 id="new-password"
+                name="new-password"
                 type="password"
                 autoComplete="new-password"
                 minLength={8}

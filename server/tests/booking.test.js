@@ -5,8 +5,11 @@ import {
   archiveRoom,
   cancelBooking,
   createBooking,
+  createRoom,
   getGuestBooking,
   setRoomStatus,
+  updateAdminBooking,
+  updateRoom,
 } from '../src/services/hotel-service.js';
 import { getNights } from '../src/utils/dates.js';
 
@@ -90,6 +93,55 @@ test('room status can be restored without deleting the room record', async () =>
 
   assert.equal(restored.status, 'ACTIVE');
   assert.equal((await repository.getRoom('forest-terrace-king')).status, 'ACTIVE');
+});
+
+test('admin room management creates and edits room records', async () => {
+  const repository = new MemoryRepository();
+  const created = await createRoom(repository, {
+    name: 'Operations Test Suite',
+    category: 'Test',
+    description: 'A room for checking admin inventory actions.',
+    pricePerNight: 240,
+    maxOccupancy: 2,
+    bedType: 'King',
+    numberOfBeds: 1,
+    roomSizeSqFt: 400,
+    amenities: [],
+    features: [],
+  });
+  const updated = await updateRoom(repository, created.roomId, {
+    ...created,
+    name: 'Updated Operations Suite',
+  });
+
+  assert.equal(created.status, 'ACTIVE');
+  assert.equal(updated.name, 'Updated Operations Suite');
+  assert.equal((await repository.getRoom(created.roomId)).name, 'Updated Operations Suite');
+});
+
+test('admin booking management cancels eligible stays and completes checked-out stays', async () => {
+  const repository = new MemoryRepository();
+  const futureBooking = await createBooking(repository, request());
+
+  await assert.rejects(
+    updateAdminBooking(repository, futureBooking.bookingId, 'COMPLETED'),
+    (error) => error.code === 'STAY_NOT_COMPLETED'
+  );
+  const cancelled = await updateAdminBooking(repository, futureBooking.bookingId, 'CANCELLED');
+  assert.equal(cancelled.status, 'CANCELLED');
+
+  const checkedOutBooking = {
+    bookingId: 'checked-out-booking',
+    roomId: 'elara-canopy-suite',
+    checkIn: dateOffset(-3),
+    checkOut: dateOffset(-1),
+    status: 'CONFIRMED',
+    createdAt: new Date().toISOString(),
+  };
+  await repository.createBooking(checkedOutBooking, []);
+  const completed = await updateAdminBooking(repository, checkedOutBooking.bookingId, 'COMPLETED');
+
+  assert.equal(completed.status, 'COMPLETED');
 });
 
 test('date validation rejects past check-in and stays over the transaction limit', () => {

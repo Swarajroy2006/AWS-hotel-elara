@@ -10,7 +10,6 @@
   },
   "dependencies": {
     "axios": "^1.22.0",
-    "hotel-elara": "file:..",
     "lucide-react": "^1.86.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

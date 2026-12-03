@@ -44,8 +44,8 @@ export function AuthProvider({ children }) {
   }, [refreshUser]);
 
   const signIn = useCallback(
-    async (credentials) => {
-      await authenticate(credentials);
+    async (credentials, options) => {
+      await authenticate(credentials, options);
       return refreshUser();
     },
     [refreshUser]
