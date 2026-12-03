@@ -16,7 +16,7 @@ Hotel Elara is a React/Vite hotel website and Express API. Room discovery and re
 Prerequisites: Node.js 20+ and npm. From the repository root in PowerShell:
 
 ```powershell
-npm run install:all
+npm install
 Copy-Item server\.env.example server\.env
 Copy-Item client\.env.example client\.env
 npm run dev
@@ -31,6 +31,8 @@ npm run test
 npm run build
 npm run dev:server
 npm run dev:client
+npm start
+npm run preview
 ```
 
 The current tests use Node's built-in test runner. There is no configured lint script.

@@ -3,13 +3,18 @@
   "version": "0.1.0",
   "private": true,
   "description": "Hotel Elara — Modern hotel booking and management web application",
+  "workspaces": [
+    "client",
+    "server"
+  ],
   "scripts": {
     "dev": "concurrently \"npm run dev --prefix client\" \"npm run dev --prefix server\"",
     "dev:client": "npm run dev --prefix client",
     "dev:server": "npm run dev --prefix server",
+    "start": "npm run start --prefix server",
     "build": "npm run build --prefix client",
-    "test": "npm run test --prefix server",
-    "install:all": "npm install && npm install --prefix client && npm install --prefix server"
+    "preview": "npm run preview --prefix client",
+    "test": "npm run test --prefix server"
   },
   "devDependencies": {
     "concurrently": "^9.1.0"
