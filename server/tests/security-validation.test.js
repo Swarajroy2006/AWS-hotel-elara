@@ -3,6 +3,45 @@ import assert from 'node:assert/strict';
 import { isAdminUser, requireAdmin, requireAuth } from '../src/middleware/auth.js';
 import { validateRoomImage } from '../src/services/s3-service.js';
 import { profileSchema, registerSchema } from '../src/validators/schemas.js';
+import { environment, validateProductionEnvironment } from '../src/config/environment.js';
+
+test('production startup requires DynamoDB, secure origins, auth, SMTP, and S3 configuration', () => {
+  const validConfig = {
+    ...environment,
+    nodeEnv: 'production',
+    dataStore: 'dynamodb',
+    clientOrigins: ['https://hotel.example.com'],
+    aws: { region: 'ap-south-1' },
+    dynamodb: { tableName: 'hotel-elara-main' },
+    auth: { hmacSecret: 'a'.repeat(32) },
+    smtp: { host: 'smtp.example.com', from: 'hotel@example.com', user: '', pass: '' },
+    s3: { bucketName: 'hotel-elara-images' },
+  };
+  assert.doesNotThrow(() => validateProductionEnvironment(validConfig));
+
+  const invalidConfig = {
+    ...validConfig,
+    dataStore: 'memory',
+    clientOrigins: ['http://localhost:5173'],
+    aws: { region: '' },
+    dynamodb: { tableName: '' },
+    auth: { hmacSecret: '' },
+    smtp: { host: '', from: '', user: 'mailer', pass: '' },
+    s3: { bucketName: '' },
+  };
+  assert.throws(
+    () => validateProductionEnvironment(invalidConfig),
+    /DATA_STORE=dynamodb.*AWS_REGION.*DYNAMODB_TABLE_NAME.*AUTH_HMAC_SECRET.*CLIENT_ORIGINS.*SMTP_HOST.*SMTP_FROM.*SMTP_USER and SMTP_PASS.*S3_BUCKET_NAME/
+  );
+});
+
+test('non-production startup does not require production secrets or cloud configuration', () => {
+  assert.doesNotThrow(() => validateProductionEnvironment({
+    ...environment,
+    nodeEnv: 'development',
+    dataStore: 'memory',
+  }));
+});
 
 test('admin authorization relies on the server-loaded account role', () => {
   let guestError;
