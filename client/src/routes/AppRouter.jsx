@@ -49,7 +49,11 @@ export function AppRouter() {
     <Routes>
       {import.meta.env.DEV ? (
         <Route path={ROUTES.TEST_OTP} element={<TestOtpPage />} />
-      ) : null}
+      ) : (
+        <Route element={<ProtectedRoute admin />}>
+          <Route path={ROUTES.TEST_OTP} element={<TestOtpPage />} />
+        </Route>
+      )}
 
       {/* Public Hotel Website */}
       <Route element={<PublicLayout />}>

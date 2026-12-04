@@ -85,7 +85,7 @@ function TestOtpPage() {
             Hotel Elara
           </Link>
           <span className="rounded-full border border-elara-gold/60 px-3 py-1 font-ui text-xs text-elara-dark">
-            Development only
+            {import.meta.env.DEV ? 'Development only' : 'Administrator only'}
           </span>
         </div>
 
@@ -98,8 +98,9 @@ function TestOtpPage() {
               Test a mobile verification code
             </h1>
             <p className="mt-5 max-w-lg text-base leading-7 text-elara-muted">
-              Send a real IndiaHost OTP to an Indian mobile number and verify the code
-              against the server-side database record.
+              {import.meta.env.DEV
+                ? 'Send a real IndiaHost OTP to an Indian mobile number and verify the code against the server-side database record.'
+                : 'Send a real IndiaHost OTP to the verified mobile number on your administrator account. Other numbers are blocked in production.'}
             </p>
 
             <div className="mt-10 border-l-2 border-elara-gold pl-5">
@@ -140,7 +141,9 @@ function TestOtpPage() {
                   />
                 </div>
                 <p id="test-otp-phone-help" className="mt-2 text-xs leading-5 text-elara-muted">
-                  Enter 10 digits, starting with 6–9.
+                  {import.meta.env.DEV
+                    ? 'Enter 10 digits, starting with 6–9.'
+                    : 'Enter your verified administrator number: 10 digits, starting with 6–9.'}
                 </p>
               </div>
 
