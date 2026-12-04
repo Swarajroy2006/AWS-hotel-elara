@@ -490,8 +490,23 @@ test('IndiaHost provider sends form-encoded OTP data over HTTPS and accepts only
   );
   assert.equal(request.url.href, 'https://otp.indiahost.org/send_otp.php');
   assert.equal(request.options.method, 'POST');
-  assert.equal(request.options.body.toString(), 'mobile=9876543210&otp=123456&user=hotel%40example.test&key=secret-test-key');
+  assert.equal(request.options.body.toString(), 'mobile=%2B919876543210&otp=123456&user=hotel%40example.test&key=secret-test-key');
   assert.equal(request.options.signal instanceof AbortSignal, true);
+
+  const jsonResponseProvider = createIndiaHostProvider({
+    apiUrl: 'https://otp.indiahost.org/send_otp.php',
+    username: 'hotel@example.test',
+    key: 'secret-test-key',
+    fetchImpl: async () => ({ ok: true, status: 200, text: async () => '"SUCCESS"' }),
+  });
+  assert.deepEqual(
+    await createSmsAdapter(jsonResponseProvider).sendOtp({
+      destination: '+919876543210',
+      code: '123456',
+      purpose: 'verify-phone',
+    }),
+    {}
+  );
 
   const rejectedProvider = createIndiaHostProvider({
     apiUrl: 'https://otp.indiahost.org/send_otp.php',
@@ -505,7 +520,23 @@ test('IndiaHost provider sends form-encoded OTP data over HTTPS and accepts only
       code: '123456',
       purpose: 'verify-phone',
     }),
-    (error) => error.code === 'SMS_DELIVERY_FAILED'
+    (error) => error.code === 'SMS_DELIVERY_FAILED' &&
+      error.message === 'The IndiaHost SMS balance is insufficient. Recharge the provider account.'
+  );
+
+  const invalidMobileProvider = createIndiaHostProvider({
+    apiUrl: 'https://otp.indiahost.org/send_otp.php',
+    username: 'hotel@example.test',
+    key: 'secret-test-key',
+    fetchImpl: async () => ({ ok: true, status: 200, text: async () => 'INVALID MOBILE' }),
+  });
+  await assert.rejects(
+    createSmsAdapter(invalidMobileProvider).sendOtp({
+      destination: '+919876543210',
+      code: '123456',
+      purpose: 'test',
+    }),
+    (error) => error.message === 'IndiaHost rejected the mobile number. It expects +91 followed by 10 digits.'
   );
 });
 

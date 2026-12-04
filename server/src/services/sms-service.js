@@ -1,6 +1,26 @@
 import { environment } from '../config/environment.js';
 import { AppError } from '../utils/app-error.js';
 
+const providerResponseMessages = {
+  'INVALID KEY': 'IndiaHost rejected the configured user or API key. Check the server-side IndiaHost credentials.',
+  'LOW BALANCE': 'The IndiaHost SMS balance is insufficient. Recharge the provider account.',
+  'INVALID MOBILE': 'IndiaHost rejected the mobile number. It expects +91 followed by 10 digits.',
+  'MISSING PARAM': 'IndiaHost rejected the request because a required value is missing. Check the server configuration.',
+};
+
+function parseProviderResponse(responseText) {
+  const trimmed = responseText.trim();
+  if (!trimmed.startsWith('"') || !trimmed.endsWith('"')) return trimmed;
+
+  try {
+    const parsed = JSON.parse(trimmed);
+    return typeof parsed === 'string' ? parsed.trim() : trimmed;
+  } catch (error) {
+    if (error instanceof SyntaxError) return trimmed;
+    throw error;
+  }
+}
+
 export function createIndiaHostProvider({
   apiUrl,
   username,
@@ -14,9 +34,8 @@ export function createIndiaHostProvider({
         throw new AppError(503, 'The SMS provider endpoint must use HTTPS.', 'SMS_DELIVERY_FAILED');
       }
 
-      const providerMobile = destination.replace(/^\+91/, '');
       const body = new URLSearchParams({
-        mobile: providerMobile,
+        mobile: destination,
         otp: code,
         user: username,
         key,
@@ -27,14 +46,14 @@ export function createIndiaHostProvider({
         body,
         signal,
       });
-      const providerResponse = (await response.text()).trim();
+      const providerResponse = parseProviderResponse(await response.text());
       if (!response.ok || providerResponse !== 'SUCCESS') {
-        const error = new Error('IndiaHost did not confirm OTP delivery.');
+        const error = new Error(
+          providerResponseMessages[providerResponse] || 'IndiaHost did not confirm OTP delivery.'
+        );
         error.statusCode = response.status;
         error.providerCode = providerResponse || 'EMPTY_RESPONSE';
-        if (['INVALID KEY', 'LOW BALANCE', 'INVALID MOBILE', 'MISSING PARAM'].includes(providerResponse)) {
-          error.providerCode = providerResponse;
-        }
+        error.providerMessage = providerResponseMessages[providerResponse];
         throw error;
       }
 
@@ -101,7 +120,11 @@ export function createSmsAdapter(provider = indiaHostProvider) {
           throw new AppError(503, 'The SMS provider did not respond in time.', 'SMS_DELIVERY_TIMEOUT');
         }
         if (error instanceof AppError) throw error;
-        throw new AppError(503, 'Mobile delivery could not be confirmed by the SMS provider.', 'SMS_DELIVERY_FAILED');
+        throw new AppError(
+          503,
+          error.providerMessage || 'Mobile delivery could not be confirmed by the SMS provider.',
+          'SMS_DELIVERY_FAILED'
+        );
       } finally {
         clearTimeout(timeout);
       }
