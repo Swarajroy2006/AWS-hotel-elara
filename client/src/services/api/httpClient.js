@@ -1,9 +1,12 @@
 import axios from 'axios';
 
+const apiBaseUrl = import.meta.env.VITE_API_BASE_URL;
+if (!apiBaseUrl) {
+  throw new Error('VITE_API_BASE_URL must be configured.');
+}
+
 const httpClient = axios.create({
-  baseURL: import.meta.env.PROD
-    ? '/api'
-    : import.meta.env.VITE_API_BASE_URL || '/api',
+  baseURL: apiBaseUrl,
   timeout: 10000,
   withCredentials: true,
   headers: {

@@ -90,11 +90,11 @@ When `NODE_ENV=production`, the API fails at startup if DynamoDB region/table, e
 
 ## Vercel deployment
 
-The root [vercel.json](./vercel.json) deploys the `client` Vite service and `server` Express service together in one Vercel project. Requests to `/api/*` go to the API; all other paths go to the client. The browser uses the same-origin `/api` URL by default, so do not set `VITE_API_BASE_URL` to a localhost URL in Vercel. No service bindings are needed.
+The root [vercel.json](./vercel.json) deploys the `client` Vite service and `server` Express service together in one Vercel project. Requests to `/api/*` go to the API; all other paths go to the client. The browser reads its API URL from `VITE_API_BASE_URL`; set it to `/api` in Vercel so requests use the same domain. No service bindings are needed.
 
 Set the custom domain `hotelelara.xyz` under the Vercel project's **Settings > Domains**, then configure the DNS records Vercel shows for the apex domain. Add Vercel environment variables at the project level; they are shared with both services. For the Production environment, set `CLIENT_ORIGINS=https://hotelelara.xyz` exactly. If `www.hotelelara.xyz` is also assigned to the project and will serve the app, include `https://www.hotelelara.xyz` as another comma-separated origin.
 
-Configure the backend's production variables at the same project level: `DATA_STORE=dynamodb`, `AWS_REGION`, `DYNAMODB_TABLE_NAME`, a 32-byte-or-longer `AUTH_HMAC_SECRET`, SES SMTP settings, and `S3_BUCKET_NAME`. The API uses the AWS SDK credential provider chain, so configure Vercel-compatible AWS credentials or federation with least-privilege access to the table and bucket. Keep credentials and other secrets in Vercel's encrypted environment-variable settings, never in `VITE_*` variables. `VITE_API_BASE_URL` is optional and should remain unset (or `/api`); Vite-prefixed variables are embedded in browser assets.
+Set `VITE_API_BASE_URL=/api` in Vercel project environment variables for Production (and Preview if used). Vite embeds this value at build time, so redeploy after changing it. Never set it to `http://localhost:5000/api` in Vercel. Configure the backend's production variables at the same project level: `DATA_STORE=dynamodb`, `AWS_REGION`, `DYNAMODB_TABLE_NAME`, a 32-byte-or-longer `AUTH_HMAC_SECRET`, SES SMTP settings, and `S3_BUCKET_NAME`. The API uses the AWS SDK credential provider chain, so configure Vercel-compatible AWS credentials or federation with least-privilege access to the table and bucket. Keep credentials and other secrets in Vercel's encrypted environment-variable settings, never in `VITE_*` variables.
 
 ## AWS setup
 
