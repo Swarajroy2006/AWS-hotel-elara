@@ -63,3 +63,82 @@ test('getReservations fails instead of returning partial data after retry exhaus
   );
   assert.equal(calls, 5);
 });
+
+test('createUser transactionally writes the profile and contact uniqueness locks', async (context) => {
+  let transaction;
+  context.mock.method(dynamoDocumentClient, 'send', async (command) => {
+    if (command.constructor.name === 'TransactWriteCommand') {
+      transaction = command.input.TransactItems;
+      return {};
+    }
+    return { Item: undefined };
+  });
+
+  const user = {
+    userId: 'new-user',
+    normalizedEmail: 'guest@example.test',
+    normalizedPhoneNumber: '+919876543210',
+    createdAt: '2026-01-01T00:00:00.000Z',
+  };
+  await new DynamoRepository().createUser(user);
+
+  assert.equal(transaction.length, 3);
+  assert.deepEqual(transaction.map((item) => item.Put.ConditionExpression), [
+    'attribute_not_exists(PK)',
+    'attribute_not_exists(PK)',
+    'attribute_not_exists(PK)',
+  ]);
+  assert.equal(transaction[0].Put.Item.PK, 'USER#new-user');
+  assert.match(transaction[1].Put.Item.PK, /^UNIQUE#EMAIL#/);
+  assert.match(transaction[2].Put.Item.PK, /^UNIQUE#PHONE#/);
+});
+
+test('createUser reports the winning unique contact after a concurrent transaction conflict', async (context) => {
+  let transactionAttempted = false;
+  context.mock.method(dynamoDocumentClient, 'send', async (command) => {
+    if (command.constructor.name === 'TransactWriteCommand') {
+      transactionAttempted = true;
+      const error = new Error('Conditional transaction conflict');
+      error.name = 'TransactionCanceledException';
+      throw error;
+    }
+    const key = command.input.Key;
+    if (transactionAttempted && key.PK.startsWith('UNIQUE#EMAIL#')) {
+      return { Item: { userId: 'winning-user' } };
+    }
+    if (transactionAttempted && key.PK === 'USER#winning-user') {
+      return { Item: { userId: 'winning-user', normalizedEmail: 'guest@example.test' } };
+    }
+    return { Item: undefined };
+  });
+
+  await assert.rejects(
+    new DynamoRepository().createUser({
+      userId: 'losing-user',
+      normalizedEmail: 'guest@example.test',
+      normalizedPhoneNumber: '+919876543210',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    }),
+    (error) => error.code === 'EMAIL_ALREADY_REGISTERED'
+  );
+});
+
+test('session records do not share the guest-booking GSI partition', async (context) => {
+  let item;
+  context.mock.method(dynamoDocumentClient, 'send', async (command) => {
+    item = command.input.Item;
+    return {};
+  });
+
+  await new DynamoRepository().createSession({
+    sessionId: 'session-id',
+    userId: 'guest-id',
+    tokenHash: 'opaque-token-hash',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    expiresAtEpoch: 1767225600,
+  });
+
+  assert.equal(item.PK, 'SESSION#opaque-token-hash');
+  assert.equal(item.GSI1PK, undefined);
+  assert.equal(item.GSI1SK, undefined);
+});

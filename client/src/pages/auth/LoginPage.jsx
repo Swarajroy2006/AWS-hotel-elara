@@ -4,6 +4,12 @@ import { Eye, EyeOff } from 'lucide-react';
 import { ROUTES } from '../../constants/routes.js';
 import Button from '../../components/common/Button.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
+import {
+  confirmGuestRegistration,
+  resendEmailOtp,
+  resendMobileOtp,
+  verifyGuestPhone,
+} from '../../services/api/authService.js';
 
 /**
  * Guest and administrator sign-in page backed by the Hotel Elara API.
@@ -18,6 +24,12 @@ function LoginPage({ adminMode = false }) {
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [verificationRequired, setVerificationRequired] = useState(false);
+  const [verificationChannel, setVerificationChannel] = useState('email');
+  const [verificationCode, setVerificationCode] = useState('');
+  const [verificationMessage, setVerificationMessage] = useState('');
+  const [verificationError, setVerificationError] = useState('');
+  const [verificationSubmitting, setVerificationSubmitting] = useState(false);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -49,12 +61,53 @@ function LoginPage({ adminMode = false }) {
           : ROUTES.GUEST_ACCOUNT;
       navigate(destination, { replace: true });
     } catch (error) {
+      setVerificationRequired(!adminMode && error.response?.data?.error?.code === 'ACCOUNT_UNVERIFIED');
       setServerError(
         error.response?.data?.error?.message ||
           'Sign-in failed. Check your details and try again.'
       );
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleVerification = async (event) => {
+    event.preventDefault();
+    setVerificationSubmitting(true);
+    setVerificationError('');
+    setVerificationMessage('');
+    try {
+      if (verificationChannel === 'email') {
+        await confirmGuestRegistration({ email: email.trim(), code: verificationCode.trim() });
+      } else {
+        await verifyGuestPhone({ email: email.trim(), code: verificationCode.trim() });
+      }
+      setVerificationMessage('Verification completed. Sign in again to continue.');
+      setVerificationRequired(false);
+      setServerError('');
+    } catch (error) {
+      setVerificationError(
+        error.response?.data?.error?.message || 'The verification code could not be confirmed.'
+      );
+    } finally {
+      setVerificationSubmitting(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    setVerificationSubmitting(true);
+    setVerificationError('');
+    setVerificationMessage('');
+    try {
+      const resend = verificationChannel === 'email' ? resendEmailOtp : resendMobileOtp;
+      const result = await resend(email.trim());
+      setVerificationMessage(result.message);
+    } catch (error) {
+      setVerificationError(
+        error.response?.data?.error?.message || 'A verification code could not be requested.'
+      );
+    } finally {
+      setVerificationSubmitting(false);
     }
   };
 
@@ -145,6 +198,53 @@ function LoginPage({ adminMode = false }) {
       {serverError && (
         <p role="alert" className="mt-4 rounded-sm border border-red-300 bg-red-50 p-3 text-sm text-red-900">
           {serverError}
+        </p>
+      )}
+
+      {verificationRequired && (
+        <form onSubmit={handleVerification} className="mt-5 space-y-3 rounded-sm border border-elara-forest/20 p-4">
+          <p className="text-sm text-elara-muted">
+            Verify your account with the code sent to your email or mobile number.
+          </p>
+          <label htmlFor="login-verification-channel" className="block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted">
+            Verification method
+          </label>
+          <select
+            id="login-verification-channel"
+            value={verificationChannel}
+            onChange={(event) => setVerificationChannel(event.target.value)}
+            className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
+          >
+            <option value="email">Email</option>
+            <option value="phone">Mobile</option>
+          </select>
+          <label htmlFor="login-verification-code" className="block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted">
+            Verification code
+          </label>
+          <input
+            id="login-verification-code"
+            name="verification-code"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            value={verificationCode}
+            onChange={(event) => setVerificationCode(event.target.value)}
+            className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
+            required
+          />
+          <Button type="submit" variant="primary" size="lg" className="w-full" disabled={verificationSubmitting}>
+            {verificationSubmitting ? 'Verifying…' : 'Verify account'}
+          </Button>
+          <button type="button" className="text-sm text-elara-forest underline" onClick={handleResendVerification} disabled={verificationSubmitting}>
+            Resend code
+          </button>
+          {verificationMessage && <p role="status" className="text-sm text-elara-muted">{verificationMessage}</p>}
+          {verificationError && <p role="alert" className="text-sm text-red-700">{verificationError}</p>}
+        </form>
+      )}
+
+      {verificationMessage && !verificationRequired && (
+        <p role="status" className="mt-4 rounded-sm border border-green-300 bg-green-50 p-3 text-sm text-green-900">
+          {verificationMessage}
         </p>
       )}
 

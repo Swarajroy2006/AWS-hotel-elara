@@ -215,6 +215,13 @@ test('guest login is generic, admin login checks database role, and bootstrap is
   assert.equal('token' in storedSession, false);
   assert.equal('passwordHash' in guestSession.user, false);
 
+  await state.service.login(
+    state.repository,
+    { email: user.email, password: validPassword },
+    { priorToken: guestSession.token }
+  );
+  assert.ok(storedSession.revokedAt);
+
   await assert.rejects(
     state.service.login(state.repository, { email: user.email, password: 'WrongPassword1!' }),
     (error) => error.code === 'INVALID_CREDENTIALS'

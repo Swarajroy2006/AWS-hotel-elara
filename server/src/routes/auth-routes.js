@@ -139,7 +139,11 @@ async function signIn(request, response, admin) {
   const session = await authService(request).login(
     authRepository(request),
     emailPasswordSchema.parse(request.body),
-    { admin, userAgent: userAgent(request) }
+    {
+      admin,
+      userAgent: userAgent(request),
+      priorToken: request.cookies?.elara_session || '',
+    }
   );
   setSessionCookies(response, session);
   response.json({

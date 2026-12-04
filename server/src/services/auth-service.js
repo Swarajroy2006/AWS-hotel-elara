@@ -10,6 +10,13 @@ const genericRecoveryMessage =
   'If the account can be recovered, instructions will be sent when email delivery is available.';
 const genericResendMessage =
   'If the account requires verification, a code will be delivered when the channel is available.';
+const deliveryFailureCodes = new Set([
+  'EMAIL_DELIVERY_UNAVAILABLE',
+  'SMS_DELIVERY_PENDING',
+  'SMS_DELIVERY_FAILED',
+  'SMS_DELIVERY_TIMEOUT',
+  'SMS_PROVIDER_RATE_LIMITED',
+]);
 
 function nowValues() {
   const nowEpoch = Math.floor(Date.now() / 1000);
@@ -137,6 +144,18 @@ async function sendChallenge({
       channel,
       challengeId: challenge.challengeId,
     });
+    if (!(error instanceof AppError)) {
+      console.warn('OTP delivery failed.', {
+        channel,
+        purpose,
+        name: error.name,
+      });
+      throw new AppError(
+        503,
+        channel === 'email' ? 'Email delivery could not be completed.' : 'Mobile delivery could not be completed.',
+        channel === 'email' ? 'EMAIL_DELIVERY_UNAVAILABLE' : 'SMS_DELIVERY_FAILED'
+      );
+    }
     throw error;
   }
 
@@ -446,18 +465,19 @@ export function createAuthService({
         smsSender,
       });
     } catch (error) {
-      if (error.code === 'OTP_RESEND_COOLDOWN') return { message: genericResendMessage };
-      console.warn('Verification delivery failed.', {
-        channel,
-        code: error.code,
-        name: error.name,
-      });
-      return { message: genericResendMessage };
+      if (error.code === 'OTP_RESEND_COOLDOWN' || deliveryFailureCodes.has(error.code)) {
+        return { message: genericResendMessage };
+      }
+      throw error;
     }
     return { message: genericResendMessage };
   }
 
-  async function login(repository, { email, password }, { admin = false, userAgent = '' } = {}) {
+  async function login(
+    repository,
+    { email, password },
+    { admin = false, userAgent = '', priorToken = '' } = {}
+  ) {
     const user = await repository.getUserByEmail(normalizeEmail(email));
     const validPassword = await verifyPassword(user?.passwordHash, password);
     const nowEpoch = Math.floor(Date.now() / 1000);
@@ -494,6 +514,9 @@ export function createAuthService({
     await repository.clearFailedLogin(user.userId);
     const updatedUser = await repository.updateUser(user.userId, { lastLoginAt: new Date().toISOString() });
     const session = await makeSession(repository, updatedUser, userAgent);
+    if (priorToken) {
+      await repository.revokeSession(createTokenHash(priorToken), new Date().toISOString());
+    }
     return { ...session, role: updatedUser.role };
   }
 
@@ -527,10 +550,9 @@ export function createAuthService({
           smsSender,
         });
       } catch (error) {
-        console.warn('Password recovery delivery failed.', {
-          code: error.code,
-          name: error.name,
-        });
+        if (error.code !== 'OTP_RESEND_COOLDOWN' && !deliveryFailureCodes.has(error.code)) {
+          throw error;
+        }
       }
     }
     return { message: genericRecoveryMessage };
