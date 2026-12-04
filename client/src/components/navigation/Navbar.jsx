@@ -113,6 +113,17 @@ export function Navbar() {
             <User className="h-3.5 w-3.5" aria-hidden="true" />
             Sign In
           </Link>
+          <Link
+            to={ROUTES.ADMIN_LOGIN}
+            className={cn(
+              'font-ui text-[10px] font-medium uppercase tracking-[0.12em] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-elara-gold',
+              overHero
+                ? 'text-elara-ivory/75 hover:text-elara-gold-light'
+                : 'text-elara-muted hover:text-elara-forest'
+            )}
+          >
+            Admin Login
+          </Link>
           <Button
             to={ROUTES.ROOMS}
             variant={overHero ? 'gold' : 'primary'}
@@ -172,6 +183,9 @@ export function Navbar() {
             </Button>
             <Button to={ROUTES.LOGIN} variant="outline" size="lg" className="w-full">
               Guest Sign In
+            </Button>
+            <Button to={ROUTES.ADMIN_LOGIN} variant="ghost" size="lg" className="w-full">
+              Admin Login
             </Button>
           </div>
 
