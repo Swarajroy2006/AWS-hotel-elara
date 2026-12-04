@@ -12,6 +12,7 @@ export class MemoryRepository {
     this.emailOwners = new Map();
     this.phoneOwners = new Map();
     this.otpChallenges = new Map();
+    this.testOtpChallenges = new Map();
     this.sessions = new Map();
     this.adminBootstrapClaimed = false;
   }
@@ -177,6 +178,84 @@ export class MemoryRepository {
       throw new AppError(400, 'The verification code is invalid or expired.', 'OTP_INVALID');
     }
     challenge.attempts += 1;
+    return structuredClone(challenge);
+  }
+
+  async getTestOtpChallenge(phoneHash) {
+    const challenge = this.testOtpChallenges.get(phoneHash);
+    return challenge ? structuredClone(challenge) : null;
+  }
+
+  async putTestOtpChallenge(challenge, { expectedChallengeId, nowEpoch }) {
+    const existing = this.testOtpChallenges.get(challenge.phoneHash);
+    if (
+      (existing && existing.challengeId !== expectedChallengeId &&
+        existing.expiresAtEpoch > nowEpoch && !existing.verifiedAt) ||
+      (expectedChallengeId && existing?.challengeId !== expectedChallengeId)
+    ) {
+      throw new AppError(409, 'The test OTP changed. Request a new code.', 'TEST_OTP_CONFLICT');
+    }
+    this.testOtpChallenges.set(challenge.phoneHash, structuredClone(challenge));
+  }
+
+  async restoreTestOtpChallenge(challenge, expectedChallengeId) {
+    if (this.testOtpChallenges.get(challenge.phoneHash)?.challengeId === expectedChallengeId) {
+      this.testOtpChallenges.set(challenge.phoneHash, structuredClone(challenge));
+    }
+  }
+
+  async discardTestOtpChallenge(phoneHash, challengeId) {
+    if (this.testOtpChallenges.get(phoneHash)?.challengeId === challengeId) {
+      this.testOtpChallenges.delete(phoneHash);
+    }
+  }
+
+  async reserveTestOtpResend({ phoneHash, challengeId, nowEpoch, cooldownSeconds, maxAttempts }) {
+    const challenge = this.testOtpChallenges.get(phoneHash);
+    if (
+      !challenge ||
+      challenge.challengeId !== challengeId ||
+      challenge.expiresAtEpoch <= nowEpoch ||
+      challenge.lastSentAtEpoch > nowEpoch - cooldownSeconds ||
+      challenge.attempts >= maxAttempts ||
+      challenge.verifiedAt
+    ) {
+      throw new AppError(429, 'Wait before requesting another test code.', 'TEST_OTP_RESEND_COOLDOWN');
+    }
+    challenge.lastSentAtEpoch = nowEpoch;
+    return structuredClone(challenge);
+  }
+
+  async incrementTestOtpAttempts({ phoneHash, challengeId, nowEpoch, maxAttempts }) {
+    const challenge = this.testOtpChallenges.get(phoneHash);
+    if (
+      !challenge ||
+      challenge.challengeId !== challengeId ||
+      challenge.expiresAtEpoch <= nowEpoch ||
+      challenge.attempts >= maxAttempts ||
+      challenge.verifiedAt
+    ) {
+      throw new AppError(400, 'The test code is invalid or expired.', 'TEST_OTP_INVALID');
+    }
+    challenge.attempts += 1;
+    return structuredClone(challenge);
+  }
+
+  async consumeTestOtpChallenge({ phoneHash, challengeId, otpHash, nowEpoch, maxAttempts }) {
+    const challenge = this.testOtpChallenges.get(phoneHash);
+    if (
+      !challenge ||
+      challenge.challengeId !== challengeId ||
+      challenge.otpHash !== otpHash ||
+      challenge.expiresAtEpoch <= nowEpoch ||
+      challenge.attempts >= maxAttempts ||
+      challenge.verifiedAt
+    ) {
+      throw new AppError(400, 'The test code is invalid or expired.', 'TEST_OTP_INVALID');
+    }
+    challenge.verifiedAt = new Date(nowEpoch * 1000).toISOString();
+    challenge.ttl = nowEpoch;
+    delete challenge.encryptedOtp;
     return structuredClone(challenge);
   }
 

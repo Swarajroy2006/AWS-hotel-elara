@@ -37,6 +37,13 @@ export const userIdSchema = z.string().min(1).max(128);
 export const verifyCodeOnlySchema = z.object({
   code: z.string().trim().regex(/^\d{6}$/),
 }).strict();
+export const testOtpSendSchema = z.object({
+  phoneNumber: z.string().regex(/^[6-9]\d{9}$/),
+}).strict();
+export const testOtpVerifySchema = z.object({
+  phoneNumber: z.string().regex(/^[6-9]\d{9}$/),
+  code: z.string().trim().regex(/^\d{6}$/),
+}).strict();
 export const phoneChangeSchema = z.object({
   phoneNumber: z.string().trim().min(8).max(30),
 }).strict();

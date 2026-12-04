@@ -8,6 +8,7 @@ Hotel Elara is a React/Vite hotel website and Express API. Room discovery, booki
 - Local development can use a seeded in-memory repository. `DATA_STORE=memory` is for development/tests only and is rejected in production.
 - Production auth records, user profiles, OTP challenges, sessions, bookings, room inventory, and reservations use the existing DynamoDB single-table design.
 - SMTP email delivery is implemented through Nodemailer. Indian mobile OTP delivery uses IndiaHost's server-side form-POST API when its username and key are configured.
+- The `/testotp` SMS test page is development-only, loopback-only, and requires DynamoDB plus `INDIAHOST_OTP_TEST_PAGE_ENABLED=true`.
 - No live AWS integration is claimed. AWS resources and credentials must be provisioned and tested separately.
 - The contact form validates fields but does not deliver messages. Payments and chatbot functionality are not implemented.
 
@@ -28,6 +29,8 @@ npm run dev
 ```
 
 The client uses `http://localhost:5173`; the API listens on `http://localhost:5000`. The memory repository starts with three sample rooms and loses its data on restart. Do not use it in production.
+
+To use `/testotp`, set `NODE_ENV=development`, `DATA_STORE=dynamodb`, and `INDIAHOST_OTP_TEST_PAGE_ENABLED=true` in `server\.env`, with AWS access and IndiaHost credentials configured. The test page is intentionally unavailable with the in-memory store.
 
 Useful commands:
 
@@ -68,6 +71,7 @@ The server reads:
 | `ADMIN_BOOTSTRAP_TOKEN` | One-time, server-only token for initial admin provisioning |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `SMTP_FROM_NAME` | Nodemailer SMTP connection and sender configuration |
 | `INDIAHOST_OTP_API_URL`, `INDIAHOST_OTP_USERNAME`, `INDIAHOST_OTP_KEY`, `INDIAHOST_OTP_TIMEOUT_SECONDS` | Server-only IndiaHost SMS OTP configuration; delivery activates when username and key are set |
+| `INDIAHOST_OTP_TEST_PAGE_ENABLED` | Enables `/testotp` only in development with `DATA_STORE=dynamodb`; defaults to `false` |
 | `S3_BUCKET_NAME`, `S3_UPLOAD_MAX_BYTES` | Private S3 room-image bucket and upload size cap |
 
 An environment variable is configuration only; it does not prove that the AWS resource or external delivery provider exists.

@@ -18,6 +18,7 @@ import NotFoundPage from '../pages/public/NotFoundPage.jsx';
 import LoginPage from '../pages/auth/LoginPage.jsx';
 import RegisterPage from '../pages/auth/RegisterPage.jsx';
 import ForgotPasswordPage from '../pages/auth/ForgotPasswordPage.jsx';
+import TestOtpPage from '../pages/public/TestOtpPage.jsx';
 
 import AdminDashboardPage from '../pages/admin/AdminDashboardPage.jsx';
 import GuestAccountPage from '../pages/booking/GuestAccountPage.jsx';
@@ -46,6 +47,10 @@ function GuestLoginRoute() {
 export function AppRouter() {
   return (
     <Routes>
+      {import.meta.env.DEV ? (
+        <Route path={ROUTES.TEST_OTP} element={<TestOtpPage />} />
+      ) : null}
+
       {/* Public Hotel Website */}
       <Route element={<PublicLayout />}>
         <Route path={ROUTES.HOME} element={<HomePage />} />

@@ -18,10 +18,11 @@ The CloudFormation template defines one on-demand table (`hotel-elara-main`) wit
 | User | `PK=USER#<userId>`, `SK=META` | none | profile, normalized contacts, Argon2id password hash, role, verification/account state, timestamps |
 | Contact uniqueness lock | `PK=UNIQUE#EMAIL#<sha256>` or `UNIQUE#PHONE#<sha256>`, `SK=CONTACT` | none | userId, createdAt; transactionally created with the user and conditionally replaced on contact change |
 | OTP challenge | `PK=OTP#<userId>`, `SK=<purpose>#<channel>` | none | destination, HMAC OTP hash, expiry, attempt count, consumedAt, numeric TTL |
+| Development test OTP | `PK=TESTOTP#<sha256(phone)>`, `SK=CHALLENGE` | none | challenge ID, HMAC OTP hash, encrypted resend copy, issue/resend/expiry times, attempts, numeric TTL |
 | Session | `PK=SESSION#<sha256(sessionToken)>`, `SK=META` | none | sessionId, userId, token hash, CSRF hash, expiry/activity/revocation metadata, numeric TTL |
 | Admin bootstrap marker | `PK=SYSTEM#AUTH`, `SK=ADMIN_BOOTSTRAP` | none | completion timestamp; conditional write makes initial role promotion one-time |
 
-Passwords are stored only as Argon2id hashes. OTP values are never stored; challenges contain only an HMAC. Session and CSRF tokens are stored only as SHA-256 hashes. Contact uniqueness locks store hashes of normalized email/phone values rather than duplicating raw contact data.
+Passwords are stored only as Argon2id hashes. Account OTP challenges store only an HMAC. The development SMS test page stores an HMAC for verification and an AES-GCM-encrypted OTP copy for same-code resends; successful verification removes the encrypted copy and expires the record. Session and CSRF tokens are stored only as SHA-256 hashes. Contact uniqueness locks store hashes of normalized email/phone values rather than duplicating raw contact data.
 
 ## Access patterns
 
@@ -35,6 +36,7 @@ Passwords are stored only as Argon2id hashes. OTP values are never stored; chall
 - User by ID: consistent base-table `GetItem`; user by email/phone: consistent lookup of the corresponding hashed uniqueness item, then user `GetItem`.
 - Registration: transactionally insert the user and email/phone locks with `attribute_not_exists` conditions to prevent duplicate identities under concurrent requests.
 - OTP verification: transactionally condition on challenge ID, HMAC, expiry, remaining attempts, and unconsumed status while applying the user verification/password update.
+- Development test OTP: conditional writes enforce resend cooldowns and rotation; verification consumes the challenge and its encrypted resend copy. The page and endpoints are restricted to development loopback requests.
 - Session lookup/revocation: consistent `GetItem`/conditional `UpdateItem` by the session token hash. Code checks `expiresAtEpoch`; TTL cleanup is not an authorization check.
 
 ## Booking atomicity and transaction limits

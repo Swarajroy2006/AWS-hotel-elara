@@ -27,6 +27,15 @@ Authentication uses opaque, HTTP-only same-site session cookies backed by Dynamo
 | `POST /auth/me/change-email` / `POST /auth/me/change-phone` | Guest + CSRF | New `email` or `phoneNumber` | Sends a verification challenge to the new contact |
 | `POST /auth/me/verify-email-change` / `POST /auth/me/verify-phone-change` | Guest + CSRF | `{ code }` | Verifies the new contact and atomically swaps its unique-contact lock |
 
+## Development SMS test
+
+These endpoints are available only in development when `INDIAHOST_OTP_TEST_PAGE_ENABLED=true` and `DATA_STORE=dynamodb`. Requests must originate from loopback; the send endpoint is rate-limited per IP and per number.
+
+| Method / URL | Access | Request | Result |
+|---|---|---|---|
+| `POST /test-otp/send` | Development loopback only | `{ phoneNumber }` (10 Indian digits) | Sends a six-digit SMS OTP; resends after one minute, reusing the code for the first three minutes before issuing a replacement |
+| `POST /test-otp/verify` | Development loopback only | `{ phoneNumber, code }` | Verifies and consumes the OTP; maximum five attempts |
+
 ## Public rooms
 
 | Method / URL | Access | Request | Result |

@@ -143,6 +143,64 @@ test('session records do not share the guest-booking GSI partition', async (cont
   assert.equal(item.GSI1SK, undefined);
 });
 
+test('test OTP challenges are conditionally stored in the shared DynamoDB table', async (context) => {
+  let command;
+  context.mock.method(dynamoDocumentClient, 'send', async (request) => {
+    command = request;
+    return {};
+  });
+
+  const challenge = {
+    phoneHash: 'a'.repeat(64),
+    challengeId: 'challenge-1',
+    otpHash: 'b'.repeat(64),
+    encryptedOtp: 'opaque-ciphertext',
+    issuedAtEpoch: 1800000000,
+    lastSentAtEpoch: 1800000000,
+    expiresAtEpoch: 1800000300,
+    attempts: 0,
+  };
+  await new DynamoRepository().putTestOtpChallenge(challenge, {
+    nowEpoch: challenge.issuedAtEpoch,
+  });
+
+  assert.equal(command.constructor.name, 'PutCommand');
+  assert.equal(command.input.Item.PK, `TESTOTP#${challenge.phoneHash}`);
+  assert.equal(command.input.Item.SK, 'CHALLENGE');
+  assert.equal(command.input.Item.ttl, challenge.expiresAtEpoch);
+  assert.equal(command.input.Item.encryptedOtp, 'opaque-ciphertext');
+  assert.match(command.input.ConditionExpression, /attribute_not_exists\(PK\)/);
+});
+
+test('test OTP resend and verification updates are conditional and consume encrypted code', async (context) => {
+  const requests = [];
+  context.mock.method(dynamoDocumentClient, 'send', async (request) => {
+    requests.push(request);
+    return { Attributes: { challengeId: 'challenge-1', attempts: 0 } };
+  });
+
+  const repository = new DynamoRepository();
+  await repository.reserveTestOtpResend({
+    phoneHash: 'a'.repeat(64),
+    challengeId: 'challenge-1',
+    nowEpoch: 1800000060,
+    cooldownSeconds: 60,
+    maxAttempts: 5,
+  });
+  await repository.consumeTestOtpChallenge({
+    phoneHash: 'a'.repeat(64),
+    challengeId: 'challenge-1',
+    otpHash: 'b'.repeat(64),
+    nowEpoch: 1800000060,
+    maxAttempts: 5,
+  });
+
+  assert.match(requests[0].input.ConditionExpression, /lastSentAtEpoch <= :cutoff/);
+  assert.match(requests[0].input.ConditionExpression, /attribute_not_exists\(verifiedAt\)/);
+  assert.match(requests[1].input.UpdateExpression, /REMOVE encryptedOtp/);
+  assert.match(requests[1].input.ConditionExpression, /otpHash = :otpHash/);
+});
+
 test('DynamoDB admin promotion is conditional on account verification and a password hash', async (context) => {
   let command;
   context.mock.method(dynamoDocumentClient, 'send', async (request) => {

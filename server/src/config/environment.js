@@ -89,6 +89,7 @@ export const environment = Object.freeze({
     apiUrl: process.env.INDIAHOST_OTP_API_URL || 'https://otp.indiahost.org/send_otp.php',
     username: process.env.INDIAHOST_OTP_USERNAME || '',
     key: process.env.INDIAHOST_OTP_KEY || '',
+    testPageEnabled: boolean(process.env.INDIAHOST_OTP_TEST_PAGE_ENABLED, false),
     timeoutSeconds: positiveInteger(
       process.env.INDIAHOST_OTP_TIMEOUT_SECONDS,
       10,

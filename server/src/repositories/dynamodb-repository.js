@@ -41,6 +41,10 @@ function contactHash(value) {
   return createHash('sha256').update(value).digest('hex');
 }
 
+function testOtpKey(phoneHash) {
+  return { PK: `TESTOTP#${phoneHash}`, SK: 'CHALLENGE' };
+}
+
 function conditionalAppError(error, message, code) {
   if (isConditionalFailure(error)) throw new AppError(409, message, code);
   throw error;
@@ -493,6 +497,163 @@ export class DynamoRepository {
       })
     );
     return result.Item || null;
+  }
+
+  async getTestOtpChallenge(phoneHash) {
+    const result = await dynamoDocumentClient.send(
+      new GetCommand({
+        TableName: tableName,
+        Key: testOtpKey(phoneHash),
+        ConsistentRead: true,
+      })
+    );
+    return result.Item || null;
+  }
+
+  async putTestOtpChallenge(challenge, { expectedChallengeId, nowEpoch }) {
+    const input = {
+      TableName: tableName,
+      Item: {
+        ...challenge,
+        ...testOtpKey(challenge.phoneHash),
+        ttl: challenge.expiresAtEpoch,
+      },
+    };
+    if (expectedChallengeId) {
+      input.ConditionExpression =
+        'challengeId = :expected OR expiresAtEpoch <= :now OR attribute_not_exists(PK)';
+      input.ExpressionAttributeValues = {
+        ':expected': expectedChallengeId,
+        ':now': nowEpoch,
+      };
+    } else {
+      input.ConditionExpression = 'attribute_not_exists(PK) OR expiresAtEpoch <= :now';
+      input.ExpressionAttributeValues = { ':now': nowEpoch };
+    }
+    try {
+      await dynamoDocumentClient.send(new PutCommand(input));
+    } catch (error) {
+      if (isConditionalFailure(error)) {
+        throw new AppError(409, 'The test OTP changed. Request a new code.', 'TEST_OTP_CONFLICT');
+      }
+      throw error;
+    }
+  }
+
+  async restoreTestOtpChallenge(challenge, expectedChallengeId) {
+    try {
+      await dynamoDocumentClient.send(
+        new PutCommand({
+          TableName: tableName,
+          Item: {
+            ...challenge,
+            ...testOtpKey(challenge.phoneHash),
+            ttl: challenge.expiresAtEpoch,
+          },
+          ConditionExpression: 'challengeId = :expected',
+          ExpressionAttributeValues: { ':expected': expectedChallengeId },
+        })
+      );
+    } catch (error) {
+      if (!isConditionalFailure(error)) throw error;
+    }
+  }
+
+  async discardTestOtpChallenge(phoneHash, challengeId) {
+    try {
+      await dynamoDocumentClient.send(
+        new DeleteCommand({
+          TableName: tableName,
+          Key: testOtpKey(phoneHash),
+          ConditionExpression: 'challengeId = :challengeId',
+          ExpressionAttributeValues: { ':challengeId': challengeId },
+        })
+      );
+    } catch (error) {
+      if (!isConditionalFailure(error)) throw error;
+    }
+  }
+
+  async reserveTestOtpResend({ phoneHash, challengeId, nowEpoch, cooldownSeconds, maxAttempts }) {
+    try {
+      const result = await dynamoDocumentClient.send(
+        new UpdateCommand({
+          TableName: tableName,
+          Key: testOtpKey(phoneHash),
+          UpdateExpression: 'SET lastSentAtEpoch = :now',
+          ConditionExpression:
+            'challengeId = :challengeId AND expiresAtEpoch > :now AND lastSentAtEpoch <= :cutoff AND attempts < :max AND attribute_not_exists(verifiedAt)',
+          ExpressionAttributeValues: {
+            ':challengeId': challengeId,
+            ':now': nowEpoch,
+            ':cutoff': nowEpoch - cooldownSeconds,
+            ':max': maxAttempts,
+          },
+          ReturnValues: 'ALL_NEW',
+        })
+      );
+      return result.Attributes;
+    } catch (error) {
+      if (isConditionalFailure(error)) {
+        throw new AppError(429, 'Wait before requesting another test code.', 'TEST_OTP_RESEND_COOLDOWN');
+      }
+      throw error;
+    }
+  }
+
+  async incrementTestOtpAttempts({ phoneHash, challengeId, nowEpoch, maxAttempts }) {
+    try {
+      const result = await dynamoDocumentClient.send(
+        new UpdateCommand({
+          TableName: tableName,
+          Key: testOtpKey(phoneHash),
+          UpdateExpression: 'ADD attempts :one',
+          ConditionExpression:
+            'challengeId = :challengeId AND expiresAtEpoch > :now AND attempts < :max AND attribute_not_exists(verifiedAt)',
+          ExpressionAttributeValues: {
+            ':one': 1,
+            ':challengeId': challengeId,
+            ':now': nowEpoch,
+            ':max': maxAttempts,
+          },
+          ReturnValues: 'ALL_NEW',
+        })
+      );
+      return result.Attributes;
+    } catch (error) {
+      if (isConditionalFailure(error)) {
+        throw new AppError(400, 'The test code is invalid or expired.', 'TEST_OTP_INVALID');
+      }
+      throw error;
+    }
+  }
+
+  async consumeTestOtpChallenge({ phoneHash, challengeId, otpHash, nowEpoch, maxAttempts }) {
+    try {
+      const result = await dynamoDocumentClient.send(
+        new UpdateCommand({
+          TableName: tableName,
+          Key: testOtpKey(phoneHash),
+          UpdateExpression: 'SET verifiedAt = :nowIso, ttl = :now REMOVE encryptedOtp',
+          ConditionExpression:
+            'challengeId = :challengeId AND otpHash = :otpHash AND expiresAtEpoch > :now AND attempts < :max AND attribute_not_exists(verifiedAt)',
+          ExpressionAttributeValues: {
+            ':challengeId': challengeId,
+            ':otpHash': otpHash,
+            ':now': nowEpoch,
+            ':nowIso': new Date(nowEpoch * 1000).toISOString(),
+            ':max': maxAttempts,
+          },
+          ReturnValues: 'ALL_NEW',
+        })
+      );
+      return result.Attributes;
+    } catch (error) {
+      if (isConditionalFailure(error)) {
+        throw new AppError(400, 'The test code is invalid or expired.', 'TEST_OTP_INVALID');
+      }
+      throw error;
+    }
   }
 
   async discardOtpChallenge({ userId, purpose, channel, challengeId }) {
