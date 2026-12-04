@@ -45,9 +45,6 @@ function RegisterPage() {
     if (![10, 12].includes(phoneDigits.length)) {
       next.phoneNumber = 'Enter a valid Indian mobile number.';
     }
-    if (form.password.length < 12) {
-      next.password = 'Use at least 12 characters.';
-    }
     if (form.confirmPassword !== form.password) {
       next.confirmPassword = 'Passwords do not match.';
     }
@@ -304,7 +301,7 @@ function RegisterPage() {
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           </div>
-          <p className="mt-1 text-xs text-elara-muted">Use 12 or more characters and at least three character types.</p>
+          <p className="mt-1 text-xs text-elara-muted">Use at least three character types.</p>
           {errors.password && <p className="mt-1 text-xs text-red-700">{errors.password}</p>}
         </div>
 

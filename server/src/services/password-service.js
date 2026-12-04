@@ -13,7 +13,7 @@ const hashOptions = {
 const dummyHash = hash(randomBytes(32).toString('hex'), hashOptions);
 
 export function validatePassword(password) {
-  if (typeof password !== 'string' || password.length < 12 || password.length > 128) {
+  if (typeof password !== 'string' || password.length > 128) {
     return false;
   }
   const characterClasses = [
