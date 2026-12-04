@@ -42,7 +42,7 @@ for (const profile of profiles) {
       alreadyImported += 1;
       continue;
     }
-    throw new Error(`A conflicting user record already exists for profile ${profile.sub}.`);
+    throw new Error('A conflicting user record already exists; reconcile the profile export before retrying.');
   }
 
   const normalizedPhoneNumber = profile.phoneNumber

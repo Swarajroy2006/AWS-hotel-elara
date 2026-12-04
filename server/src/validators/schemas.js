@@ -33,6 +33,7 @@ export const bootstrapAdminSchema = z.object({
 export const userRoleSchema = z.object({
   role: z.enum(['GUEST', 'ADMIN']),
 }).strict();
+export const userIdSchema = z.string().min(1).max(128);
 export const verifyCodeOnlySchema = z.object({
   code: z.string().trim().regex(/^\d{6}$/),
 }).strict();

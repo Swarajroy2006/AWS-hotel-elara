@@ -55,6 +55,7 @@ All admin endpoints require an unexpired, non-revoked session and the account's 
 | Method / URL | Request | Result |
 |---|---|---|
 | `GET /admin/dashboard` | — | Live room counts, booking counts/statuses, today's occupancy, recent bookings, payment capability flag |
+| `PATCH /admin/users/:userId/role` | `{ role: "GUEST" \| "ADMIN" }` | Changes another account's role; only verified active accounts can be promoted and role changes invalidate existing sessions |
 | `GET /admin/rooms` | — | All active and archived rooms |
 | `POST /admin/rooms` | Validated room fields | Creates active room |
 | `GET /admin/rooms/:roomId` | — | Room details including image metadata |

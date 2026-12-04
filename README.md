@@ -104,7 +104,7 @@ Bookings snapshot the nightly price and guest/room details. A DynamoDB transacti
 
 ## Security and operations
 
-- Public registration creates GUEST accounts only. Initial admin promotion requires a strong one-time server token, a verified active user, and a conditional DynamoDB bootstrap marker.
+- Public registration creates GUEST accounts only. Initial admin promotion requires a strong one-time server token, a verified active user, and a conditional DynamoDB bootstrap marker; later role changes use a CSRF-protected admin endpoint and cannot change the actor's own role.
 - Password reset and role changes invalidate prior sessions through the user's `authVersion`.
 - OTP expiry, session expiry, attempt limits, and revocation are checked in application code. DynamoDB TTL is cleanup assistance only.
 - Guest booking reads and cancellation preserve existing owner IDs; imported accounts retain the previous subject as internal `userId`.

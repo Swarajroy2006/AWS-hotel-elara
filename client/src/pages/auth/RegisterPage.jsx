@@ -68,8 +68,11 @@ function RegisterPage() {
       setMobileDelivery(result.mobileDelivery || 'disabled');
       setMessage(result.message);
     } catch (error) {
+      const code = error.response?.data?.error?.code;
       setServerError(
-        error.response?.data?.error?.message || 'Account creation failed. Please try again.'
+        code === 'EMAIL_DELIVERY_UNAVAILABLE'
+          ? 'Your account was created, but the email could not be delivered. Sign in to request another verification code.'
+          : error.response?.data?.error?.message || 'Account creation failed. Please try again.'
       );
     } finally {
       setSubmitting(false);

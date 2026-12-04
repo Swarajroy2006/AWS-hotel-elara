@@ -15,7 +15,7 @@ import {
   updateAdminBooking,
   updateRoom,
 } from '../services/hotel-service.js';
-import { roomSchema } from '../validators/schemas.js';
+import { roomSchema, userIdSchema, userRoleSchema } from '../validators/schemas.js';
 import { asyncHandler } from '../utils/async-handler.js';
 import { AppError } from '../utils/app-error.js';
 
@@ -39,6 +39,19 @@ const upload = multer({
 });
 
 router.use(requireAuth, requireAdmin);
+
+router.patch(
+  '/users/:userId/role',
+  asyncHandler(async (request, response) => {
+    const profile = await request.app.locals.authService.setUserRole(
+      request.app.locals.authRepository,
+      request.user.userId,
+      userIdSchema.parse(request.params.userId),
+      userRoleSchema.parse(request.body).role
+    );
+    response.json({ success: true, profile });
+  })
+);
 
 router.get(
   '/dashboard',

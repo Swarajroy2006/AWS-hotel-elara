@@ -40,6 +40,12 @@ export function createSmsAdapter(provider = null) {
         return { reference: response.reference };
       } catch (error) {
         const status = error.statusCode || error.status;
+        console.warn('SMS provider request failed.', {
+          purpose,
+          destinationSuffix: destination.slice(-4),
+          status: Number.isInteger(status) ? status : undefined,
+          name: error.name || 'Error',
+        });
         if (status === 429) {
           throw new AppError(429, 'The SMS provider is rate-limiting requests. Try again later.', 'SMS_PROVIDER_RATE_LIMITED');
         }
@@ -47,12 +53,6 @@ export function createSmsAdapter(provider = null) {
           throw new AppError(503, 'The SMS provider did not respond in time.', 'SMS_DELIVERY_TIMEOUT');
         }
         if (error instanceof AppError) throw error;
-        console.warn('SMS provider request failed.', {
-          purpose,
-          destinationSuffix: destination.slice(-4),
-          status: Number.isInteger(status) ? status : undefined,
-          name: error.name,
-        });
         throw new AppError(503, 'Mobile delivery could not be confirmed by the SMS provider.', 'SMS_DELIVERY_FAILED');
       } finally {
         clearTimeout(timeout);

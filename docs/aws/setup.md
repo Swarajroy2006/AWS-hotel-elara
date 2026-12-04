@@ -22,7 +22,7 @@ Use AWS IAM roles in hosted environments and an AWS SSO/default credential chain
 
 ## Authentication configuration
 
-Create a strong random `AUTH_HMAC_SECRET` (at least 32 bytes) and `ADMIN_BOOTSTRAP_TOKEN` (at least 32 bytes) on the API server. Keep both out of source control and frontend variables. After SMTP is configured, provision a verified, active guest account, then send the one-time token to `POST /api/auth/bootstrap-admin` with that account's email. The database conditionally permits only the first promotion. Remove the bootstrap token from the runtime environment after provisioning.
+Create a strong random `AUTH_HMAC_SECRET` (at least 32 bytes) and `ADMIN_BOOTSTRAP_TOKEN` (at least 32 bytes) on the API server. Keep both out of source control and frontend variables. After SMTP is configured, provision a verified, active guest account, then send the one-time token to `POST /api/auth/bootstrap-admin` with that account's email. The database conditionally permits only the first promotion. Remove the bootstrap token from the runtime environment after provisioning. The initial administrator can promote/demote other accounts through the CSRF-protected `PATCH /api/admin/users/:userId/role` endpoint; self-role changes are denied, promotions require a verified active account with a password, and role changes revoke the target's existing sessions.
 
 Configure these server-only SMTP variables for Nodemailer:
 
@@ -40,7 +40,7 @@ Set `SMS_ENABLED=true` only after a provider adapter is implemented against that
 
 ## Existing accounts and bookings
 
-Export only permitted profile fields from the existing identity source into an operator-controlled JSON file. Run `node scripts/import-user-profiles.js <path-to-export.json>` from the `server` directory with `DATA_STORE=dynamodb` and the API's IAM role available. The file must contain records with `sub`, `email`, and optional `firstName`, `lastName`, `phoneNumber`. The importer preserves `sub` as `userId`, sets the account to `PASSWORD_RESET_REQUIRED`, clears verification, assigns `GUEST`, and does not import password material or change bookings. Users must reset passwords and reverify; conflicting profiles stop the import for operator review. Keep the export secure and delete it according to your data-retention policy after reconciliation.
+Export only permitted profile fields from the existing identity source into an operator-controlled JSON file. Run `node scripts/import-user-profiles.js <path-to-export.json>` from the `server` directory with `DATA_STORE=dynamodb` and the API's IAM role available. The file must contain records with `sub`, `email`, and optional `firstName`, `lastName`, `phoneNumber`. The importer preserves `sub` as `userId`, sets the account to `PASSWORD_RESET_REQUIRED`, clears verification, assigns `GUEST`, and does not import password material or change bookings. Users must reset passwords and reverify; conflicting profiles stop the import for operator review. After the first admin is provisioned, the trusted administrator can promote eligible migrated staff accounts through the protected role endpoint. Keep the export secure and delete it according to your data-retention policy after reconciliation.
 
 ## S3 image handling
 

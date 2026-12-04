@@ -99,6 +99,12 @@ test('guest registration delivers email and mobile OTPs and consumes each only o
   assert.equal(result.mobileDelivery, 'accepted');
   assert.equal(state.deliveries.email.length, 1);
   assert.equal(state.deliveries.sms.length, 1);
+  const phoneChallenge = await state.repository.getOtpChallenge(
+    stored.userId,
+    'verify-phone',
+    'sms'
+  );
+  assert.equal(phoneChallenge.providerReference, 'test-1');
   assert.equal(stored.role, 'GUEST');
   assert.equal(stored.emailVerified, false);
   assert.equal(stored.phoneVerified, false);
@@ -149,6 +155,30 @@ test('failed email delivery removes the unsent challenge so the user can retry i
   const challenge = repository.otpChallenges.get(`${user.userId}#verify-email#email`);
   assert.equal(challenge.providerReference, 'accepted-message');
   await service.verifyEmail(repository, { email: input.email, code: deliveries[0].code });
+});
+
+test('mobile provider failure is reported as pending without blocking email verification', async () => {
+  const repository = new MemoryRepository();
+  let emailCode;
+  const service = createAuthService({
+    emailSender: async ({ code }) => {
+      emailCode = code;
+      return { messageId: 'email-accepted' };
+    },
+    smsSender: {
+      async sendOtp() {
+        throw new AppError(503, 'Provider unavailable.', 'SMS_DELIVERY_FAILED');
+      },
+    },
+  });
+  const input = registration();
+  const result = await service.register(repository, input);
+  const user = await repository.getUserByEmail(input.email.toLowerCase());
+
+  assert.equal(result.mobileDelivery, 'pending');
+  assert.match(result.message, /mobile verification delivery is pending/i);
+  assert.equal(repository.otpChallenges.has(`${user.userId}#verify-phone#sms`), false);
+  await service.verifyEmail(repository, { email: input.email, code: emailCode });
 });
 
 test('registration rejects duplicate normalized email addresses and mobile numbers', async () => {
@@ -299,6 +329,45 @@ test('a guest session cannot access an administrator API', async (context) => {
   assert.equal((await response.json()).error.code, 'ADMIN_REQUIRED');
 });
 
+test('an administrator can promote another verified guest and the role change invalidates sessions', async (context) => {
+  const state = fixture();
+  const firstAdmin = await createVerifiedUser(state);
+  await state.service.bootstrapAdmin(state.repository, {
+    email: firstAdmin.email,
+    token: process.env.ADMIN_BOOTSTRAP_TOKEN,
+  });
+  const guest = await createVerifiedUser(state);
+  const adminSession = await state.service.login(
+    state.repository,
+    { email: firstAdmin.email, password: validPassword },
+    { admin: true }
+  );
+  const guestSession = await state.service.login(state.repository, {
+    email: guest.email,
+    password: validPassword,
+  });
+  const { baseUrl } = await createApi(context, state);
+  const response = await fetch(`${baseUrl}/admin/users/${guest.userId}/role`, requestOptions(
+    'PATCH',
+    { role: 'ADMIN' },
+    {
+      cookie: `elara_session=${adminSession.token}; elara_csrf=${adminSession.csrfToken}`,
+      'x-csrf-token': adminSession.csrfToken,
+    }
+  ));
+
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).profile.role, 'ADMIN');
+  const invalidated = await fetch(`${baseUrl}/auth/me`, {
+    headers: { cookie: `elara_session=${guestSession.token}` },
+  });
+  assert.equal(invalidated.status, 401);
+  await assert.rejects(
+    state.service.setUserRole(state.repository, firstAdmin.userId, firstAdmin.userId, 'GUEST'),
+    (error) => error.code === 'SELF_ROLE_CHANGE_DENIED'
+  );
+});
+
 test('state-changing authenticated requests require a valid session-bound CSRF token', async (context) => {
   const state = fixture();
   const user = await createVerifiedUser(state);
@@ -325,7 +394,7 @@ test('state-changing authenticated requests require a valid session-bound CSRF t
     })
   );
   assert.equal(untrustedOrigin.status, 403);
-  assert.equal((await untrustedOrigin.json()).error.code, 'CSRF_ORIGIN_DENIED');
+  assert.equal((await untrustedOrigin.json()).error.code, 'CORS_ORIGIN_DENIED');
 
   const accepted = await fetch(
     `${baseUrl}/auth/me`,

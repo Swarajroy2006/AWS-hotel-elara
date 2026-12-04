@@ -142,3 +142,18 @@ test('session records do not share the guest-booking GSI partition', async (cont
   assert.equal(item.GSI1PK, undefined);
   assert.equal(item.GSI1SK, undefined);
 });
+
+test('DynamoDB admin promotion is conditional on account verification and a password hash', async (context) => {
+  let command;
+  context.mock.method(dynamoDocumentClient, 'send', async (request) => {
+    command = request;
+    return { Attributes: { userId: 'guest-id', role: 'ADMIN', authVersion: 1 } };
+  });
+
+  const updated = await new DynamoRepository().setUserRole('guest-id', 'ADMIN', 'GUEST');
+  assert.equal(updated.role, 'ADMIN');
+  assert.match(command.input.ConditionExpression, /accountStatus = :active/);
+  assert.match(command.input.ConditionExpression, /emailVerified = :verified/);
+  assert.match(command.input.ConditionExpression, /attribute_type\(passwordHash, :stringType\)/);
+  assert.match(command.input.UpdateExpression, /authVersion = if_not_exists/);
+});

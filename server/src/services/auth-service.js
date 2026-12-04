@@ -338,23 +338,31 @@ export function createAuthService({
     });
 
     let mobileDelivery = 'disabled';
+    let message = 'A verification code was accepted for delivery to your email address.';
     if (environment.sms.enabled) {
-      await sendChallenge({
-        repository,
-        user,
-        purpose: 'verify-phone',
-        channel: 'sms',
-        destination: normalizedPhoneNumber,
-        emailSender,
-        smsSender,
-      });
-      mobileDelivery = 'accepted';
+      try {
+        await sendChallenge({
+          repository,
+          user,
+          purpose: 'verify-phone',
+          channel: 'sms',
+          destination: normalizedPhoneNumber,
+          emailSender,
+          smsSender,
+        });
+        mobileDelivery = 'accepted';
+      } catch (error) {
+        if (!deliveryFailureCodes.has(error.code)) throw error;
+        mobileDelivery = 'pending';
+        message = 'Email verification was accepted for delivery. Mobile verification delivery is pending.';
+      }
     } else if (environment.auth.requireMobileVerification) {
-      throw new AppError(503, 'Mobile verification is pending SMS provider setup.', 'SMS_DELIVERY_PENDING');
+      mobileDelivery = 'pending';
+      message = 'Email verification was accepted for delivery. Mobile verification is pending SMS provider setup.';
     }
 
     return {
-      message: 'A verification code was accepted for delivery to your email address.',
+      message,
       userId: user.userId,
       mobileDelivery,
     };
