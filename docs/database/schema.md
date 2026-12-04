@@ -36,7 +36,7 @@ Passwords are stored only as Argon2id hashes. Account OTP challenges store only 
 - User by ID: consistent base-table `GetItem`; user by email/phone: consistent lookup of the corresponding hashed uniqueness item, then user `GetItem`.
 - Registration: transactionally insert the user and email/phone locks with `attribute_not_exists` conditions to prevent duplicate identities under concurrent requests.
 - OTP verification: transactionally condition on challenge ID, HMAC, expiry, remaining attempts, and unconsumed status while applying the user verification/password update.
-- SMS test OTP: conditional writes enforce resend cooldowns and rotation; verification consumes the challenge and its encrypted resend copy. Development use is loopback-only; production use requires an authenticated administrator and the administrator's verified mobile number.
+- SMS test OTP: conditional writes enforce resend cooldowns and rotation; verification consumes the challenge and its encrypted resend copy. Development use is loopback-only; production use requires an authenticated administrator, while valid Indian mobile numbers are not required to be pre-verified on the admin account.
 - Session lookup/revocation: consistent `GetItem`/conditional `UpdateItem` by the session token hash. Code checks `expiresAtEpoch`; TTL cleanup is not an authorization check.
 
 ## Booking atomicity and transaction limits

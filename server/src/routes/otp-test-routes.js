@@ -2,7 +2,6 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { environment } from '../config/environment.js';
 import { requireAdmin, requireAuth } from '../middleware/auth.js';
-import { normalizePhone } from '../services/auth-service.js';
 import { AppError } from '../utils/app-error.js';
 import { asyncHandler } from '../utils/async-handler.js';
 import { testOtpSendSchema, testOtpVerifySchema } from '../validators/schemas.js';
@@ -55,24 +54,6 @@ function requireProductionTestPage(_request, _response, next) {
   return next();
 }
 
-function requireVerifiedAdminPhone(request, phoneNumber) {
-  if (environment.nodeEnv !== 'production') return;
-  if (!request.user.phoneVerified || !request.user.phoneNumber) {
-    throw new AppError(
-      403,
-      'Verify a mobile number on your administrator account before testing SMS delivery.',
-      'TEST_OTP_ADMIN_PHONE_REQUIRED'
-    );
-  }
-  if (normalizePhone(phoneNumber) !== normalizePhone(request.user.phoneNumber)) {
-    throw new AppError(
-      403,
-      'Production SMS tests can only be sent to your verified administrator mobile number.',
-      'TEST_OTP_ADMIN_PHONE_ONLY'
-    );
-  }
-}
-
 function testOtpService(request) {
   return request.app.locals.testOtpService;
 }
@@ -88,7 +69,6 @@ router.post(
   sendLimiter,
   asyncHandler(async (request, response) => {
     const { phoneNumber } = testOtpSendSchema.parse(request.body);
-    requireVerifiedAdminPhone(request, phoneNumber);
     const result = await testOtpService(request).sendOtp(
       request.app.locals.authRepository,
       phoneNumber
@@ -102,7 +82,6 @@ router.post(
   verifyLimiter,
   asyncHandler(async (request, response) => {
     const { phoneNumber, code } = testOtpVerifySchema.parse(request.body);
-    requireVerifiedAdminPhone(request, phoneNumber);
     const result = await testOtpService(request).verifyOtp(
       request.app.locals.authRepository,
       phoneNumber,

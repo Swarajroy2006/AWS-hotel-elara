@@ -29,7 +29,7 @@ Authentication uses opaque, HTTP-only same-site session cookies backed by Dynamo
 
 ## SMS delivery test
 
-The test page requires `INDIAHOST_OTP_TEST_PAGE_ENABLED=true` and `DATA_STORE=dynamodb`. In development, requests must originate from loopback. In production, the page and endpoints require an authenticated administrator session, and sends/verifications are restricted to that administrator's verified mobile number. The send endpoint is rate-limited per IP and per number.
+The test page requires `INDIAHOST_OTP_TEST_PAGE_ENABLED=true` and `DATA_STORE=dynamodb`. In development, requests must originate from loopback. In production, the page and endpoints require an authenticated administrator session but allow any valid Indian mobile number. Sends are rate-limited per IP and per number; use only numbers you control or have permission to test.
 
 | Method / URL | Access | Request | Result |
 |---|---|---|---|

@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  UserRound,
   X,
 } from 'lucide-react';
 import { HOTEL_INFO } from '../constants/hotelInfo.js';
@@ -79,6 +80,13 @@ function AdminLayout({ children }) {
       </div>
 
       <div className="space-y-2 border-t border-elara-ivory/15 p-4">
+        <Link
+          to={ROUTES.GUEST_ACCOUNT}
+          className="flex items-center gap-3 rounded-sm px-4 py-2.5 font-ui text-xs uppercase tracking-[0.12em] text-elara-ivory/80 hover:bg-elara-ivory/10"
+        >
+          <UserRound className="h-4 w-4 text-elara-gold" aria-hidden="true" />
+          <span>My account</span>
+        </Link>
         <Link
           to={ROUTES.HOME}
           className="flex items-center gap-3 rounded-sm px-4 py-2.5 font-ui text-xs uppercase tracking-[0.12em] text-elara-ivory/80 hover:bg-elara-ivory/10"

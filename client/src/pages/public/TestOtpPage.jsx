@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Button from '../../components/common/Button.jsx';
-import { ROUTES } from '../../constants/routes.js';
 import { sendTestOtp, verifyTestOtp } from '../../services/api/testOtpService.js';
 
 function formatTime(seconds) {
@@ -19,7 +18,6 @@ function TestOtpPage() {
   const [working, setWorking] = useState(false);
   const [message, setMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
-  const [showAccountPhoneLink, setShowAccountPhoneLink] = useState(false);
 
   useEffect(() => {
     if (!challenge || verified) return undefined;
@@ -36,7 +34,6 @@ function TestOtpPage() {
     event.preventDefault();
     setWorking(true);
     setErrorMessage('');
-    setShowAccountPhoneLink(false);
     setMessage('');
     try {
       const result = await sendTestOtp(phoneNumber);
@@ -45,10 +42,6 @@ function TestOtpPage() {
       setNowSeconds(Math.floor(Date.now() / 1000));
       setMessage(result.message);
     } catch (error) {
-      setShowAccountPhoneLink([
-        'TEST_OTP_ADMIN_PHONE_REQUIRED',
-        'TEST_OTP_ADMIN_PHONE_ONLY',
-      ].includes(error.response?.data?.error?.code));
       setErrorMessage(
         error.response?.data?.error?.message || 'The test OTP could not be sent.'
       );
@@ -61,17 +54,12 @@ function TestOtpPage() {
     event.preventDefault();
     setWorking(true);
     setErrorMessage('');
-    setShowAccountPhoneLink(false);
     setMessage('');
     try {
       const result = await verifyTestOtp(phoneNumber, code);
       setVerified(true);
       setMessage(result.message);
     } catch (error) {
-      setShowAccountPhoneLink([
-        'TEST_OTP_ADMIN_PHONE_REQUIRED',
-        'TEST_OTP_ADMIN_PHONE_ONLY',
-      ].includes(error.response?.data?.error?.code));
       setErrorMessage(
         error.response?.data?.error?.message || 'The verification code could not be confirmed.'
       );
@@ -87,7 +75,6 @@ function TestOtpPage() {
     setVerified(false);
     setMessage('');
     setErrorMessage('');
-    setShowAccountPhoneLink(false);
   };
 
   return (
@@ -113,7 +100,7 @@ function TestOtpPage() {
             <p className="mt-5 max-w-lg text-base leading-7 text-elara-muted">
               {import.meta.env.DEV
                 ? 'Send a real IndiaHost OTP to an Indian mobile number and verify the code against the server-side database record.'
-                : 'Send a real IndiaHost OTP to the verified mobile number on your administrator account. Other numbers are blocked in production.'}
+                : 'Send a real IndiaHost OTP to an Indian mobile number you can access. Production use requires administrator sign-in.'}
             </p>
 
             <div className="mt-10 border-l-2 border-elara-gold pl-5">
@@ -156,7 +143,7 @@ function TestOtpPage() {
                 <p id="test-otp-phone-help" className="mt-2 text-xs leading-5 text-elara-muted">
                   {import.meta.env.DEV
                     ? 'Enter 10 digits, starting with 6–9.'
-                    : 'Enter your verified administrator number: 10 digits, starting with 6–9.'}
+                    : 'Enter 10 digits, starting with 6–9, for a number you can access.'}
                 </p>
               </div>
 
@@ -230,14 +217,6 @@ function TestOtpPage() {
                 className="mt-5 border-l-2 border-red-700 py-1 pl-3 text-sm leading-6 text-red-800"
               >
                 <p>{errorMessage}</p>
-                {showAccountPhoneLink && (
-                  <Link
-                    to={ROUTES.GUEST_ACCOUNT}
-                    className="mt-2 inline-block font-medium text-elara-dark underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-elara-forest"
-                  >
-                    Check verified mobile in Account
-                  </Link>
-                )}
               </div>
             ) : message ? (
               <p

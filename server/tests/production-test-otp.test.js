@@ -30,7 +30,7 @@ function createSession(user, token, csrfToken) {
   };
 }
 
-test('production SMS tests require an admin and restrict delivery to their verified phone', async (context) => {
+test('production SMS tests require an admin but do not require a verified admin phone', async (context) => {
   const repository = new MemoryRepository({ seedRooms: false });
   const admin = {
     userId: 'admin-1',
@@ -40,7 +40,7 @@ test('production SMS tests require an admin and restrict delivery to their verif
     normalizedEmail: 'admin@example.test',
     phoneNumber: '+919876543210',
     normalizedPhoneNumber: '+919876543210',
-    phoneVerified: true,
+    phoneVerified: false,
     emailVerified: true,
     role: 'ADMIN',
     accountStatus: 'ACTIVE',
@@ -63,6 +63,7 @@ test('production SMS tests require an admin and restrict delivery to their verif
     ['guest-session', createSession(guest, 'guest-session', 'guest-csrf')],
   ]);
   const sentNumbers = [];
+  const verifiedNumbers = [];
   const app = createApp({
     repository,
     authService: {
@@ -75,7 +76,8 @@ test('production SMS tests require an admin and restrict delivery to their verif
         sentNumbers.push(phoneNumber);
         return { message: 'A new verification code was sent.' };
       },
-      async verifyOtp() {
+      async verifyOtp(_repository, phoneNumber) {
+        verifiedNumbers.push(phoneNumber);
         return { verified: true, message: 'The mobile number was verified.' };
       },
     },
@@ -109,22 +111,21 @@ test('production SMS tests require an admin and restrict delivery to their verif
   assert.equal(guestResponse.status, 403);
   assert.equal((await guestResponse.json()).error.code, 'ADMIN_REQUIRED');
 
-  const otherNumber = await post(
+  const testNumber = await post(
     'send',
     'admin-session',
     'admin-csrf',
     { phoneNumber: '9123456789' }
   );
-  assert.equal(otherNumber.status, 403);
-  assert.equal((await otherNumber.json()).error.code, 'TEST_OTP_ADMIN_PHONE_ONLY');
-  assert.deepEqual(sentNumbers, []);
+  assert.equal(testNumber.status, 200);
+  assert.deepEqual(sentNumbers, ['9123456789']);
 
-  const allowedNumber = await post(
-    'send',
+  const verifyResponse = await post(
+    'verify',
     'admin-session',
     'admin-csrf',
-    { phoneNumber: '9876543210' }
+    { phoneNumber: '9123456789', code: '123456' }
   );
-  assert.equal(allowedNumber.status, 200);
-  assert.deepEqual(sentNumbers, ['9876543210']);
+  assert.equal(verifyResponse.status, 200);
+  assert.deepEqual(verifiedNumbers, ['9123456789']);
 });

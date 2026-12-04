@@ -8,7 +8,7 @@ Hotel Elara is a React/Vite hotel website and Express API. Room discovery, booki
 - Local development can use a seeded in-memory repository. `DATA_STORE=memory` is for development/tests only and is rejected in production.
 - Production auth records, user profiles, OTP challenges, sessions, bookings, room inventory, and reservations use the existing DynamoDB single-table design.
 - SMTP email delivery is implemented through Nodemailer. Indian mobile OTP delivery uses IndiaHost's server-side form-POST API when its username and key are configured.
-- The `/testotp` SMS test page is loopback-only in development and admin-only in production. Production sends are limited to the signed-in administrator's verified mobile number and require `INDIAHOST_OTP_TEST_PAGE_ENABLED=true`.
+- The `/testotp` SMS test page is loopback-only in development and admin-only in production. Production sends can target any valid Indian mobile number and require `INDIAHOST_OTP_TEST_PAGE_ENABLED=true`.
 - No live AWS integration is claimed. AWS resources and credentials must be provisioned and tested separately.
 - The contact form validates fields but does not deliver messages. Payments and chatbot functionality are not implemented.
 
@@ -81,7 +81,7 @@ The server reads:
 | `ADMIN_BOOTSTRAP_TOKEN` | One-time, server-only token for initial admin provisioning |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `SMTP_FROM_NAME` | Nodemailer SMTP connection and sender configuration |
 | `INDIAHOST_OTP_API_URL`, `INDIAHOST_OTP_USERNAME`, `INDIAHOST_OTP_KEY`, `INDIAHOST_OTP_TIMEOUT_SECONDS` | Server-only IndiaHost SMS OTP configuration; delivery activates when username and key are set |
-| `INDIAHOST_OTP_TEST_PAGE_ENABLED` | Enables `/testotp` in development (loopback only) or production (admin-only, verified admin number only); defaults to `false` |
+| `INDIAHOST_OTP_TEST_PAGE_ENABLED` | Enables `/testotp` in development (loopback only) or production (admin-only); defaults to `false` |
 | `S3_BUCKET_NAME`, `S3_UPLOAD_MAX_BYTES` | Private S3 room-image bucket and upload size cap |
 
 An environment variable is configuration only; it does not prove that the AWS resource or external delivery provider exists.
@@ -96,7 +96,7 @@ Set the custom domain `hotelelara.xyz` under the Vercel project's **Settings > D
 
 Set `VITE_API_BASE_URL=/api` in Vercel project environment variables for Production (and Preview if used). Vite embeds this value at build time, so redeploy after changing it. Never set it to `http://localhost:5000/api` in Vercel. Configure the backend's production variables at the same project level: `DATA_STORE=dynamodb`, `AWS_REGION`, `DYNAMODB_TABLE_NAME`, a 32-byte-or-longer `AUTH_HMAC_SECRET`, SES SMTP settings, and `S3_BUCKET_NAME`. The API uses the AWS SDK credential provider chain, so configure Vercel-compatible AWS credentials or federation with least-privilege access to the table and bucket. Keep credentials and other secrets in Vercel's encrypted environment-variable settings, never in `VITE_*` variables.
 
-To enable the production SMS test page, also set the server-side `INDIAHOST_OTP_TEST_PAGE_ENABLED=true`, `INDIAHOST_OTP_USERNAME`, and `INDIAHOST_OTP_KEY`. The page requires an administrator session and sends only to that administrator's verified mobile number. OTP challenge records use the existing DynamoDB table and its `ttl` cleanup setting; no separate table is needed.
+To enable the production SMS test page, also set the server-side `INDIAHOST_OTP_TEST_PAGE_ENABLED=true`, `INDIAHOST_OTP_USERNAME`, and `INDIAHOST_OTP_KEY`. The page requires an administrator session and can send to any valid Indian mobile number. IP and per-number rate limits apply; only test numbers you control or have permission to use. OTP challenge records use the existing DynamoDB table and its `ttl` cleanup setting; no separate table is needed.
 
 ## AWS setup
 
