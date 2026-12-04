@@ -5,7 +5,7 @@ import { AppError } from '../utils/app-error.js';
 let transporter;
 
 function escapeHtml(value) {
-  return String(value).replace(/[&<>"']/g, (character) => ({
+  return String(value ?? '').replace(/[&<>"']/g, (character) => ({
     '&': '&amp;',
     '<': '&lt;',
     '>': '&gt;',
@@ -14,67 +14,169 @@ function escapeHtml(value) {
   })[character]);
 }
 
-function emailCopy(purpose) {
-  const templates = {
-    'verify-email': {
-      subject: 'Verify your Hotel Elara account',
-      title: 'Welcome to Hotel Elara',
-      intro: 'Use this code to verify your email address and complete your guest account setup.',
-    },
-    'password-reset': {
-      subject: 'Reset your Hotel Elara password',
-      title: 'Password reset request',
-      intro: 'Use this code to reset your Hotel Elara password. If you did not request this, you can ignore this email.',
-    },
-    'email-change': {
-      subject: 'Verify your new Hotel Elara email address',
-      title: 'Confirm your new email address',
-      intro: 'Use this code to confirm the new email address for your Hotel Elara account.',
-    },
-  };
-  return templates[purpose] || templates['verify-email'];
-}
-
-function getTransporter() {
-  const { host, port, secure, user, pass } = environment.smtp;
-  if (!host || !environment.smtp.from || (user && !pass)) {
+function requireEmailConfiguration() {
+  const { host, port, secure, user, pass, from } = environment.smtp;
+  if (!environment.email.enabled) {
+    throw new AppError(503, 'Email delivery is disabled.', 'EMAIL_DELIVERY_DISABLED');
+  }
+  if (!host || !from || !user || !pass) {
     throw new AppError(503, 'Email delivery is not configured.', 'EMAIL_DELIVERY_UNAVAILABLE');
   }
-  if (!transporter) {
-    transporter = nodemailer.createTransport({
-      host,
-      port,
-      secure,
-      ...(user ? { auth: { user, pass } } : {}),
-    });
+  if (port === 587 && secure) {
+    throw new AppError(503, 'SMTP secure mode must be false when using STARTTLS on port 587.', 'SMTP_CONFIGURATION_INVALID');
   }
+  return { host, port, secure, user, pass, from };
+}
+
+export function createSmtpTransporter(config = requireEmailConfiguration()) {
+  return nodemailer.createTransport({
+    host: config.host,
+    port: config.port,
+    secure: config.secure,
+    requireTLS: config.port === 587,
+    auth: { user: config.user, pass: config.pass },
+  });
+}
+
+export function getSmtpTransporter() {
+  if (!transporter) transporter = createSmtpTransporter();
   return transporter;
 }
 
-export async function sendOtpEmail({ to, firstName, code, purpose }) {
-  const copy = emailCopy(purpose);
-  const safeName = escapeHtml(firstName || 'Guest');
-  const result = await getTransporter().sendMail({
-    from: {
-      name: environment.smtp.fromName,
-      address: environment.smtp.from,
-    },
-    to,
-    subject: copy.subject,
-    text: `${copy.title}\n\n${copy.intro}\n\nYour verification code is ${code}. It expires in five minutes. Never share this code with anyone.`,
-    html: [
-      '<div style="font-family:Arial,sans-serif;color:#20352c;max-width:560px;margin:0 auto;padding:32px">',
-      `<p style="font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#718075">${escapeHtml(environment.smtp.fromName)}</p>`,
-      `<h1 style="font-size:26px;font-weight:500">${copy.title}</h1>`,
-      `<p style="font-size:15px;line-height:1.6">Dear ${safeName}, ${copy.intro}</p>`,
-      `<p style="font-size:30px;letter-spacing:8px;font-weight:600;background:#f4f2ec;padding:18px;text-align:center">${escapeHtml(code)}</p>`,
-      '<p style="font-size:13px;line-height:1.6;color:#68756d">This code expires in five minutes. Hotel Elara staff will never ask you to share it.</p>',
-      '</div>',
-    ].join(''),
-  });
+export function setSmtpTransporterForTests(value) {
+  transporter = value || undefined;
+}
 
-  if (!result.accepted?.length) {
+export async function verifySmtpConnection() {
+  if (!environment.email.enabled) return { verified: false, reason: 'disabled' };
+  await getSmtpTransporter().verify();
+  return { verified: true };
+}
+
+function wrapTemplate({ subject, title, intro, bodyRows = [], callout = '' }) {
+  const safeTitle = escapeHtml(title);
+  const safeIntro = escapeHtml(intro);
+  const safeCallout = escapeHtml(callout);
+  const rows = bodyRows
+    .map(([label, value]) => `<tr><td style="padding:7px 0;color:#68756d;width:42%">${escapeHtml(label)}</td><td style="padding:7px 0;color:#20352c;font-weight:600">${escapeHtml(value)}</td></tr>`)
+    .join('');
+  return {
+    subject,
+    text: [
+      title,
+      '',
+      intro,
+      '',
+      ...bodyRows.map(([label, value]) => `${label}: ${value}`),
+      ...(callout ? ['', callout] : []),
+      '',
+      'Hotel Elara',
+      'https://hotelelara.xyz/',
+    ].join('\n'),
+    html: [
+      '<div style="background:#f7f5ef;padding:32px 12px;font-family:Arial,sans-serif;color:#20352c">',
+      '<div style="max-width:560px;margin:0 auto;background:#fff;border-radius:12px;overflow:hidden">',
+      '<div style="background:#20352c;padding:24px 32px"><div style="color:#fff;font-size:20px;letter-spacing:2px">HOTEL ELARA</div></div>',
+      '<div style="padding:32px">',
+      `<h1 style="font-size:26px;font-weight:500;margin:0 0 16px">${safeTitle}</h1>`,
+      `<p style="font-size:15px;line-height:1.6">${safeIntro}</p>`,
+      rows ? `<table style="width:100%;border-collapse:collapse;margin:20px 0">${rows}</table>` : '',
+      safeCallout ? `<div style="font-size:24px;letter-spacing:5px;text-align:center;background:#f4f2ec;padding:16px;border-radius:8px;font-weight:600">${safeCallout}</div>` : '',
+      '<p style="font-size:13px;line-height:1.6;color:#68756d;margin-top:24px">Thank you for choosing Hotel Elara.</p>',
+      '</div></div></div>',
+    ].join(''),
+  };
+}
+
+export async function sendEmail({ to, subject, text, html, replyTo }) {
+  if (!to) throw new AppError(400, 'An email recipient is required.', 'EMAIL_RECIPIENT_REQUIRED');
+  const config = requireEmailConfiguration();
+  let result;
+  try {
+    result = await getSmtpTransporter().sendMail({
+      from: { name: environment.smtp.fromName, address: config.from },
+      to,
+      ...(replyTo ? { replyTo } : {}),
+      subject,
+      text,
+      html,
+    });
+  } catch (error) {
+    const code = error?.code === 'EAUTH'
+      ? 'SMTP_AUTHENTICATION_FAILED'
+      : 'SMTP_CONNECTION_FAILED';
+    throw new AppError(503, 'Email delivery could not be completed.', code);
+  }
+  if (!Array.isArray(result?.accepted) || result.accepted.length === 0) {
     throw new AppError(503, 'Email delivery could not be confirmed.', 'EMAIL_DELIVERY_UNAVAILABLE');
   }
-  return { messageId: result.messageId };
+  return { messageId: result.messageId, accepted: result.accepted };
+}
+
+export async function sendRegistrationOtp({ to, firstName, code, purpose = 'verify-email' }) {
+  const isReset = purpose === 'password-reset';
+  const isChange = purpose === 'change-email';
+  const copy = isReset
+    ? { subject: 'Reset your Hotel Elara password', title: 'Password reset request', intro: `Dear ${firstName || 'Guest'}, use this code to reset your password.` }
+    : isChange
+      ? { subject: 'Verify your Hotel Elara email change', title: 'Confirm your new email address', intro: `Dear ${firstName || 'Guest'}, use this code to verify the new email address.` }
+      : { subject: 'Verify your Hotel Elara account', title: 'Welcome to Hotel Elara', intro: `Dear ${firstName || 'Guest'}, use this code to verify your email address.` };
+  const template = wrapTemplate({ ...copy, callout: code });
+  return sendEmail({ to, subject: template.subject, text: `${template.text}\n\nThis code expires in five minutes.`, html: template.html });
+}
+
+export const sendOtpEmail = sendRegistrationOtp;
+
+export async function sendPasswordResetConfirmation({ to, firstName }) {
+  const template = wrapTemplate({
+    subject: 'Your Hotel Elara password was changed',
+    title: 'Password updated',
+    intro: `Dear ${firstName || 'Guest'}, your password was changed successfully. If you did not make this change, contact Hotel Elara support immediately.`,
+  });
+  return sendEmail({ to, subject: template.subject, text: template.text, html: template.html });
+}
+
+export async function sendAccountSecurityNotification({ to, firstName, action }) {
+  const template = wrapTemplate({
+    subject: 'Hotel Elara account security notification',
+    title: 'Account security notice',
+    intro: `Dear ${firstName || 'Guest'}, ${action || 'an account security event'} was recorded.`,
+  });
+  return sendEmail({ to, subject: template.subject, text: template.text, html: template.html });
+}
+
+export async function sendBookingConfirmation({ to, firstName, booking }) {
+  const template = wrapTemplate({
+    subject: `Booking confirmed - ${booking.roomName}`,
+    title: 'Your booking is confirmed',
+    intro: `Dear ${firstName || 'Guest'}, your stay at Hotel Elara is confirmed.`,
+    bodyRows: [
+      ['Room', booking.roomName],
+      ['Check-in', booking.checkIn],
+      ['Check-out', booking.checkOut],
+      ['Guests', booking.guestCount],
+      ['Total', `${booking.currency || 'USD'} ${booking.totalPrice}`],
+    ],
+  });
+  return sendEmail({ to, subject: template.subject, text: template.text, html: template.html });
+}
+
+export async function sendBookingCancellation({ to, firstName, booking }) {
+  const template = wrapTemplate({
+    subject: `Booking cancelled - ${booking.roomName}`,
+    title: 'Your booking was cancelled',
+    intro: `Dear ${firstName || 'Guest'}, your Hotel Elara booking has been cancelled.`,
+    bodyRows: [['Room', booking.roomName], ['Check-in', booking.checkIn], ['Check-out', booking.checkOut]],
+  });
+  return sendEmail({ to, subject: template.subject, text: template.text, html: template.html });
+}
+
+export async function sendBookingStatusUpdate({ to, firstName, booking, status }) {
+  const template = wrapTemplate({
+    subject: `Booking update - ${booking.roomName}`,
+    title: 'Booking status updated',
+    intro: `Dear ${firstName || 'Guest'}, your booking status is now ${status}.`,
+    bodyRows: [['Room', booking.roomName], ['Check-in', booking.checkIn], ['Check-out', booking.checkOut], ['Status', status]],
+  });
+  return sendEmail({ to, subject: template.subject, text: template.text, html: template.html });
 }

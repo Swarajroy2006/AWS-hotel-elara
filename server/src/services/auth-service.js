@@ -1,7 +1,11 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { environment } from '../config/environment.js';
 import { AppError } from '../utils/app-error.js';
-import { sendOtpEmail } from './email-service.js';
+import {
+  sendAccountSecurityNotification,
+  sendOtpEmail,
+  sendPasswordResetConfirmation,
+} from './email-service.js';
 import { generateOtp, hashOtp, verifyOtpHash } from './otp-service.js';
 import { hashPassword, validatePassword, verifyPassword } from './password-service.js';
 import { smsAdapter } from './sms-service.js';
@@ -82,6 +86,9 @@ function createTokenHash(token) {
 function createChallenge({ user, purpose, channel, destination, code, metadata = {} }) {
   const { nowEpoch, now } = nowValues();
   const challengeId = randomUUID();
+  const ttlSeconds = channel === 'email'
+    ? environment.email.otpExpirySeconds
+    : environment.auth.otpTtlSeconds;
   return {
     challenge: {
       challengeId,
@@ -97,8 +104,8 @@ function createChallenge({ user, purpose, channel, destination, code, metadata =
         destination,
         otp: code,
       }),
-      expiresAt: new Date((nowEpoch + environment.auth.otpTtlSeconds) * 1000).toISOString(),
-      expiresAtEpoch: nowEpoch + environment.auth.otpTtlSeconds,
+      expiresAt: new Date((nowEpoch + ttlSeconds) * 1000).toISOString(),
+      expiresAtEpoch: nowEpoch + ttlSeconds,
       attempts: 0,
       issuedAt: now,
       issuedAtEpoch: nowEpoch,
@@ -128,7 +135,10 @@ async function sendChallenge({
     code,
     metadata,
   });
-  const cooldownCutoffEpoch = nowEpoch - environment.auth.otpResendCooldownSeconds;
+  const cooldownSeconds = channel === 'email'
+    ? environment.email.otpResendCooldownSeconds
+    : environment.auth.otpResendCooldownSeconds;
+  const cooldownCutoffEpoch = nowEpoch - cooldownSeconds;
   await repository.createOtpChallenge(challenge, cooldownCutoffEpoch);
 
   let delivery;
@@ -198,10 +208,13 @@ async function checkAndConsumeOtp(repository, {
 }) {
   const challenge = await repository.getOtpChallenge(user.userId, purpose, channel);
   const { nowEpoch } = nowValues();
+  const maxAttempts = channel === 'email'
+    ? environment.email.otpMaxAttempts
+    : environment.auth.otpMaxAttempts;
   if (
     !challenge ||
     challenge.expiresAtEpoch <= nowEpoch ||
-    challenge.attempts >= environment.auth.otpMaxAttempts ||
+    challenge.attempts >= maxAttempts ||
     challenge.consumedAt
   ) {
     throw new AppError(400, 'The verification code is invalid or expired.', 'OTP_INVALID');
@@ -222,9 +235,9 @@ async function checkAndConsumeOtp(repository, {
       channel,
       challengeId: challenge.challengeId,
       nowEpoch,
-      maxAttempts: environment.auth.otpMaxAttempts,
+      maxAttempts,
     });
-    if (updated.attempts >= environment.auth.otpMaxAttempts) {
+    if (updated.attempts >= maxAttempts) {
       throw new AppError(429, 'Too many verification attempts. Request a new code.', 'OTP_ATTEMPTS_EXCEEDED');
     }
     throw new AppError(400, 'The verification code is invalid or expired.', 'OTP_INVALID');
@@ -248,7 +261,7 @@ async function checkAndConsumeOtp(repository, {
       challengeId: challenge.challengeId,
       otpHash: storedHash,
       nowEpoch,
-      maxAttempts: environment.auth.otpMaxAttempts,
+      maxAttempts,
       contactType: changeType,
       value: isEmail ? challenge.pendingEmail : challenge.pendingPhoneNumber,
       normalizedValue: isEmail ? challenge.normalizedEmail : challenge.normalizedPhoneNumber,
@@ -262,7 +275,7 @@ async function checkAndConsumeOtp(repository, {
     challengeId: challenge.challengeId,
     otpHash: storedHash,
     nowEpoch,
-    maxAttempts: environment.auth.otpMaxAttempts,
+    maxAttempts,
     updates,
     incrementAuthVersion,
   });
@@ -610,6 +623,14 @@ export function createAuthService({
       updates: { passwordHash, emailVerified, accountStatus, failedLoginAttempts: 0 },
       incrementAuthVersion: true,
     });
+    try {
+      await sendPasswordResetConfirmation({
+        to: user.email,
+        firstName: user.firstName,
+      });
+    } catch {
+      // A password reset remains successful even if confirmation email delivery fails.
+    }
     return { message: 'Password updated. You can now sign in.' };
   }
 
@@ -641,6 +662,15 @@ export function createAuthService({
       { passwordHash: await hashPassword(newPassword), updatedAt: new Date().toISOString() },
       { incrementAuthVersion: true }
     );
+    try {
+      await sendAccountSecurityNotification({
+        to: user.email,
+        firstName: user.firstName,
+        action: 'Your password was changed',
+      });
+    } catch {
+      // Security events are not blocked by email delivery availability.
+    }
     return { message: 'Password updated. Sign in again on your devices.' };
   }
 

@@ -2,8 +2,33 @@ import { randomUUID } from 'node:crypto';
 import { AppError } from '../utils/app-error.js';
 import { getNights } from '../utils/dates.js';
 import { getRoomImageUrl, uploadRoomImage, deleteRoomImage } from './s3-service.js';
+import {
+  sendBookingCancellation,
+  sendBookingConfirmation,
+  sendBookingStatusUpdate,
+} from './email-service.js';
 
 const MAX_GUESTS = 12;
+
+async function notifySafely(sender, message) {
+  try {
+    return await sender(message);
+  } catch (error) {
+    console.warn('Booking email notification failed.', {
+      code: error?.code,
+      name: error?.name,
+    });
+    return null;
+  }
+}
+
+function bookingEmailMessage(booking) {
+  return {
+    to: booking.guest?.email,
+    firstName: booking.guest?.firstName,
+    booking,
+  };
+}
 
 function roomInput(data) {
   return {
@@ -193,7 +218,11 @@ export async function removeRoomImage(repository, roomId, key) {
   return { deleted: true };
 }
 
-export async function createBooking(repository, { roomId, checkIn, checkOut, guests, userId, userSub, profile }) {
+export async function createBooking(
+  repository,
+  { roomId, checkIn, checkOut, guests, userId, userSub, profile },
+  { emailSender = sendBookingConfirmation } = {}
+) {
   const nights = getNights(checkIn, checkOut);
   const room = await repository.getRoom(roomId);
   if (!room || room.status !== 'ACTIVE') throw new AppError(404, 'Room not found.', 'ROOM_NOT_FOUND');
@@ -228,7 +257,9 @@ export async function createBooking(repository, { roomId, checkIn, checkOut, gue
     createdAt,
     updatedAt: createdAt,
   };
-  return repository.createBooking(booking, nights);
+  const created = await repository.createBooking(booking, nights);
+  await notifySafely(emailSender, bookingEmailMessage(created));
+  return created;
 }
 
 export async function listBookings(repository, options) {
@@ -243,7 +274,12 @@ export async function getGuestBooking(repository, bookingId, userSub) {
   return booking;
 }
 
-export async function cancelBooking(repository, bookingId, userSub, { admin = false } = {}) {
+export async function cancelBooking(
+  repository,
+  bookingId,
+  userSub,
+  { admin = false, emailSender = sendBookingCancellation } = {}
+) {
   const booking = await repository.getBooking(bookingId);
   if (!booking || (!admin && (booking.userId || booking.userSub) !== userSub)) {
     throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
@@ -256,10 +292,12 @@ export async function cancelBooking(repository, bookingId, userSub, { admin = fa
     throw new AppError(409, 'A stay that has started cannot be cancelled online.', 'CANCELLATION_CLOSED');
   }
   try {
-    return await repository.cancelBooking(
+    const cancelled = await repository.cancelBooking(
       bookingId,
       booking.nights.map((date) => ({ roomId: booking.roomId, date }))
     );
+    await notifySafely(emailSender, bookingEmailMessage(cancelled));
+    return cancelled;
   } catch (error) {
     if (error.code !== 'BOOKING_CONFLICT') throw error;
     const latest = await repository.getBooking(bookingId);
@@ -268,17 +306,32 @@ export async function cancelBooking(repository, bookingId, userSub, { admin = fa
   }
 }
 
-export async function updateAdminBooking(repository, bookingId, status) {
+export async function updateAdminBooking(
+  repository,
+  bookingId,
+  status,
+  { cancellationEmailSender = sendBookingCancellation, statusEmailSender = sendBookingStatusUpdate } = {}
+) {
   const booking = await repository.getBooking(bookingId);
   if (!booking) throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
-  if (status === 'CANCELLED') return cancelBooking(repository, bookingId, null, { admin: true });
+  if (status === 'CANCELLED') {
+    return cancelBooking(repository, bookingId, null, {
+      admin: true,
+      emailSender: cancellationEmailSender,
+    });
+  }
   if (status !== 'COMPLETED') {
     throw new AppError(400, 'Administrators may mark confirmed stays completed or cancel them.', 'INVALID_BOOKING_STATUS');
   }
   if (booking.checkOut > new Date().toISOString().slice(0, 10)) {
     throw new AppError(409, 'A booking cannot be completed before check-out.', 'STAY_NOT_COMPLETED');
   }
-  return repository.setBookingStatus(bookingId, status);
+  const updated = await repository.setBookingStatus(bookingId, status);
+  await notifySafely(statusEmailSender, {
+    ...bookingEmailMessage(updated),
+    status,
+  });
+  return updated;
 }
 
 export async function getDashboardStats(repository) {

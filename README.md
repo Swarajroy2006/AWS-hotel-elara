@@ -45,6 +45,16 @@ npm run preview
 
 Backend tests use Node's built-in test runner. There is no configured lint script.
 
+### Amazon SES email delivery
+
+Email OTP and booking notifications use Amazon SES through Nodemailer SMTP only. SES SMTP credentials must be generated separately in AWS, are server-side secrets, and must not be confused with AWS access keys. Set `SMTP_HOST=email-smtp.ap-south-1.amazonaws.com`, `SMTP_PORT=587`, `SMTP_SECURE=false`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM=no-reply@hotelelara.xyz`, and `SMTP_FROM_NAME=Hotel Elara`.
+
+- Verify the `hotelelara.xyz` SES domain identity and DKIM records in `ap-south-1`.
+- Configure and verify the custom MAIL FROM domain, such as `mail.hotelelara.xyz`, in SES.
+- Request production access before sending outside the SES sandbox.
+- SES can accept a message while delivery to an inbox remains unconfirmed; application success means Nodemailer reports the recipient as accepted.
+- Email delivery does not replace or alter the existing IndiaHost DLT mobile OTP implementation.
+
 ## Environment variables
 
 Use the checked-in sample files as the source of truth:

@@ -76,13 +76,32 @@ export const environment = Object.freeze({
     adminBootstrapToken: process.env.ADMIN_BOOTSTRAP_TOKEN || '',
   },
   smtp: {
-    host: process.env.SMTP_HOST || '',
+    host: process.env.SMTP_HOST || 'email-smtp.ap-south-1.amazonaws.com',
     port: positiveInteger(process.env.SMTP_PORT, 587, 'SMTP_PORT'),
     secure: boolean(process.env.SMTP_SECURE, false),
     user: process.env.SMTP_USER || '',
     pass: process.env.SMTP_PASS || '',
-    from: process.env.SMTP_FROM || '',
+    from: process.env.SMTP_FROM || 'no-reply@hotelelara.xyz',
     fromName: process.env.SMTP_FROM_NAME || 'Hotel Elara',
+  },
+  email: {
+    enabled: boolean(process.env.EMAIL_ENABLED, true),
+    verificationEnabled: boolean(process.env.EMAIL_VERIFICATION_ENABLED, true),
+    otpExpirySeconds: positiveInteger(
+      process.env.EMAIL_OTP_EXPIRY_SECONDS,
+      process.env.AUTH_OTP_TTL_SECONDS ? Number(process.env.AUTH_OTP_TTL_SECONDS) : 300,
+      'EMAIL_OTP_EXPIRY_SECONDS'
+    ),
+    otpMaxAttempts: positiveInteger(
+      process.env.EMAIL_OTP_MAX_ATTEMPTS,
+      process.env.AUTH_OTP_MAX_ATTEMPTS ? Number(process.env.AUTH_OTP_MAX_ATTEMPTS) : 5,
+      'EMAIL_OTP_MAX_ATTEMPTS'
+    ),
+    otpResendCooldownSeconds: positiveInteger(
+      process.env.EMAIL_OTP_RESEND_COOLDOWN_SECONDS,
+      process.env.AUTH_OTP_RESEND_COOLDOWN_SECONDS ? Number(process.env.AUTH_OTP_RESEND_COOLDOWN_SECONDS) : 60,
+      'EMAIL_OTP_RESEND_COOLDOWN_SECONDS'
+    ),
   },
   sms: {
     enabled: Boolean(process.env.INDIAHOST_OTP_USERNAME && process.env.INDIAHOST_OTP_KEY),
@@ -125,6 +144,9 @@ export function validateProductionEnvironment(config = environment) {
   }
   if (!config.smtp.host) invalid.push('SMTP_HOST');
   if (!config.smtp.from) invalid.push('SMTP_FROM');
+  if (config.email.enabled && (!config.smtp.user || !config.smtp.pass)) {
+    invalid.push('SMTP_USER and SMTP_PASS (SES SMTP credentials)');
+  }
   if (Boolean(config.smtp.user) !== Boolean(config.smtp.pass)) {
     invalid.push('SMTP_USER and SMTP_PASS must be configured together');
   }

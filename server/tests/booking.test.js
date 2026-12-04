@@ -154,3 +154,27 @@ test('date validation rejects past check-in and stays over the transaction limit
     (error) => error.code === 'STAY_TOO_LONG'
   );
 });
+
+test('booking email notifications are not duplicated and do not roll back successful bookings', async () => {
+  const repository = new MemoryRepository();
+  const deliveries = [];
+  let shouldFail = false;
+  const emailSender = async (message) => {
+    if (shouldFail) throw new Error('SMTP unavailable');
+    deliveries.push(message);
+    return { accepted: [message.to], messageId: 'email-test' };
+  };
+
+  const booking = await createBooking(repository, request(), { emailSender });
+  assert.equal(deliveries.length, 1);
+  assert.equal(deliveries[0].booking.bookingId, booking.bookingId);
+
+  shouldFail = true;
+  const cancelled = await cancelBooking(repository, booking.bookingId, 'guest-sub-1', { emailSender });
+  assert.equal(cancelled.status, 'CANCELLED');
+  assert.equal((await repository.getBooking(booking.bookingId)).status, 'CANCELLED');
+
+  const repeated = await cancelBooking(repository, booking.bookingId, 'guest-sub-1', { emailSender });
+  assert.equal(repeated.status, 'CANCELLED');
+  assert.equal(deliveries.length, 1);
+});

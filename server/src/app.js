@@ -57,6 +57,7 @@ export function createApp({
       success: true,
       status: 'ok',
       dataStore: environment.dataStore,
+      emailEnabled: environment.email.enabled,
     });
   });
   app.use('/api/auth', authRoutes);
