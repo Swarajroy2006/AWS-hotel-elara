@@ -55,7 +55,7 @@ If an S3 upload succeeds but DynamoDB metadata fails, the API attempts to delete
 - Use HTTPS and set `NODE_ENV=production`.
 - Set `DATA_STORE=dynamodb`; production refuses the memory repository.
 - API startup fails with the names of missing or invalid required settings: DynamoDB region/table, exact HTTPS `CLIENT_ORIGINS`, a 32-byte `AUTH_HMAC_SECRET`, SMTP host/from, and `S3_BUCKET_NAME`. SMTP username and password must either both be set or both be empty for unauthenticated relay.
-- Set the runtime IAM role and ensure it can access the configured DynamoDB table and S3 bucket; startup validation does not test AWS connectivity or permissions.
+- Configure AWS credentials for the hosting runtime through its supported identity federation or credential provider chain. On Vercel, do not assume an EC2-style IAM role is attached; use least-privilege credentials with access only to the configured DynamoDB table and S3 bucket. Startup validation does not test AWS connectivity or permissions.
 - Keep sessions/OTP expiry checks in application code; DynamoDB TTL is eventual cleanup only.
 - Validate DynamoDB transactions and S3 image handling in a non-production AWS environment.
 - Never delete any pre-existing identity-service resources as part of this application migration. Resource deletion requires separate explicit approval.
