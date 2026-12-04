@@ -37,9 +37,6 @@ function LoginPage({ adminMode = false }) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       next.email = 'Enter a valid email address.';
     }
-    if (password.length < 12) {
-      next.password = 'Password must be at least 12 characters.';
-    }
     setErrors(next);
     setServerError('');
     if (Object.keys(next).length > 0) return;

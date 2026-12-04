@@ -299,7 +299,7 @@ export function createAuthService({
     if (!validatePassword(input.password)) {
       throw new AppError(
         400,
-        'Use 12–128 characters with at least three character types: lowercase, uppercase, number, or symbol.',
+        'Use at most 128 characters with at least three character types: lowercase, uppercase, number, or symbol.',
         'PASSWORD_POLICY'
       );
     }
@@ -586,7 +586,7 @@ export function createAuthService({
     if (!validatePassword(newPassword)) {
       throw new AppError(
         400,
-        'Use 12–128 characters with at least three character types: lowercase, uppercase, number, or symbol.',
+        'Use at most 128 characters with at least three character types: lowercase, uppercase, number, or symbol.',
         'PASSWORD_POLICY'
       );
     }
@@ -632,7 +632,7 @@ export function createAuthService({
     if (!validatePassword(newPassword)) {
       throw new AppError(
         400,
-        'Use 12–128 characters with at least three character types: lowercase, uppercase, number, or symbol.',
+        'Use at most 128 characters with at least three character types: lowercase, uppercase, number, or symbol.',
         'PASSWORD_POLICY'
       );
     }
