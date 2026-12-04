@@ -490,7 +490,7 @@ test('IndiaHost provider sends encoded GET parameters over HTTPS and accepts onl
   const provider = createIndiaHostProvider({
     apiUrl: 'https://otp.indiahost.org/send_otp.php',
     username: 'hotel@example.test',
-    key: 'secret-test-key',
+    key: 'secret/test+key=',
     fetchImpl: async (url, options) => {
       request = { url, options };
       return { ok: true, status: 200, text: async () => ' SUCCESS\n' };
@@ -513,9 +513,12 @@ test('IndiaHost provider sends encoded GET parameters over HTTPS and accepts onl
   assert.equal(request.url.searchParams.get('mobile'), '+919876543210');
   assert.match(request.url.search, /mobile=%2B919876543210/);
   assert.equal(request.url.searchParams.get('otp'), '123456');
+  assert.match(request.url.search, /otp=123456/);
   assert.equal(Number.isInteger(Number(request.url.searchParams.get('otp'))), true);
   assert.equal(request.url.searchParams.get('user'), 'hotel@example.test');
-  assert.equal(request.url.searchParams.get('key'), 'secret-test-key');
+  assert.match(request.url.search, /user=hotel%40example\.test/);
+  assert.equal(request.url.searchParams.get('key'), 'secret/test+key=');
+  assert.match(request.url.search, /key=secret%2Ftest%2Bkey%3D/);
   assert.equal(request.options.signal instanceof AbortSignal, true);
 
   const jsonResponseProvider = createIndiaHostProvider({
