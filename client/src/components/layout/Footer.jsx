@@ -70,7 +70,7 @@ export function Footer() {
               </li>
               <li>
                 <Link
-                  to={`${ROUTES.LOGIN}?mode=admin`}
+                  to={ROUTES.ADMIN_LOGIN}
                   className="transition-colors hover:text-elara-gold-light"
                 >
                   Admin sign-in

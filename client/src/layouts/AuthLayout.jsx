@@ -1,4 +1,4 @@
-import { Link, Outlet, useSearchParams } from 'react-router-dom';
+import { Link, Outlet, useLocation } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { HOTEL_INFO } from '../constants/hotelInfo.js';
 import { MEDIA_ASSETS } from '../constants/media.js';
@@ -8,8 +8,8 @@ import { ROUTES } from '../constants/routes.js';
  * Split layout for sign-in, registration, and account-recovery pages.
  */
 export function AuthLayout({ children }) {
-  const [searchParams] = useSearchParams();
-  const adminMode = searchParams.get('mode') === 'admin';
+  const { pathname } = useLocation();
+  const adminMode = pathname === ROUTES.ADMIN_LOGIN;
 
   return (
     <div className="grid min-h-screen lg:grid-cols-12 bg-elara-ivory">
@@ -40,7 +40,9 @@ export function AuthLayout({ children }) {
             {HOTEL_INFO.tagline}
           </p>
           <p className="max-w-sm text-sm leading-relaxed text-elara-ivory/75">
-            Manage upcoming stays, personalized room preferences, and curated dining reservations in one tranquil space.
+            {adminMode
+              ? 'Access Hotel Elara operations and manage guest services from one secure workspace.'
+              : 'Manage upcoming stays, personalized room preferences, and curated dining reservations in one tranquil space.'}
           </p>
         </div>
 

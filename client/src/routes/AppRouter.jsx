@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useSearchParams } from 'react-router-dom';
 import { ROUTES } from '../constants/routes.js';
 import PublicLayout from '../layouts/PublicLayout.jsx';
 import AuthLayout from '../layouts/AuthLayout.jsx';
@@ -22,6 +22,24 @@ import ForgotPasswordPage from '../pages/auth/ForgotPasswordPage.jsx';
 import AdminDashboardPage from '../pages/admin/AdminDashboardPage.jsx';
 import GuestAccountPage from '../pages/booking/GuestAccountPage.jsx';
 
+function GuestLoginRoute() {
+  const [searchParams] = useSearchParams();
+
+  if (searchParams.get('mode') === 'admin') {
+    const legacyParams = new URLSearchParams(searchParams);
+    legacyParams.delete('mode');
+    const query = legacyParams.toString();
+    return (
+      <Navigate
+        to={`${ROUTES.ADMIN_LOGIN}${query ? `?${query}` : ''}`}
+        replace
+      />
+    );
+  }
+
+  return <LoginPage />;
+}
+
 /**
  * Public pages and authenticated guest/admin application routes.
  */
@@ -42,7 +60,8 @@ export function AppRouter() {
 
       {/* Authentication */}
       <Route element={<AuthLayout />}>
-        <Route path={ROUTES.LOGIN} element={<LoginPage />} />
+        <Route path={ROUTES.LOGIN} element={<GuestLoginRoute />} />
+        <Route path={ROUTES.ADMIN_LOGIN} element={<LoginPage adminMode />} />
         <Route path={ROUTES.REGISTER} element={<RegisterPage />} />
         <Route path={ROUTES.FORGOT_PASSWORD} element={<ForgotPasswordPage />} />
       </Route>

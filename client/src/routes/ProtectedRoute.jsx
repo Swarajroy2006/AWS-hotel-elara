@@ -15,7 +15,7 @@ export function ProtectedRoute({ admin = false }) {
   }
   if (!user) {
     const loginPath = admin
-      ? `${ROUTES.LOGIN}?mode=admin`
+      ? ROUTES.ADMIN_LOGIN
       : `${ROUTES.LOGIN}?next=${encodeURIComponent(location.pathname + location.search)}`;
     return (
       <Navigate

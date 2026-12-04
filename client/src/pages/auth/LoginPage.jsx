@@ -6,13 +6,12 @@ import Button from '../../components/common/Button.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 
 /**
- * Guest sign-in page backed by the Express Cognito authentication endpoints.
+ * Guest and administrator sign-in page backed by the Express Cognito endpoints.
  */
-function LoginPage() {
+function LoginPage({ adminMode = false }) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { signIn } = useAuth();
-  const adminMode = searchParams.get('mode') === 'admin';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -61,30 +60,6 @@ function LoginPage() {
 
   return (
     <div>
-      <nav aria-label="Login type" className="mb-7 grid grid-cols-2 border-b elara-hairline">
-        {[
-          { label: 'Guest Login', admin: false },
-          { label: 'Admin Login', admin: true },
-        ].map(({ label, admin }) => (
-          <Link
-            key={label}
-            to={admin ? `${ROUTES.LOGIN}?mode=admin` : ROUTES.LOGIN}
-            onClick={() => {
-              setServerError('');
-              setErrors({});
-            }}
-            aria-current={adminMode === admin ? 'page' : undefined}
-            className={`border-b-2 px-3 py-3 text-center text-sm font-medium transition-colors ${
-              adminMode === admin
-                ? 'border-elara-gold text-elara-forest'
-                : 'border-transparent text-elara-muted hover:text-elara-dark'
-            }`}
-          >
-            {label}
-          </Link>
-        ))}
-      </nav>
-
       <header className="mb-8">
         <p className="elara-eyebrow">{adminMode ? 'Hotel Operations' : 'Welcome Back'}</p>
         <h2 className="mt-2 font-display text-3xl text-elara-dark sm:text-4xl">
@@ -153,7 +128,8 @@ function LoginPage() {
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
               aria-label={showPassword ? 'Hide password' : 'Show password'}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-elara-muted hover:text-elara-dark"
+              aria-pressed={showPassword}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-elara-muted hover:text-elara-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-elara-forest"
             >
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
@@ -173,10 +149,21 @@ function LoginPage() {
       )}
 
       <p className="mt-8 border-t elara-hairline pt-6 text-center text-sm text-elara-muted">
-        {adminMode ? 'Need a guest account?' : 'New to Hotel Elara?'}{' '}
-        <Link to={ROUTES.REGISTER} className="font-medium text-elara-forest hover:underline">
-          Create an account
-        </Link>
+        {adminMode ? (
+          <>
+            Looking for guest access?{' '}
+            <Link to={ROUTES.LOGIN} className="font-medium text-elara-forest hover:underline">
+              Guest sign in
+            </Link>
+          </>
+        ) : (
+          <>
+            New to Hotel Elara?{' '}
+            <Link to={ROUTES.REGISTER} className="font-medium text-elara-forest hover:underline">
+              Create an account
+            </Link>
+          </>
+        )}
       </p>
     </div>
   );
