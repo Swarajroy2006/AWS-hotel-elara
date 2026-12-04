@@ -7,7 +7,8 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "seed:demo-user": "node scripts/seed-demo-user.js"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.1184.0",
