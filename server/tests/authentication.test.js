@@ -485,7 +485,7 @@ test('SMS adapter requires provider-confirmed delivery and maps rate limiting', 
   );
 });
 
-test('IndiaHost provider sends form-encoded OTP data over HTTPS and accepts only SUCCESS', async () => {
+test('IndiaHost provider sends encoded GET parameters over HTTPS and accepts only SUCCESS', async () => {
   let request;
   const provider = createIndiaHostProvider({
     apiUrl: 'https://otp.indiahost.org/send_otp.php',
@@ -502,10 +502,20 @@ test('IndiaHost provider sends form-encoded OTP data over HTTPS and accepts only
     await adapter.sendOtp({ destination: '+919876543210', code: '123456', purpose: 'verify-phone' }),
     {}
   );
-  assert.equal(request.url.href, 'https://otp.indiahost.org/send_otp.php');
-  assert.equal(request.options.method, 'POST');
-  assert.equal(request.options.headers['content-type'], 'application/x-www-form-urlencoded');
-  assert.equal(request.options.body.toString(), 'mobile=%2B919876543210&otp=123456&user=hotel%40example.test&key=secret-test-key');
+  assert.equal(request.url.origin, 'https://otp.indiahost.org');
+  assert.equal(request.url.pathname, '/send_otp.php');
+  assert.equal(request.options.method, 'GET');
+  assert.equal(request.options.body, undefined);
+  assert.deepEqual(
+    [...request.url.searchParams.keys()].sort(),
+    ['key', 'mobile', 'otp', 'user']
+  );
+  assert.equal(request.url.searchParams.get('mobile'), '+919876543210');
+  assert.match(request.url.search, /mobile=%2B919876543210/);
+  assert.equal(request.url.searchParams.get('otp'), '123456');
+  assert.equal(Number.isInteger(Number(request.url.searchParams.get('otp'))), true);
+  assert.equal(request.url.searchParams.get('user'), 'hotel@example.test');
+  assert.equal(request.url.searchParams.get('key'), 'secret-test-key');
   assert.equal(request.options.signal instanceof AbortSignal, true);
 
   const jsonResponseProvider = createIndiaHostProvider({

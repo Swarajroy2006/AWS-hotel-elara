@@ -171,18 +171,17 @@ export function createIndiaHostProvider({
         throw createProviderError('The IndiaHost API endpoint must use HTTPS.', diagnostics);
       }
 
-      const body = new URLSearchParams({
+      const query = new URLSearchParams({
         mobile: destination,
-        otp: code,
+        otp: Number(code),
         user: username,
         key,
       });
+      endpoint.search = query.toString();
       let response;
       try {
         response = await fetchImpl(endpoint, {
-          method: 'POST',
-          headers: { 'content-type': 'application/x-www-form-urlencoded' },
-          body,
+          method: 'GET',
           signal,
         });
       } catch (error) {
