@@ -319,6 +319,23 @@ export class MemoryRepository {
     return structuredClone(user);
   }
 
+  async setUserRole(userId, role, expectedRole) {
+    const user = this.users.get(userId);
+    if (!user || user.role !== expectedRole) {
+      throw new AppError(409, 'The account role changed. Reload and try again.', 'ROLE_CHANGE_CONFLICT');
+    }
+    if (
+      role === 'ADMIN' &&
+      (!user.emailVerified || user.accountStatus !== 'ACTIVE' || typeof user.passwordHash !== 'string')
+    ) {
+      throw new AppError(409, 'Only verified active accounts can become administrators.', 'ROLE_ACCOUNT_INELIGIBLE');
+    }
+    user.role = role;
+    user.updatedAt = new Date().toISOString();
+    user.authVersion = (user.authVersion || 0) + 1;
+    return structuredClone(user);
+  }
+
   async cancelBooking(bookingId, nights) {
     const booking = this.bookings.get(bookingId);
     if (!booking) throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');

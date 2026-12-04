@@ -104,6 +104,8 @@ test('guest registration delivers email and mobile OTPs and consumes each only o
   assert.equal(stored.phoneVerified, false);
   assert.notEqual(stored.passwordHash, input.password);
   assert.equal(JSON.stringify(stored).includes(state.deliveries.email[0].code), false);
+  await state.service.resendVerification(state.repository, { email: input.email, channel: 'email' });
+  assert.equal(state.deliveries.email.length, 1);
 
   await state.service.verifyEmail(state.repository, {
     email: input.email,
@@ -313,6 +315,17 @@ test('state-changing authenticated requests require a valid session-bound CSRF t
   );
   assert.equal(rejected.status, 403);
   assert.equal((await rejected.json()).error.code, 'CSRF_INVALID');
+
+  const untrustedOrigin = await fetch(
+    `${baseUrl}/auth/me`,
+    requestOptions('PATCH', { firstName: 'Changed' }, {
+      origin: 'https://untrusted.example',
+      cookie,
+      'x-csrf-token': session.csrfToken,
+    })
+  );
+  assert.equal(untrustedOrigin.status, 403);
+  assert.equal((await untrustedOrigin.json()).error.code, 'CSRF_ORIGIN_DENIED');
 
   const accepted = await fetch(
     `${baseUrl}/auth/me`,

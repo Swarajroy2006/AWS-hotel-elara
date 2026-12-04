@@ -859,4 +859,42 @@ export class DynamoRepository {
     }
     return this.getUserById(userId);
   }
+
+  async setUserRole(userId, role, expectedRole) {
+    const now = new Date().toISOString();
+    const values = {
+      ':role': role,
+      ':expectedRole': expectedRole,
+      ':now': now,
+      ':zero': 0,
+      ':one': 1,
+    };
+    let condition = '#role = :expectedRole AND attribute_exists(PK)';
+    if (role === 'ADMIN') {
+      condition += ' AND accountStatus = :active AND emailVerified = :verified AND attribute_type(passwordHash, :stringType)';
+      values[':active'] = 'ACTIVE';
+      values[':verified'] = true;
+      values[':stringType'] = 'S';
+    }
+
+    try {
+      const result = await dynamoDocumentClient.send(
+        new UpdateCommand({
+          TableName: tableName,
+          Key: { PK: `USER#${userId}`, SK: 'META' },
+          UpdateExpression: 'SET #role = :role, updatedAt = :now, authVersion = if_not_exists(authVersion, :zero) + :one',
+          ConditionExpression: condition,
+          ExpressionAttributeNames: { '#role': 'role' },
+          ExpressionAttributeValues: values,
+          ReturnValues: 'ALL_NEW',
+        })
+      );
+      return result.Attributes;
+    } catch (error) {
+      if (isConditionalFailure(error)) {
+        throw new AppError(409, 'The account role changed or the account is not eligible.', 'ROLE_CHANGE_CONFLICT');
+      }
+      throw error;
+    }
+  }
 }

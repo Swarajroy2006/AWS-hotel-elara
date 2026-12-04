@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { isAdminUser, requireAdmin, requireAuth } from '../src/middleware/auth.js';
 import { validateRoomImage } from '../src/services/s3-service.js';
+import { profileSchema, registerSchema } from '../src/validators/schemas.js';
 
 test('admin authorization relies on the server-loaded account role', () => {
   let guestError;
@@ -26,6 +27,18 @@ test('admin login eligibility requires the database ADMIN role', () => {
   assert.equal(isAdminUser({ role: 'ADMIN' }), true);
   assert.equal(isAdminUser({ role: 'GUEST' }), false);
   assert.equal(isAdminUser({}), false);
+});
+
+test('public registration and profile updates reject role assignment', () => {
+  assert.throws(() => registerSchema.parse({
+    firstName: 'Guest',
+    lastName: 'Example',
+    email: 'guest@example.test',
+    phoneNumber: '+919876543210',
+    password: 'StrongPassword1!',
+    role: 'ADMIN',
+  }));
+  assert.throws(() => profileSchema.parse({ role: 'ADMIN' }));
 });
 
 test('unauthenticated requests are rejected before repository access', async () => {

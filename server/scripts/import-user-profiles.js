@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { createRepository } from '../src/repositories/index.js';
-import { normalizeEmail, normalizePhone } from '../src/services/auth-service.js';
+import { emailSchema } from '../src/validators/schemas.js';
+import { normalizePhone } from '../src/services/auth-service.js';
 
 const filePath = process.argv[2];
 if (!filePath) {
@@ -23,8 +24,15 @@ for (const profile of profiles) {
   ) {
     throw new TypeError('Each profile must contain a non-empty sub and email.');
   }
+  if (
+    (profile.firstName !== undefined && typeof profile.firstName !== 'string') ||
+    (profile.lastName !== undefined && typeof profile.lastName !== 'string') ||
+    (profile.phoneNumber !== undefined && typeof profile.phoneNumber !== 'string')
+  ) {
+    throw new TypeError('Profile names and phone numbers must be strings when provided.');
+  }
 
-  const normalizedEmail = normalizeEmail(profile.email);
+  const normalizedEmail = emailSchema.parse({ email: profile.email }).email;
   const existing = await repository.getUserById(profile.sub);
   if (existing) {
     if (
@@ -43,8 +51,8 @@ for (const profile of profiles) {
   const now = new Date().toISOString();
   await repository.createUser({
     userId: profile.sub,
-    firstName: String(profile.firstName || '').trim().slice(0, 80),
-    lastName: String(profile.lastName || '').trim().slice(0, 80),
+    firstName: (profile.firstName || '').trim().slice(0, 80),
+    lastName: (profile.lastName || '').trim().slice(0, 80),
     email: normalizedEmail,
     normalizedEmail,
     phoneNumber: normalizedPhoneNumber,

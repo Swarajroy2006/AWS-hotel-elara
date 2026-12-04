@@ -30,6 +30,9 @@ export const bootstrapAdminSchema = z.object({
   email,
   token: z.string().min(32).max(512),
 }).strict();
+export const userRoleSchema = z.object({
+  role: z.enum(['GUEST', 'ADMIN']),
+}).strict();
 export const verifyCodeOnlySchema = z.object({
   code: z.string().trim().regex(/^\d{6}$/),
 }).strict();

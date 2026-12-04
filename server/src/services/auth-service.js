@@ -23,6 +23,12 @@ function nowValues() {
   return { nowEpoch, now: new Date(nowEpoch * 1000).toISOString() };
 }
 
+function assertAuthHmacConfigured() {
+  if (Buffer.byteLength(environment.auth.hmacSecret) < 32) {
+    throw new AppError(503, 'Authentication security is not configured.', 'AUTH_NOT_CONFIGURED');
+  }
+}
+
 export function normalizeEmail(email) {
   return email.trim().toLowerCase();
 }
@@ -161,13 +167,23 @@ async function sendChallenge({
 
   const reference = delivery?.reference || delivery?.messageId;
   if (reference) {
-    await repository.recordOtpDeliveryReference({
-      userId: user.userId,
-      purpose,
-      channel,
-      challengeId: challenge.challengeId,
-      reference,
-    });
+    try {
+      await repository.recordOtpDeliveryReference({
+        userId: user.userId,
+        purpose,
+        channel,
+        challengeId: challenge.challengeId,
+        reference,
+      });
+    } catch (error) {
+      await repository.discardOtpChallenge({
+        userId: user.userId,
+        purpose,
+        channel,
+        challengeId: challenge.challengeId,
+      });
+      throw error;
+    }
   }
   return challenge;
 }
@@ -279,9 +295,7 @@ export function createAuthService({
   smsSender = smsAdapter,
 } = {}) {
   async function register(repository, input) {
-    if (Buffer.byteLength(environment.auth.hmacSecret) < 32) {
-      throw new AppError(503, 'Authentication security is not configured.', 'AUTH_NOT_CONFIGURED');
-    }
+    assertAuthHmacConfigured();
     if (!validatePassword(input.password)) {
       throw new AppError(
         400,
@@ -450,6 +464,7 @@ export function createAuthService({
   }
 
   async function resendVerification(repository, { email, channel = 'email' }) {
+    assertAuthHmacConfigured();
     const user = await repository.getUserByEmail(normalizeEmail(email));
     if (!user || (channel === 'email' && user.emailVerified) || (channel === 'sms' && user.phoneVerified)) {
       return { message: genericResendMessage };
@@ -537,6 +552,7 @@ export function createAuthService({
   }
 
   async function startPasswordReset(repository, email) {
+    assertAuthHmacConfigured();
     const user = await repository.getUserByEmail(normalizeEmail(email));
     if (user && user.accountStatus !== 'DISABLED') {
       try {
@@ -632,6 +648,25 @@ export function createAuthService({
     return safeUser(await repository.promoteFirstAdmin(user.userId));
   }
 
+  async function setUserRole(repository, actorId, userId, role) {
+    if (!['GUEST', 'ADMIN'].includes(role)) {
+      throw new AppError(400, 'Role must be GUEST or ADMIN.', 'INVALID_USER_ROLE');
+    }
+    if (actorId === userId) {
+      throw new AppError(400, 'Administrators cannot change their own role.', 'SELF_ROLE_CHANGE_DENIED');
+    }
+    const user = await repository.getUserById(userId);
+    if (!user) throw new AppError(404, 'User not found.', 'USER_NOT_FOUND');
+    if (user.role === role) return safeUser(user);
+    if (
+      role === 'ADMIN' &&
+      (!user.emailVerified || user.accountStatus !== 'ACTIVE' || typeof user.passwordHash !== 'string')
+    ) {
+      throw new AppError(409, 'Only verified active accounts can become administrators.', 'ROLE_ACCOUNT_INELIGIBLE');
+    }
+    return safeUser(await repository.setUserRole(userId, role, user.role));
+  }
+
   return {
     register,
     verifyEmail,
@@ -650,6 +685,7 @@ export function createAuthService({
     updateProfile,
     changePassword,
     bootstrapAdmin,
+    setUserRole,
   };
 }
 
