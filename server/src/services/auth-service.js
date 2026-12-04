@@ -37,6 +37,16 @@ function authParameters(username, extras = {}) {
 
 function authConfigurationError(error) {
   const message = error?.message || '';
+  if (error?.name === 'FeatureUnavailableInTierException') {
+    const appError = new AppError(
+      503,
+      'Cognito does not support this sign-in flow with the current user-pool feature tier. Check the Cognito feature plan.',
+      'COGNITO_AUTH_CONFIGURATION'
+    );
+    appError.cause = error;
+    return appError;
+  }
+
   if (
     error?.name === 'InvalidParameterException' &&
     /auth(?:entication)? flow|flow.*not enabled|not enabled.*flow/i.test(message)
@@ -180,7 +190,7 @@ export async function login({ email, password }) {
       })
     );
     const session = await completePasswordSignIn(email, password, result);
-    if (!session?.AccessToken || !session.RefreshToken) {
+    if (!session?.AccessToken) {
       throw new AppError(502, 'Cognito returned an incomplete sign-in session.', 'AUTH_SESSION_INVALID');
     }
     return { ...session, username: email };

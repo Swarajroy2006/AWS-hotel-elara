@@ -14,7 +14,13 @@ const { createApp } = await import('../src/app.js');
 const { cognitoClient } = await import('../src/config/aws.config.js');
 const { environment } = await import('../src/config/environment.js');
 const { accessTokenVerifier } = await import('../src/middleware/auth.js');
-const { login } = await import('../src/services/auth-service.js');
+const {
+  confirmRegistration,
+  login,
+  refreshSession,
+  register,
+  revokeSession,
+} = await import('../src/services/auth-service.js');
 const { MemoryRepository } = await import('../src/repositories/memory-repository.js');
 
 const credentials = {
@@ -44,6 +50,41 @@ async function postAdminLogin(baseUrl) {
     body: JSON.stringify(credentials),
   });
 }
+
+async function postGuestLogin(baseUrl) {
+  return fetch(`${baseUrl}/auth/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(credentials),
+  });
+}
+
+test('guest registration and email confirmation use Cognito commands with SECRET_HASH', async (context) => {
+  const commands = [];
+  context.mock.method(cognitoClient, 'send', async (command) => {
+    commands.push(command);
+    return {};
+  });
+
+  await register({
+    firstName: 'Guest',
+    lastName: 'Example',
+    email: credentials.email,
+    password: credentials.password,
+  });
+  await confirmRegistration({ email: credentials.email, code: '123456' });
+
+  const expectedSecretHash = createHmac('sha256', 'test-only-client-secret')
+    .update(`${credentials.email}${environment.cognito.clientId}`)
+    .digest('base64');
+  assert.deepEqual(commands.map((command) => command.constructor.name), [
+    'SignUpCommand',
+    'ConfirmSignUpCommand',
+  ]);
+  assert.equal(commands[0].input.Username, credentials.email);
+  assert.equal(commands[0].input.SecretHash, expectedSecretHash);
+  assert.equal(commands[1].input.SecretHash, expectedSecretHash);
+});
 
 test('admin login completes the enabled USER_AUTH password selection and verifies admin claims', async (context) => {
   const commands = [];
@@ -125,6 +166,35 @@ test('guest login remains functional through the enabled USER_AUTH flow', async 
   assert.match(response.headers.get('set-cookie'), /elara_access=/);
 });
 
+test('guest login accepts an access-token session without a refresh token', async (context) => {
+  context.mock.method(cognitoClient, 'send', async () => ({
+    AuthenticationResult: { AccessToken: 'test-access-token', ExpiresIn: 3600 },
+  }));
+
+  const response = await postGuestLogin(await createApi(context));
+  const cookies = response.headers.get('set-cookie');
+
+  assert.equal(response.status, 200);
+  assert.match(cookies, /elara_access=test-access-token/);
+  assert.match(cookies, /elara_refresh=;/);
+  assert.match(cookies, /elara_username=;/);
+});
+
+test('unconfirmed guest accounts receive verification guidance', async (context) => {
+  context.mock.method(cognitoClient, 'send', async () => {
+    const error = new Error('Unconfirmed user');
+    error.name = 'UserNotConfirmedException';
+    throw error;
+  });
+
+  const response = await postGuestLogin(await createApi(context));
+  const body = await response.json();
+
+  assert.equal(response.status, 403);
+  assert.equal(body.error.code, 'ACCOUNT_UNVERIFIED');
+  assert.match(body.error.message, /verify your email/i);
+});
+
 test('invalid Cognito credentials return 401 without retrying', async (context) => {
   let calls = 0;
   assert.equal(await cognitoClient.config.maxAttempts(), 1);
@@ -135,7 +205,7 @@ test('invalid Cognito credentials return 401 without retrying', async (context) 
     throw error;
   });
 
-  const response = await postAdminLogin(await createApi(context));
+  const response = await postGuestLogin(await createApi(context));
   const body = await response.json();
 
   assert.equal(response.status, 401);
@@ -235,4 +305,39 @@ test('an unsupported Cognito sign-in flow is reported as a configuration error',
   assert.equal(body.error.code, 'COGNITO_AUTH_CONFIGURATION');
   assert.doesNotMatch(JSON.stringify(body), /not enabled for this client/i);
   assert.doesNotMatch(JSON.stringify(logArguments), /test-only-client-secret|unit-test-password/i);
+});
+
+test('a Cognito feature-tier restriction is reported as configuration, not an internal error', async (context) => {
+  context.mock.method(cognitoClient, 'send', async () => {
+    const error = new Error('Feature unavailable for the current tier');
+    error.name = 'FeatureUnavailableInTierException';
+    throw error;
+  });
+
+  await assert.rejects(login(credentials), (error) => (
+    error.status === 503 &&
+    error.code === 'COGNITO_AUTH_CONFIGURATION' &&
+    error.cause?.name === 'FeatureUnavailableInTierException'
+  ));
+});
+
+test('refresh and logout use Cognito refresh-token operations', async (context) => {
+  const commands = [];
+  context.mock.method(cognitoClient, 'send', async (command) => {
+    commands.push(command);
+    if (command.constructor.name === 'InitiateAuthCommand') {
+      return { AuthenticationResult: { AccessToken: 'refreshed-access-token' } };
+    }
+    return {};
+  });
+
+  const session = await refreshSession('test-refresh-token', credentials.email);
+  await revokeSession('test-refresh-token');
+
+  assert.equal(session.AccessToken, 'refreshed-access-token');
+  assert.equal(commands[0].input.AuthFlow, 'REFRESH_TOKEN_AUTH');
+  assert.equal(commands[0].input.AuthParameters.REFRESH_TOKEN, 'test-refresh-token');
+  assert.equal(commands[1].constructor.name, 'RevokeTokenCommand');
+  assert.equal(commands[1].input.Token, 'test-refresh-token');
+  assert.equal(commands[1].input.ClientSecret, 'test-only-client-secret');
 });

@@ -57,6 +57,9 @@ function setSessionCookies(response, session, username) {
   if (session.RefreshToken) {
     response.cookie('elara_refresh', session.RefreshToken, cookieOptions('/api/auth', 30 * 86400000));
     response.cookie('elara_username', username, cookieOptions('/api/auth', 30 * 86400000));
+  } else {
+    response.clearCookie('elara_refresh', cookieOptions('/api/auth'));
+    response.clearCookie('elara_username', cookieOptions('/api/auth'));
   }
 }
 
