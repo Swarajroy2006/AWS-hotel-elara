@@ -78,6 +78,12 @@ An environment variable is configuration only; it does not prove that the AWS re
 
 When `NODE_ENV=production`, the API fails at startup if DynamoDB region/table, exact HTTPS `CLIENT_ORIGINS`, a 32-byte `AUTH_HMAC_SECRET`, SMTP host/from, or `S3_BUCKET_NAME` is missing or invalid. SMTP username and password must either both be set or both be empty. This checks configuration only; it does not verify AWS access, SMTP delivery, or deployed resources.
 
+## Vercel deployment
+
+The root [vercel.json](./vercel.json) defines the `client` Vite service and `server` Express service. Requests to `/api/*` are routed to the server; all other paths go to the client. The client uses the same-origin `/api` URL by default, so do not set `VITE_API_BASE_URL` to a localhost URL in Vercel. No service bindings are needed because the browser calls the server through the public `/api` rewrite and the backend does not call another application service.
+
+Configure the server's production environment variables in Vercel, including `DATA_STORE=dynamodb`, AWS/DynamoDB settings, authentication and SMTP configuration, and `S3_BUCKET_NAME`. Set `CLIENT_ORIGINS` to the exact HTTPS origin serving the app; the API requires exact origins and does not permit a wildcard.
+
 ## AWS setup
 
 1. Select an AWS account and region, authenticate locally with AWS SSO/CLI, and ensure the deployment identity can create DynamoDB and S3 resources.
