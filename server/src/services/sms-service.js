@@ -380,10 +380,13 @@ export function createSmsAdapter(provider = indiaHostProvider, {
             : networkErrorMessage('timeout', timeoutSeconds);
           throw new AppError(503, message, 'SMS_DELIVERY_TIMEOUT');
         }
-        if (category === 'empty_response' && status === 200) {
+        if (status === 200 && ['empty_response', 'unexpected_response'].includes(category)) {
+          const message = category === 'empty_response'
+            ? 'IndiaHost returned HTTP 200 without a body. Delivery could not be confirmed.'
+            : 'IndiaHost returned HTTP 200 with an unrecognized response. Delivery could not be confirmed.';
           throw new AppError(
             503,
-            'IndiaHost returned HTTP 200 without a body. Delivery could not be confirmed.',
+            message,
             'SMS_DELIVERY_UNCONFIRMED'
           );
         }

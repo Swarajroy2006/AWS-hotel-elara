@@ -583,6 +583,22 @@ test('IndiaHost provider sends encoded GET parameters over HTTPS and accepts onl
       error.message === 'IndiaHost returned HTTP 200 without a body. Delivery could not be confirmed.'
   );
 
+  const unrecognizedResponseProvider = createIndiaHostProvider({
+    apiUrl: 'https://otp.indiahost.org/send_otp.php',
+    username: 'hotel@example.test',
+    key: 'secret-test-key',
+    fetchImpl: async () => indiaHostResponse('OTP delivered'),
+  });
+  await assert.rejects(
+    createSmsAdapter(unrecognizedResponseProvider).sendOtp({
+      destination: '+919876543210',
+      code: '123456',
+      purpose: 'test',
+    }),
+    (error) => error.code === 'SMS_DELIVERY_UNCONFIRMED' &&
+      error.message === 'IndiaHost returned HTTP 200 with an unrecognized response. Delivery could not be confirmed.'
+  );
+
   const invalidKeyProvider = createIndiaHostProvider({
     apiUrl: 'https://otp.indiahost.org/send_otp.php',
     username: 'hotel@example.test',
