@@ -538,6 +538,22 @@ test('IndiaHost provider sends form-encoded OTP data over HTTPS and accepts only
     }),
     (error) => error.message === 'IndiaHost rejected the mobile number. It expects +91 followed by 10 digits.'
   );
+
+  const emptyResponseProvider = createIndiaHostProvider({
+    apiUrl: 'https://otp.indiahost.org/send_otp.php',
+    username: 'hotel@example.test',
+    key: 'secret-test-key',
+    fetchImpl: async () => ({ ok: true, status: 200, text: async () => '' }),
+  });
+  await assert.rejects(
+    createSmsAdapter(emptyResponseProvider).sendOtp({
+      destination: '+919876543210',
+      code: '123456',
+      purpose: 'test',
+    }),
+    (error) => error.message ===
+      'IndiaHost returned an empty response. Check endpoint availability and outbound HTTPS connectivity from Vercel.'
+  );
 });
 
 test('legacy booking ownership remains queryable by the preserved user identifier', async () => {

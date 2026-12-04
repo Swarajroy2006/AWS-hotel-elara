@@ -6,6 +6,7 @@ const providerResponseMessages = {
   'LOW BALANCE': 'The IndiaHost SMS balance is insufficient. Recharge the provider account.',
   'INVALID MOBILE': 'IndiaHost rejected the mobile number. It expects +91 followed by 10 digits.',
   'MISSING PARAM': 'IndiaHost rejected the request because a required value is missing. Check the server configuration.',
+  EMPTY_RESPONSE: 'IndiaHost returned an empty response. Check endpoint availability and outbound HTTPS connectivity from Vercel.',
 };
 
 function parseProviderResponse(responseText) {
@@ -48,12 +49,13 @@ export function createIndiaHostProvider({
       });
       const providerResponse = parseProviderResponse(await response.text());
       if (!response.ok || providerResponse !== 'SUCCESS') {
+        const providerCode = providerResponse || 'EMPTY_RESPONSE';
         const error = new Error(
-          providerResponseMessages[providerResponse] || 'IndiaHost did not confirm OTP delivery.'
+          providerResponseMessages[providerCode] || 'IndiaHost did not confirm OTP delivery.'
         );
         error.statusCode = response.status;
-        error.providerCode = providerResponse || 'EMPTY_RESPONSE';
-        error.providerMessage = providerResponseMessages[providerResponse];
+        error.providerCode = providerCode;
+        error.providerMessage = providerResponseMessages[providerCode];
         throw error;
       }
 
