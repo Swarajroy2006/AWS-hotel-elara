@@ -490,7 +490,7 @@ test('IndiaHost provider sends form-encoded OTP data over HTTPS and accepts only
   );
   assert.equal(request.url.href, 'https://otp.indiahost.org/send_otp.php');
   assert.equal(request.options.method, 'POST');
-  assert.equal(request.options.body.toString(), 'mobile=%2B919876543210&otp=123456&user=hotel%40example.test&key=secret-test-key');
+  assert.equal(request.options.body.toString(), 'mobile=9876543210&otp=123456&user=hotel%40example.test&key=secret-test-key');
   assert.equal(request.options.signal instanceof AbortSignal, true);
 
   const rejectedProvider = createIndiaHostProvider({

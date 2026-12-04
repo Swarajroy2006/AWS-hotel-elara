@@ -14,8 +14,9 @@ export function createIndiaHostProvider({
         throw new AppError(503, 'The SMS provider endpoint must use HTTPS.', 'SMS_DELIVERY_FAILED');
       }
 
+      const providerMobile = destination.replace(/^\+91/, '');
       const body = new URLSearchParams({
-        mobile: destination,
+        mobile: providerMobile,
         otp: code,
         user: username,
         key,
@@ -30,6 +31,7 @@ export function createIndiaHostProvider({
       if (!response.ok || providerResponse !== 'SUCCESS') {
         const error = new Error('IndiaHost did not confirm OTP delivery.');
         error.statusCode = response.status;
+        error.providerCode = providerResponse || 'EMPTY_RESPONSE';
         if (['INVALID KEY', 'LOW BALANCE', 'INVALID MOBILE', 'MISSING PARAM'].includes(providerResponse)) {
           error.providerCode = providerResponse;
         }
