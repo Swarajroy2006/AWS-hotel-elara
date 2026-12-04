@@ -96,7 +96,7 @@ Set the custom domain `hotelelara.xyz` under the Vercel project's **Settings > D
 
 Set `VITE_API_BASE_URL=/api` in Vercel project environment variables for Production (and Preview if used). Vite embeds this value at build time, so redeploy after changing it. Never set it to `http://localhost:5000/api` in Vercel. Configure the backend's production variables at the same project level: `DATA_STORE=dynamodb`, `AWS_REGION`, `DYNAMODB_TABLE_NAME`, a 32-byte-or-longer `AUTH_HMAC_SECRET`, SES SMTP settings, and `S3_BUCKET_NAME`. The API uses the AWS SDK credential provider chain, so configure Vercel-compatible AWS credentials or federation with least-privilege access to the table and bucket. Keep credentials and other secrets in Vercel's encrypted environment-variable settings, never in `VITE_*` variables.
 
-To enable the production SMS test page, also set the server-side `INDIAHOST_OTP_TEST_PAGE_ENABLED=true`, `INDIAHOST_OTP_USERNAME`, and `INDIAHOST_OTP_KEY`. The page requires an administrator session and can send to any valid Indian mobile number. IP and per-number rate limits apply; only test numbers you control or have permission to use. OTP challenge records use the existing DynamoDB table and its `ttl` cleanup setting; no separate table is needed.
+To enable the production SMS test page, configure server-side `INDIAHOST_OTP_API_URL=https://otp.indiahost.org/send_otp.php`, `INDIAHOST_OTP_USERNAME`, `INDIAHOST_OTP_KEY`, `INDIAHOST_OTP_TIMEOUT_SECONDS=10`, and `INDIAHOST_OTP_TEST_PAGE_ENABLED=true` in Vercel. The page requires an administrator session and can send to any valid Indian mobile number. IP and per-number rate limits apply; only test numbers you control or have permission to use. OTP challenge records use the existing DynamoDB table and its `ttl` cleanup setting; no separate table is needed.
 
 ## AWS setup
 
@@ -139,6 +139,6 @@ Bookings snapshot the nightly price and guest/room details. A DynamoDB transacti
 ## Known limitations
 
 - DynamoDB/S3 and SMTP require external configuration and have not been integration-tested against live resources.
-- Mobile OTP delivery is pending the DLT provider's official API documentation, approved sender/template identifiers, and credentials.
+- Mobile OTP delivery uses IndiaHost's documented API and requires valid provider credentials and available balance. Live delivery must be confirmed separately in production.
 - Importing profile data does not migrate passwords. Users must reset passwords and reverify contact details.
 - The development room seed is not production inventory. Import real room records into DynamoDB before enabling production traffic.

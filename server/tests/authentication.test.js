@@ -20,6 +20,20 @@ const { AppError } = await import('../src/utils/app-error.js');
 const validPassword = 'StrongPassword1!';
 let nextUser = 1;
 
+function indiaHostResponse(body, {
+  status = 200,
+  contentType = 'text/plain; charset=utf-8',
+  ok = status >= 200 && status < 300,
+} = {}) {
+  return {
+    ok,
+    status,
+    headers: { get: () => contentType },
+    url: 'https://otp.indiahost.org/send_otp.php',
+    text: async () => body,
+  };
+}
+
 function fixture() {
   const deliveries = { email: [], sms: [] };
   const service = createAuthService({
@@ -490,6 +504,7 @@ test('IndiaHost provider sends form-encoded OTP data over HTTPS and accepts only
   );
   assert.equal(request.url.href, 'https://otp.indiahost.org/send_otp.php');
   assert.equal(request.options.method, 'POST');
+  assert.equal(request.options.headers['content-type'], 'application/x-www-form-urlencoded');
   assert.equal(request.options.body.toString(), 'mobile=%2B919876543210&otp=123456&user=hotel%40example.test&key=secret-test-key');
   assert.equal(request.options.signal instanceof AbortSignal, true);
 
@@ -543,7 +558,7 @@ test('IndiaHost provider sends form-encoded OTP data over HTTPS and accepts only
     apiUrl: 'https://otp.indiahost.org/send_otp.php',
     username: 'hotel@example.test',
     key: 'secret-test-key',
-    fetchImpl: async () => ({ ok: true, status: 200, text: async () => '' }),
+    fetchImpl: async () => indiaHostResponse(''),
   });
   await assert.rejects(
     createSmsAdapter(emptyResponseProvider).sendOtp({
@@ -552,8 +567,202 @@ test('IndiaHost provider sends form-encoded OTP data over HTTPS and accepts only
       purpose: 'test',
     }),
     (error) => error.message ===
-      'IndiaHost returned an empty response. Check endpoint availability and outbound HTTPS connectivity from Vercel.'
+      'IndiaHost returned HTTP 200 without a body. Its docs associate empty responses with an upstream timeout or unreachable service; check endpoint and ask provider to inspect logs.'
   );
+
+  const invalidKeyProvider = createIndiaHostProvider({
+    apiUrl: 'https://otp.indiahost.org/send_otp.php',
+    username: 'hotel@example.test',
+    key: 'secret-test-key',
+    fetchImpl: async () => indiaHostResponse('INVALID KEY'),
+  });
+  await assert.rejects(
+    createSmsAdapter(invalidKeyProvider).sendOtp({
+      destination: '+919876543210',
+      code: '123456',
+      purpose: 'test',
+    }),
+    (error) => error.message === 'IndiaHost rejected the configured user or API key. Check the server-side IndiaHost credentials.'
+  );
+
+  const missingParameterProvider = createIndiaHostProvider({
+    apiUrl: 'https://otp.indiahost.org/send_otp.php',
+    username: 'hotel@example.test',
+    key: 'secret-test-key',
+    fetchImpl: async () => indiaHostResponse('MISSING PARAM'),
+  });
+  await assert.rejects(
+    createSmsAdapter(missingParameterProvider).sendOtp({
+      destination: '+919876543210',
+      code: '123456',
+      purpose: 'test',
+    }),
+    (error) => error.message === 'IndiaHost rejected the request because a required value is missing. Check the server configuration.'
+  );
+});
+
+test('IndiaHost provider logs safe response diagnostics and handles HTTP and malformed JSON responses', async () => {
+  const logs = [];
+  const logger = {
+    info: (event, details) => logs.push({ level: 'info', event, details }),
+    warn: (event, details) => logs.push({ level: 'warn', event, details }),
+  };
+  const successProvider = createIndiaHostProvider({
+    apiUrl: 'https://otp.indiahost.org/send_otp.php',
+    username: 'hotel@example.test',
+    key: 'secret-test-key',
+    fetchImpl: async () => indiaHostResponse('SUCCESS'),
+  });
+
+  await createSmsAdapter(successProvider, { logger }).sendOtp({
+    destination: '+919876543210',
+    code: '123456',
+    purpose: 'test',
+  });
+  assert.equal(logs[0].details.providerHostname, 'otp.indiahost.org');
+  assert.equal(logs[0].details.httpStatus, 200);
+  assert.equal(logs[0].details.responseContentType, 'text/plain; charset=utf-8');
+  assert.equal(logs[0].details.responseBodyLength, 7);
+  assert.equal(logs[0].details.providerCategory, 'success');
+  assert.equal(Number.isInteger(logs[0].details.requestDurationMs), true);
+
+  const malformedJsonProvider = createIndiaHostProvider({
+    apiUrl: 'https://otp.indiahost.org/send_otp.php',
+    username: 'hotel@example.test',
+    key: 'secret-test-key',
+    fetchImpl: async () => indiaHostResponse('{"status":', { contentType: 'application/json' }),
+  });
+  await assert.rejects(
+    createSmsAdapter(malformedJsonProvider, { logger }).sendOtp({
+      destination: '+919876543210',
+      code: '123456',
+      purpose: 'test',
+    }),
+    (error) => error.message === 'IndiaHost returned malformed JSON. Check the provider response format.'
+  );
+  assert.equal(logs[1].details.providerCategory, 'malformed_response');
+  assert.equal(logs[1].details.responseCategory, 'malformed_json');
+  assert.equal(logs[1].details.responseContentType, 'application/json');
+
+  const httpFailureProvider = createIndiaHostProvider({
+    apiUrl: 'https://otp.indiahost.org/send_otp.php',
+    username: 'hotel@example.test',
+    key: 'secret-test-key',
+    fetchImpl: async () => indiaHostResponse('Bad Gateway', { status: 502 }),
+  });
+  await assert.rejects(
+    createSmsAdapter(httpFailureProvider, { logger }).sendOtp({
+      destination: '+919876543210',
+      code: '123456',
+      purpose: 'test',
+    }),
+    (error) => error.message === 'IndiaHost returned HTTP 502. Check provider status and endpoint.'
+  );
+  assert.equal(logs[2].details.providerCategory, 'http_failure');
+  assert.equal(logs[2].details.httpStatus, 502);
+  assert.equal(logs[2].details.responseBodyLength, 11);
+
+  const falseSuccessProvider = createIndiaHostProvider({
+    apiUrl: 'https://otp.indiahost.org/send_otp.php',
+    username: 'hotel@example.test',
+    key: 'secret-test-key',
+    fetchImpl: async () => indiaHostResponse('SUCCESS', { status: 503 }),
+  });
+  await assert.rejects(
+    createSmsAdapter(falseSuccessProvider, { logger }).sendOtp({
+      destination: '+919876543210',
+      code: '123456',
+      purpose: 'test',
+    }),
+    (error) => error.message === 'IndiaHost returned HTTP 503. Check provider status and endpoint.'
+  );
+  assert.equal(logs[3].details.providerCategory, 'http_failure');
+  assert.equal(logs[3].details.responseCategory, 'success');
+
+  const non200Provider = createIndiaHostProvider({
+    apiUrl: 'https://otp.indiahost.org/send_otp.php',
+    username: 'hotel@example.test',
+    key: 'secret-test-key',
+    fetchImpl: async () => indiaHostResponse('SUCCESS', { status: 201 }),
+  });
+  await assert.rejects(
+    createSmsAdapter(non200Provider, { logger }).sendOtp({
+      destination: '+919876543210',
+      code: '123456',
+      purpose: 'test',
+    }),
+    (error) => error.message === 'IndiaHost returned HTTP 201. Check provider status and endpoint.'
+  );
+  assert.equal(logs[4].details.providerCategory, 'http_failure');
+
+  const serializedLogs = JSON.stringify(logs);
+  for (const sensitiveValue of ['secret-test-key', '123456', '+919876543210', 'hotel@example.test']) {
+    assert.equal(serializedLogs.includes(sensitiveValue), false);
+  }
+});
+
+test('IndiaHost provider classifies DNS, TLS, network, and timeout failures without leaking causes', async () => {
+  const cases = [
+    { code: 'ENOTFOUND', category: 'dns_failure', message: 'Could not resolve the IndiaHost hostname. Check the API URL and outbound DNS.' },
+    { code: 'ERR_TLS_CERT_ALTNAME_INVALID', category: 'tls_failure', message: 'The TLS connection to IndiaHost failed. Check the HTTPS endpoint and certificate trust.' },
+    { code: 'ECONNRESET', category: 'network_failure', message: 'Could not establish an HTTPS connection to IndiaHost. Check Vercel outbound connectivity and provider availability.' },
+  ];
+
+  for (const item of cases) {
+    const logs = [];
+    const cause = Object.assign(new Error('Sensitive low-level network details'), { code: item.code });
+    const provider = createIndiaHostProvider({
+      apiUrl: 'https://otp.indiahost.org/send_otp.php',
+      username: 'hotel@example.test',
+      key: 'secret-test-key',
+      fetchImpl: async () => {
+        throw new TypeError('fetch failed', { cause });
+      },
+    });
+
+    await assert.rejects(
+      createSmsAdapter(provider, {
+        logger: { warn: (event, details) => logs.push({ event, details }) },
+      }).sendOtp({
+        destination: '+919876543210',
+        code: '123456',
+        purpose: 'test',
+      }),
+      (error) => error.message === item.message
+    );
+    assert.equal(logs[0].details.providerCategory, item.category);
+    assert.equal(logs[0].details.networkErrorCategory, item.category);
+    assert.equal(logs[0].details.httpStatus, null);
+    assert.equal(JSON.stringify(logs).includes('Sensitive low-level network details'), false);
+  }
+
+  const timeoutLogs = [];
+  const timeoutProvider = createIndiaHostProvider({
+    apiUrl: 'https://otp.indiahost.org/send_otp.php',
+    username: 'hotel@example.test',
+    key: 'secret-test-key',
+    fetchImpl: async (_url, { signal }) => new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => {
+        const error = new Error('aborted');
+        error.name = 'AbortError';
+        reject(error);
+      }, { once: true });
+    }),
+  });
+  await assert.rejects(
+    createSmsAdapter(timeoutProvider, {
+      timeoutSeconds: 0.01,
+      logger: { warn: (event, details) => timeoutLogs.push({ event, details }) },
+    }).sendOtp({
+      destination: '+919876543210',
+      code: '123456',
+      purpose: 'test',
+    }),
+    (error) => error.code === 'SMS_DELIVERY_TIMEOUT'
+  );
+  assert.equal(timeoutLogs[0].details.providerCategory, 'timeout');
+  assert.equal(timeoutLogs[0].details.networkErrorCategory, 'timeout');
+  assert.equal(timeoutLogs[0].details.httpStatus, null);
 });
 
 test('legacy booking ownership remains queryable by the preserved user identifier', async () => {

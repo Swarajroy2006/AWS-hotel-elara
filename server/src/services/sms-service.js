@@ -1,24 +1,141 @@
 import { environment } from '../config/environment.js';
 import { AppError } from '../utils/app-error.js';
 
-const providerResponseMessages = {
-  'INVALID KEY': 'IndiaHost rejected the configured user or API key. Check the server-side IndiaHost credentials.',
-  'LOW BALANCE': 'The IndiaHost SMS balance is insufficient. Recharge the provider account.',
-  'INVALID MOBILE': 'IndiaHost rejected the mobile number. It expects +91 followed by 10 digits.',
-  'MISSING PARAM': 'IndiaHost rejected the request because a required value is missing. Check the server configuration.',
-  EMPTY_RESPONSE: 'IndiaHost returned an empty response. Check endpoint availability and outbound HTTPS connectivity from Vercel.',
+const providerResponses = {
+  SUCCESS: { category: 'success' },
+  'INVALID KEY': {
+    category: 'invalid_credentials',
+    message: 'IndiaHost rejected the configured user or API key. Check the server-side IndiaHost credentials.',
+  },
+  'LOW BALANCE': {
+    category: 'insufficient_balance',
+    message: 'The IndiaHost SMS balance is insufficient. Recharge the provider account.',
+  },
+  'INVALID MOBILE': {
+    category: 'invalid_mobile',
+    message: 'IndiaHost rejected the mobile number. It expects +91 followed by 10 digits.',
+  },
+  'MISSING PARAM': {
+    category: 'missing_parameters',
+    message: 'IndiaHost rejected the request because a required value is missing. Check the server configuration.',
+  },
 };
+const providerErrorCategories = new Set([
+  'invalid_credentials',
+  'insufficient_balance',
+  'invalid_mobile',
+  'missing_parameters',
+]);
 
-function parseProviderResponse(responseText) {
-  const trimmed = responseText.trim();
-  if (!trimmed.startsWith('"') || !trimmed.endsWith('"')) return trimmed;
-
+function hostnameFromUrl(value) {
   try {
-    const parsed = JSON.parse(trimmed);
-    return typeof parsed === 'string' ? parsed.trim() : trimmed;
-  } catch (error) {
-    if (error instanceof SyntaxError) return trimmed;
-    throw error;
+    return new URL(value).hostname;
+  } catch {
+    return 'invalid-url';
+  }
+}
+
+function networkErrorCategory(error) {
+  const causes = [];
+  const visited = new Set();
+  let current = error;
+  while (current && !visited.has(current)) {
+    visited.add(current);
+    if (typeof current.code === 'string') causes.push(current.code.toUpperCase());
+    current = current.cause;
+  }
+
+  if (error?.name === 'TimeoutError' || error?.name === 'AbortError' ||
+    causes.some((code) => ['ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT'].includes(code))) {
+    return 'timeout';
+  }
+  if (causes.some((code) => ['ENOTFOUND', 'EAI_AGAIN', 'EAI_FAIL', 'ENODATA'].includes(code))) {
+    return 'dns_failure';
+  }
+  if (causes.some((code) =>
+    /TLS|SSL|CERT|SELF_SIGNED|UNABLE_TO_VERIFY/.test(code)
+  )) {
+    return 'tls_failure';
+  }
+  return 'network_failure';
+}
+
+function networkErrorMessage(category, timeoutSeconds) {
+  if (category === 'timeout') {
+    return `IndiaHost did not respond within ${timeoutSeconds} seconds. Check provider availability and the configured timeout.`;
+  }
+  if (category === 'dns_failure') {
+    return 'Could not resolve the IndiaHost hostname. Check the API URL and outbound DNS.';
+  }
+  if (category === 'tls_failure') {
+    return 'The TLS connection to IndiaHost failed. Check the HTTPS endpoint and certificate trust.';
+  }
+  return 'Could not establish an HTTPS connection to IndiaHost. Check Vercel outbound connectivity and provider availability.';
+}
+
+function responseContentType(response) {
+  const contentType = response.headers?.get?.('content-type');
+  return typeof contentType === 'string' ? contentType.slice(0, 128) : null;
+}
+
+function parseProviderResponse(responseText, contentType) {
+  const trimmed = responseText.trim();
+  if (!trimmed) return { category: 'empty_response' };
+
+  let providerText = trimmed;
+  if (/json/i.test(contentType || '') || /^[{\["]/.test(trimmed)) {
+    try {
+      providerText = JSON.parse(trimmed);
+    } catch (error) {
+      if (error instanceof SyntaxError) return { category: 'malformed_json' };
+      throw error;
+    }
+    if (typeof providerText !== 'string') return { category: 'unexpected_response' };
+    providerText = providerText.trim();
+  }
+
+  const parsed = providerResponses[providerText];
+  return parsed
+    ? { ...parsed, text: providerText }
+    : { category: 'unexpected_response' };
+}
+
+function createProviderError(message, diagnostics) {
+  const error = new Error(message);
+  error.providerCategory = diagnostics.providerCategory;
+  error.providerDiagnostics = diagnostics;
+  error.statusCode = diagnostics.httpStatus;
+  return error;
+}
+
+function makeDiagnostics({
+  providerHostname,
+  responseHostname = null,
+  httpStatus = null,
+  responseContentType: contentType = null,
+  responseBodyLength = null,
+  providerCategory,
+  responseCategory = null,
+  networkErrorCategory: networkCategory = null,
+  requestDurationMs,
+}) {
+  return {
+    providerHostname,
+    responseHostname,
+    httpStatus,
+    responseContentType: contentType,
+    responseBodyLength,
+    providerCategory,
+    responseCategory,
+    networkErrorCategory: networkCategory,
+    requestDurationMs,
+  };
+}
+
+function logDiagnostics(logger, level, diagnostics) {
+  const write = logger?.[level];
+  if (typeof write === 'function') {
+    write.call(logger, 'IndiaHost OTP provider request', diagnostics);
   }
 }
 
@@ -28,11 +145,30 @@ export function createIndiaHostProvider({
   key,
   fetchImpl = fetch,
 }) {
+  const providerHostname = hostnameFromUrl(apiUrl);
   return {
-    async sendOtp({ destination, code, signal }) {
-      const endpoint = new URL(apiUrl);
+    providerHostname,
+    async sendOtp({ destination, code, signal, diagnosticContext }) {
+      const requestStartedAt = Date.now();
+      const duration = () => Math.max(0, Date.now() - requestStartedAt);
+      let endpoint;
+      try {
+        endpoint = new URL(apiUrl);
+      } catch {
+        const diagnostics = makeDiagnostics({
+          providerHostname,
+          providerCategory: 'invalid_configuration',
+          requestDurationMs: duration(),
+        });
+        throw createProviderError('The IndiaHost API URL is invalid.', diagnostics);
+      }
       if (endpoint.protocol !== 'https:') {
-        throw new AppError(503, 'The SMS provider endpoint must use HTTPS.', 'SMS_DELIVERY_FAILED');
+        const diagnostics = makeDiagnostics({
+          providerHostname,
+          providerCategory: 'invalid_configuration',
+          requestDurationMs: duration(),
+        });
+        throw createProviderError('The IndiaHost API endpoint must use HTTPS.', diagnostics);
       }
 
       const body = new URLSearchParams({
@@ -41,25 +177,100 @@ export function createIndiaHostProvider({
         user: username,
         key,
       });
-      const response = await fetchImpl(endpoint, {
-        method: 'POST',
-        headers: { 'content-type': 'application/x-www-form-urlencoded' },
-        body,
-        signal,
-      });
-      const providerResponse = parseProviderResponse(await response.text());
-      if (!response.ok || providerResponse !== 'SUCCESS') {
-        const providerCode = providerResponse || 'EMPTY_RESPONSE';
-        const error = new Error(
-          providerResponseMessages[providerCode] || 'IndiaHost did not confirm OTP delivery.'
-        );
-        error.statusCode = response.status;
-        error.providerCode = providerCode;
-        error.providerMessage = providerResponseMessages[providerCode];
-        throw error;
+      let response;
+      try {
+        response = await fetchImpl(endpoint, {
+          method: 'POST',
+          headers: { 'content-type': 'application/x-www-form-urlencoded' },
+          body,
+          signal,
+        });
+      } catch (error) {
+        const category = networkErrorCategory(error);
+        const diagnostics = makeDiagnostics({
+          providerHostname,
+          providerCategory: category,
+          networkErrorCategory: category,
+          requestDurationMs: duration(),
+        });
+        throw createProviderError(networkErrorMessage(category, environment.sms.timeoutSeconds), diagnostics);
       }
 
-      return { accepted: true };
+      const contentType = responseContentType(response);
+      Object.assign(diagnosticContext || {}, {
+        providerHostname,
+        responseHostname: response.url ? hostnameFromUrl(response.url) : null,
+        httpStatus: response.status,
+        responseContentType: contentType,
+      });
+      let responseText;
+      try {
+        responseText = await response.text();
+      } catch (error) {
+        const category = networkErrorCategory(error);
+        const diagnostics = makeDiagnostics({
+          providerHostname,
+          responseHostname: hostnameFromUrl(response.url) || null,
+          httpStatus: response.status,
+          responseContentType: contentType,
+          providerCategory: 'response_read_failure',
+          networkErrorCategory: category,
+          requestDurationMs: duration(),
+        });
+        throw createProviderError(
+          'The IndiaHost response could not be read. Check the provider connection.',
+          diagnostics
+        );
+      }
+
+      const responseBodyLength = Buffer.byteLength(responseText, 'utf8');
+      if (diagnosticContext) diagnosticContext.responseBodyLength = responseBodyLength;
+      const parsedResponse = parseProviderResponse(responseText, contentType);
+      const responseHostname = response.url ? hostnameFromUrl(response.url) : null;
+      const commonDiagnostics = {
+        providerHostname,
+        responseHostname,
+        httpStatus: response.status,
+        responseContentType: contentType,
+        responseBodyLength,
+        responseCategory: parsedResponse.category,
+        requestDurationMs: duration(),
+      };
+
+      if (response.status === 200 && parsedResponse.category === 'success') {
+        return {
+          accepted: true,
+          diagnostics: makeDiagnostics({
+            ...commonDiagnostics,
+            providerCategory: 'success',
+          }),
+        };
+      }
+
+      let providerCategory = parsedResponse.category;
+      let message = parsedResponse.message;
+      if (parsedResponse.text && parsedResponse.category !== 'success') {
+        message = providerResponses[parsedResponse.text]?.message;
+      }
+      if (response.status !== 200 && !message) {
+        providerCategory = response.status === 429 ? 'rate_limited' : 'http_failure';
+        message = responseBodyLength === 0
+          ? `IndiaHost returned HTTP ${response.status} with an empty response body. Check provider status and endpoint.`
+          : `IndiaHost returned HTTP ${response.status}. Check provider status and endpoint.`;
+      } else if (parsedResponse.category === 'empty_response') {
+        message = `IndiaHost returned HTTP ${response.status} without a body. Its docs associate empty responses with an upstream timeout or unreachable service; check endpoint and ask provider to inspect logs.`;
+      } else if (parsedResponse.category === 'malformed_json') {
+        providerCategory = 'malformed_response';
+        message = 'IndiaHost returned malformed JSON. Check the provider response format.';
+      } else if (parsedResponse.category === 'unexpected_response') {
+        message = 'IndiaHost returned an unrecognized response. Check the provider response format and status.';
+      }
+
+      const diagnostics = makeDiagnostics({
+        ...commonDiagnostics,
+        providerCategory,
+      });
+      throw createProviderError(message || 'IndiaHost did not confirm OTP delivery.', diagnostics);
     },
   };
 }
@@ -70,17 +281,35 @@ const indiaHostProvider = createIndiaHostProvider({
   key: environment.sms.key,
 });
 
-export function createSmsAdapter(provider = indiaHostProvider) {
+export function createSmsAdapter(provider = indiaHostProvider, {
+  timeoutSeconds = environment.sms.timeoutSeconds,
+  logger = console,
+} = {}) {
   return {
     async sendOtp({ destination, code, purpose }) {
       if (!environment.sms.enabled || !provider) {
+        logDiagnostics(logger, 'warn', makeDiagnostics({
+          providerHostname: provider?.providerHostname || 'unknown',
+          providerCategory: 'credentials_missing',
+          requestDurationMs: 0,
+        }));
         throw new AppError(
           503,
-          'Mobile delivery is pending SMS provider credentials.',
+          'IndiaHost credentials are not configured on the server.',
           'SMS_DELIVERY_PENDING'
         );
       }
 
+      const requestStartedAt = Date.now();
+      const providerHostname = provider.providerHostname || 'unknown';
+      const diagnosticContext = {
+        providerHostname,
+        responseHostname: null,
+        httpStatus: null,
+        responseContentType: null,
+        responseBodyLength: null,
+        responseCategory: null,
+      };
       const controller = new AbortController();
       let timeout;
       try {
@@ -90,6 +319,7 @@ export function createSmsAdapter(provider = indiaHostProvider) {
             code,
             purpose,
             signal: controller.signal,
+            diagnosticContext,
           }),
           new Promise((_, reject) => {
             timeout = setTimeout(() => {
@@ -97,34 +327,67 @@ export function createSmsAdapter(provider = indiaHostProvider) {
               const error = new Error('SMS provider request timed out.');
               error.name = 'TimeoutError';
               reject(error);
-            }, environment.sms.timeoutSeconds * 1000);
+            }, timeoutSeconds * 1000);
           }),
         ]);
+        const diagnostics = makeDiagnostics({
+          ...response.diagnostics,
+          providerHostname: response.diagnostics?.providerHostname || providerHostname,
+          providerCategory: 'success',
+          requestDurationMs: Math.max(0, Date.now() - requestStartedAt),
+        });
         if (response?.accepted !== true ||
           (response.reference !== undefined &&
             (typeof response.reference !== 'string' || !response.reference))) {
-          throw new AppError(503, 'Mobile delivery could not be confirmed by the SMS provider.', 'SMS_DELIVERY_FAILED');
+          const error = new AppError(503, 'IndiaHost returned an invalid success result.', 'SMS_DELIVERY_FAILED');
+          error.providerCategory = 'invalid_provider_result';
+          error.providerDiagnostics = {
+            ...diagnostics,
+            providerCategory: 'invalid_provider_result',
+          };
+          throw error;
         }
+        logDiagnostics(logger, 'info', diagnostics);
         return response.reference ? { reference: response.reference } : {};
       } catch (error) {
-        const status = error.statusCode || error.status;
-        console.warn('SMS provider request failed.', {
-          purpose,
-          destinationSuffix: destination.slice(-4),
-          status: Number.isInteger(status) ? status : undefined,
-          providerCode: error.providerCode,
-          name: error.name || 'Error',
+        const errorDiagnostics = error.providerDiagnostics || {};
+        const status = error.statusCode || error.status || errorDiagnostics.httpStatus;
+        const detectedNetworkCategory = errorDiagnostics.networkErrorCategory ||
+          (status === 429 || error instanceof AppError || error.providerDiagnostics
+            ? null
+            : networkErrorCategory(error));
+        const category = error.providerCategory ||
+          errorDiagnostics.providerCategory ||
+          (status === 429 ? 'rate_limited' : null) ||
+          detectedNetworkCategory ||
+          (error instanceof AppError ? 'configuration_error' : 'unknown_failure');
+        const diagnostics = makeDiagnostics({
+          ...diagnosticContext,
+          ...errorDiagnostics,
+          providerHostname: errorDiagnostics.providerHostname || providerHostname,
+          httpStatus: errorDiagnostics.httpStatus ?? status ?? null,
+          providerCategory: category,
+          networkErrorCategory: detectedNetworkCategory,
+          requestDurationMs: Math.max(0, Date.now() - requestStartedAt),
         });
-        if (status === 429) {
+        logDiagnostics(logger, 'warn', diagnostics);
+
+        if (status === 429 && !providerErrorCategories.has(category)) {
           throw new AppError(429, 'The SMS provider is rate-limiting requests. Try again later.', 'SMS_PROVIDER_RATE_LIMITED');
         }
-        if (error.name === 'AbortError' || error.name === 'TimeoutError') {
-          throw new AppError(503, 'The SMS provider did not respond in time.', 'SMS_DELIVERY_TIMEOUT');
+        if (category === 'timeout') {
+          const message = error.providerDiagnostics
+            ? error.message
+            : networkErrorMessage('timeout', timeoutSeconds);
+          throw new AppError(503, message, 'SMS_DELIVERY_TIMEOUT');
         }
         if (error instanceof AppError) throw error;
+        if (error.providerDiagnostics) {
+          throw new AppError(503, error.message, 'SMS_DELIVERY_FAILED');
+        }
         throw new AppError(
           503,
-          error.providerMessage || 'Mobile delivery could not be confirmed by the SMS provider.',
+          networkErrorMessage(category, timeoutSeconds),
           'SMS_DELIVERY_FAILED'
         );
       } finally {
