@@ -98,4 +98,37 @@ export const environment = Object.freeze({
   },
 });
 
+export function validateProductionEnvironment(config = environment) {
+  if (config.nodeEnv !== 'production') return;
+
+  const invalid = [];
+  if (config.dataStore !== 'dynamodb') invalid.push('DATA_STORE=dynamodb');
+  if (!config.aws.region) invalid.push('AWS_REGION');
+  if (!config.dynamodb.tableName) invalid.push('DYNAMODB_TABLE_NAME');
+  if (Buffer.byteLength(config.auth.hmacSecret) < 32) invalid.push('AUTH_HMAC_SECRET (at least 32 bytes)');
+  if (
+    !config.clientOrigins.length ||
+    config.clientOrigins.some((origin) => {
+      try {
+        const parsed = new URL(origin);
+        return parsed.protocol !== 'https:' || parsed.origin !== origin;
+      } catch {
+        return true;
+      }
+    })
+  ) {
+    invalid.push('CLIENT_ORIGINS (exact HTTPS origins)');
+  }
+  if (!config.smtp.host) invalid.push('SMTP_HOST');
+  if (!config.smtp.from) invalid.push('SMTP_FROM');
+  if (Boolean(config.smtp.user) !== Boolean(config.smtp.pass)) {
+    invalid.push('SMTP_USER and SMTP_PASS must be configured together');
+  }
+  if (!config.s3.bucketName) invalid.push('S3_BUCKET_NAME');
+
+  if (invalid.length) {
+    throw new Error(`Invalid production configuration: ${invalid.join(', ')}.`);
+  }
+}
+
 export default environment;

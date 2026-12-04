@@ -72,6 +72,8 @@ The server reads:
 
 An environment variable is configuration only; it does not prove that the AWS resource or external delivery provider exists.
 
+When `NODE_ENV=production`, the API fails at startup if DynamoDB region/table, exact HTTPS `CLIENT_ORIGINS`, a 32-byte `AUTH_HMAC_SECRET`, SMTP host/from, or `S3_BUCKET_NAME` is missing or invalid. SMTP username and password must either both be set or both be empty. This checks configuration only; it does not verify AWS access, SMTP delivery, or deployed resources.
+
 ## AWS setup
 
 1. Select an AWS account and region, authenticate locally with AWS SSO/CLI, and ensure the deployment identity can create DynamoDB and S3 resources.
