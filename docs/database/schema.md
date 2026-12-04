@@ -22,7 +22,7 @@ Guest profiles and authentication credentials live in Cognito; passwords are nev
 
 - Browse/filter active rooms: query `GSI1` with `GSI1PK=ROOMS`, then filter status and requested features/rate in the service. No table scan.
 - Room detail: base-table `GetItem`.
-- Check room-night occupancy: consistent `BatchGetItem` of at most 98 nights for the room.
+- Check room-night occupancy: consistent `BatchGetItem` of at most 98 nights for the room. Unprocessed keys are retried with bounded backoff; the repository returns an explicit error rather than treating incomplete results as available.
 - Guest booking history: query `GSI1` with `GSI1PK=USER#<sub>`, descending by creation time.
 - Admin booking list: query `GSI2` with `GSI2PK=BOOKINGS`, descending by creation time.
 - Booking detail: consistent base-table `GetItem`.

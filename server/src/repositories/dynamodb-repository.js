@@ -15,6 +15,8 @@ const roomsIndex = environment.dynamodb.roomsIndex;
 const guestBookingsIndex = environment.dynamodb.guestBookingsIndex;
 const adminBookingsIndex = environment.dynamodb.adminBookingsIndex;
 const pageSize = 100;
+const maxBatchGetAttempts = 5;
+const baseBatchGetRetryDelayMs = 25;
 
 async function queryAll(params) {
   const items = [];
@@ -130,21 +132,39 @@ export class DynamoRepository {
 
   async getReservations(roomId, nights) {
     if (nights.length === 0) return [];
-    const keys = nights.map((date) => ({
+    let keys = nights.map((date) => ({
       PK: `ROOM#${roomId}`,
       SK: `NIGHT#${date}`,
     }));
-    const response = await dynamoDocumentClient.send(
-      new BatchGetCommand({
-        RequestItems: {
-          [tableName]: {
-            Keys: keys,
-            ConsistentRead: true,
+    const reservations = [];
+
+    for (let attempt = 0; attempt < maxBatchGetAttempts; attempt += 1) {
+      const response = await dynamoDocumentClient.send(
+        new BatchGetCommand({
+          RequestItems: {
+            [tableName]: {
+              Keys: keys,
+              ConsistentRead: true,
+            },
           },
-        },
-      })
+        })
+      );
+      reservations.push(...(response.Responses?.[tableName] || []));
+
+      const unprocessedKeys = response.UnprocessedKeys?.[tableName]?.Keys || [];
+      if (unprocessedKeys.length === 0) return reservations;
+      if (attempt === maxBatchGetAttempts - 1) break;
+
+      const delayCeiling = Math.min(1000, baseBatchGetRetryDelayMs * 2 ** attempt);
+      await new Promise((resolve) => setTimeout(resolve, Math.random() * delayCeiling));
+      keys = unprocessedKeys;
+    }
+
+    throw new AppError(
+      503,
+      'DynamoDB returned unprocessed room reservation keys after retries.',
+      'DYNAMODB_PARTIAL_READ'
     );
-    return response.Responses?.[tableName] || [];
   }
 
   async createBooking(booking, nights) {
