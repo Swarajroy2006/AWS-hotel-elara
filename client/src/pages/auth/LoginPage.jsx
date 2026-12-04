@@ -6,7 +6,7 @@ import Button from '../../components/common/Button.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 
 /**
- * Guest and administrator sign-in page backed by the Express Cognito endpoints.
+ * Guest and administrator sign-in page backed by the Hotel Elara API.
  */
 function LoginPage({ adminMode = false }) {
   const navigate = useNavigate();
@@ -25,8 +25,8 @@ function LoginPage({ adminMode = false }) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       next.email = 'Enter a valid email address.';
     }
-    if (password.length < 8) {
-      next.password = 'Password must be at least 8 characters.';
+    if (password.length < 12) {
+      next.password = 'Password must be at least 12 characters.';
     }
     setErrors(next);
     setServerError('');

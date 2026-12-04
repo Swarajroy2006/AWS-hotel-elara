@@ -1,6 +1,20 @@
 # Hotel Elara - AI Handoff Document
 
-This document describes the repository as inspected on 2026-12-03. Source code and checked-in configuration are authoritative. This repository has not been connected to verified AWS resources or credentials.
+Source code and checked-in configuration are authoritative. This repository has not been connected to verified AWS resources or credentials.
+
+## Current authentication implementation
+
+The current application uses custom Express authentication backed by the existing DynamoDB single table. Passwords are Argon2id hashes; OTPs are HMAC-hashed, short-lived, and attempt-limited; opaque session and CSRF tokens are stored only as SHA-256 hashes. HTTP-only SameSite cookies, trusted-origin checks, session-bound CSRF validation, and server-loaded `GUEST`/`ADMIN` roles protect API requests.
+
+SMTP email delivery uses Nodemailer. Mobile OTP delivery is deliberately pending the selected DLT provider's official API documentation and credentials; the application does not fabricate a provider request or report a successful send. Users, contact locks, OTP challenges, sessions, and the one-time admin-bootstrap marker are item types in the existing `PK`/`SK` table. No new table, GSI, or booking migration is required.
+
+The profile importer at `server/scripts/import-user-profiles.js` preserves each legacy subject as `userId`, imports profile data only, assigns `GUEST`, clears verification, and requires a password reset. This preserves existing booking owner keys without modifying or deleting booking records. Initial administrator provisioning requires a server-only one-time token and a verified active account.
+
+See the current [README](./README.md), [API contract](./docs/api/endpoints.md), [DynamoDB schema](./docs/database/schema.md), [architecture](./docs/architecture/overview.md), and [AWS/delivery setup](./docs/aws/setup.md) for active instructions. Run `npm test --prefix server` and `npm run build --prefix client` for backend and frontend validation. Live AWS, SMTP, and DLT SMS behavior requires separate configuration and integration tests.
+
+## Historical pre-custom-auth snapshot (superseded)
+
+Every section below is retained as a historical audit snapshot from 2026-12-03. Its authentication provider, environment, test-status, and deployment statements predate the implementation above and must not be used as current setup guidance.
 
 ## 1. Project Overview
 

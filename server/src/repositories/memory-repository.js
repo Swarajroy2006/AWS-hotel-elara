@@ -8,6 +8,12 @@ export class MemoryRepository {
     );
     this.bookings = new Map();
     this.reservations = new Map();
+    this.users = new Map();
+    this.emailOwners = new Map();
+    this.phoneOwners = new Map();
+    this.otpChallenges = new Map();
+    this.sessions = new Map();
+    this.adminBootstrapClaimed = false;
   }
 
   async listRooms() {
@@ -79,12 +85,238 @@ export class MemoryRepository {
     return booking ? structuredClone(booking) : null;
   }
 
-  async listBookings({ userSub, limit = 100 } = {}) {
+  async listBookings({ userId, userSub, limit = 100 } = {}) {
+    const ownerId = userId || userSub;
     return [...this.bookings.values()]
-      .filter((booking) => !userSub || booking.userSub === userSub)
+      .filter((booking) => !ownerId || (booking.userId || booking.userSub) === ownerId)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .slice(0, limit)
       .map((booking) => structuredClone(booking));
+  }
+
+  async createUser(user) {
+    if (this.users.has(user.userId)) {
+      throw new AppError(409, 'An account with this identifier already exists.', 'USER_ALREADY_REGISTERED');
+    }
+    if (this.emailOwners.has(user.normalizedEmail)) {
+      throw new AppError(409, 'An account already uses this email address.', 'EMAIL_ALREADY_REGISTERED');
+    }
+    if (user.normalizedPhoneNumber && this.phoneOwners.has(user.normalizedPhoneNumber)) {
+      throw new AppError(409, 'An account already uses this phone number.', 'PHONE_ALREADY_REGISTERED');
+    }
+    this.users.set(user.userId, structuredClone(user));
+    this.emailOwners.set(user.normalizedEmail, user.userId);
+    if (user.normalizedPhoneNumber) {
+      this.phoneOwners.set(user.normalizedPhoneNumber, user.userId);
+    }
+    return structuredClone(user);
+  }
+
+  async getUserById(userId) {
+    const user = this.users.get(userId);
+    return user ? structuredClone(user) : null;
+  }
+
+  async getUserByEmail(normalizedEmail) {
+    const userId = this.emailOwners.get(normalizedEmail);
+    return userId ? this.getUserById(userId) : null;
+  }
+
+  async getUserByPhone(normalizedPhoneNumber) {
+    const userId = this.phoneOwners.get(normalizedPhoneNumber);
+    return userId ? this.getUserById(userId) : null;
+  }
+
+  async updateUser(userId, updates, { incrementAuthVersion = false } = {}) {
+    const user = this.users.get(userId);
+    if (!user) throw new AppError(404, 'User not found.', 'USER_NOT_FOUND');
+    Object.assign(user, structuredClone(updates));
+    if (incrementAuthVersion) user.authVersion = (user.authVersion || 0) + 1;
+    return structuredClone(user);
+  }
+
+  async createOtpChallenge(challenge, cooldownCutoffEpoch) {
+    const key = `${challenge.userId}#${challenge.purpose}#${challenge.channel}`;
+    const previous = this.otpChallenges.get(key);
+    if (previous && previous.issuedAtEpoch > cooldownCutoffEpoch && previous.expiresAtEpoch > challenge.issuedAtEpoch) {
+      throw new AppError(429, 'Please wait before requesting another verification code.', 'OTP_RESEND_COOLDOWN');
+    }
+    this.otpChallenges.set(key, structuredClone(challenge));
+  }
+
+  async discardOtpChallenge({ userId, purpose, channel, challengeId }) {
+    const key = `${userId}#${purpose}#${channel}`;
+    if (this.otpChallenges.get(key)?.challengeId === challengeId) {
+      this.otpChallenges.delete(key);
+    }
+  }
+
+  async recordOtpDeliveryReference({ userId, purpose, channel, challengeId, reference }) {
+    const challenge = this.otpChallenges.get(`${userId}#${purpose}#${channel}`);
+    if (!challenge || challenge.challengeId !== challengeId || challenge.consumedAt) {
+      throw new AppError(409, 'The verification challenge is no longer available.', 'OTP_INVALID');
+    }
+    challenge.providerReference = String(reference).slice(0, 256);
+  }
+
+  async getOtpChallenge(userId, purpose, channel) {
+    const challenge = this.otpChallenges.get(`${userId}#${purpose}#${channel}`);
+    return challenge ? structuredClone(challenge) : null;
+  }
+
+  async incrementOtpAttempts({ userId, purpose, channel, challengeId, nowEpoch, maxAttempts }) {
+    const key = `${userId}#${purpose}#${channel}`;
+    const challenge = this.otpChallenges.get(key);
+    if (
+      !challenge ||
+      challenge.challengeId !== challengeId ||
+      challenge.expiresAtEpoch <= nowEpoch ||
+      challenge.attempts >= maxAttempts ||
+      challenge.consumedAt
+    ) {
+      throw new AppError(400, 'The verification code is invalid or expired.', 'OTP_INVALID');
+    }
+    challenge.attempts += 1;
+    return structuredClone(challenge);
+  }
+
+  async consumeOtpChallenge({
+    userId,
+    purpose,
+    channel,
+    challengeId,
+    otpHash,
+    nowEpoch,
+    maxAttempts,
+    updates = {},
+    incrementAuthVersion = false,
+  }) {
+    const key = `${userId}#${purpose}#${channel}`;
+    const challenge = this.otpChallenges.get(key);
+    const user = this.users.get(userId);
+    if (
+      !challenge ||
+      !user ||
+      challenge.challengeId !== challengeId ||
+      challenge.otpHash !== otpHash ||
+      challenge.expiresAtEpoch <= nowEpoch ||
+      challenge.attempts >= maxAttempts ||
+      challenge.consumedAt
+    ) {
+      throw new AppError(400, 'The verification code is invalid or expired.', 'OTP_INVALID');
+    }
+    challenge.consumedAt = new Date(nowEpoch * 1000).toISOString();
+    challenge.ttl = nowEpoch;
+    Object.assign(user, structuredClone(updates));
+    if (incrementAuthVersion) user.authVersion = (user.authVersion || 0) + 1;
+    return structuredClone(user);
+  }
+
+  async consumeContactChange({
+    userId,
+    purpose,
+    channel,
+    challengeId,
+    otpHash,
+    nowEpoch,
+    maxAttempts,
+    contactType,
+    value,
+    normalizedValue,
+    accountStatus,
+  }) {
+    const key = `${userId}#${purpose}#${channel}`;
+    const challenge = this.otpChallenges.get(key);
+    const user = this.users.get(userId);
+    const owners = contactType === 'email' ? this.emailOwners : this.phoneOwners;
+    const oldNormalized = contactType === 'email' ? user?.normalizedEmail : user?.normalizedPhoneNumber;
+    const owner = owners.get(normalizedValue);
+    if (
+      !challenge ||
+      !user ||
+      challenge.challengeId !== challengeId ||
+      challenge.otpHash !== otpHash ||
+      challenge.expiresAtEpoch <= nowEpoch ||
+      challenge.attempts >= maxAttempts ||
+      challenge.consumedAt
+    ) {
+      throw new AppError(400, 'The verification code is invalid or expired.', 'OTP_INVALID');
+    }
+    if (owner && owner !== userId) {
+      throw new AppError(409, 'That contact detail is already in use.', 'CONTACT_ALREADY_REGISTERED');
+    }
+    owners.delete(oldNormalized);
+    owners.set(normalizedValue, userId);
+    if (contactType === 'email') {
+      user.email = value;
+      user.normalizedEmail = normalizedValue;
+      user.emailVerified = true;
+    } else {
+      user.phoneNumber = value;
+      user.normalizedPhoneNumber = normalizedValue;
+      user.phoneVerified = true;
+    }
+    user.accountStatus = accountStatus;
+    user.updatedAt = new Date(nowEpoch * 1000).toISOString();
+    challenge.consumedAt = user.updatedAt;
+    challenge.ttl = nowEpoch;
+    return structuredClone(user);
+  }
+
+  async createSession(session) {
+    if (this.sessions.has(session.tokenHash)) {
+      throw new AppError(409, 'Unable to create a session. Please sign in again.', 'SESSION_CONFLICT');
+    }
+    this.sessions.set(session.tokenHash, structuredClone(session));
+    return structuredClone(session);
+  }
+
+  async getSession(tokenHash) {
+    const session = this.sessions.get(tokenHash);
+    return session ? structuredClone(session) : null;
+  }
+
+  async touchSession(tokenHash, lastActivityAt) {
+    const session = this.sessions.get(tokenHash);
+    if (!session || session.revokedAt || session.expiresAtEpoch <= Math.floor(Date.now() / 1000)) {
+      return null;
+    }
+    session.lastActivityAt = lastActivityAt;
+    return structuredClone(session);
+  }
+
+  async revokeSession(tokenHash, revokedAt) {
+    const session = this.sessions.get(tokenHash);
+    if (session && !session.revokedAt) session.revokedAt = revokedAt;
+  }
+
+  async recordFailedLogin(userId, { maxAttempts, lockoutSeconds, nowEpoch }) {
+    const user = this.users.get(userId);
+    if (!user) return;
+    user.failedLoginAttempts = (user.failedLoginAttempts || 0) + 1;
+    if (user.failedLoginAttempts >= maxAttempts) {
+      user.lockedUntilEpoch = nowEpoch + lockoutSeconds;
+    }
+  }
+
+  async clearFailedLogin(userId) {
+    const user = this.users.get(userId);
+    if (user) {
+      user.failedLoginAttempts = 0;
+      delete user.lockedUntilEpoch;
+    }
+  }
+
+  async promoteFirstAdmin(userId) {
+    const user = this.users.get(userId);
+    if (this.adminBootstrapClaimed || !user || !user.emailVerified || user.role !== 'GUEST') {
+      throw new AppError(409, 'Administrator bootstrap is unavailable or already completed.', 'ADMIN_BOOTSTRAP_CLOSED');
+    }
+    user.role = 'ADMIN';
+    user.updatedAt = new Date().toISOString();
+    user.authVersion = (user.authVersion || 0) + 1;
+    this.adminBootstrapClaimed = true;
+    return structuredClone(user);
   }
 
   async cancelBooking(bookingId, nights) {

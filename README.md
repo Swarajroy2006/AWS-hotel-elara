@@ -1,15 +1,15 @@
 # Hotel Elara
 
-Hotel Elara is a React/Vite hotel website and Express API. Room discovery and reservation flows use the API; local development can run on a seeded in-memory repository, while production storage is configured for DynamoDB. Guest/admin authentication uses Cognito when configured, and room photographs use a private S3 bucket when configured.
+Hotel Elara is a React/Vite hotel website and Express API. Room discovery, booking, guest account, and admin operations use the API. DynamoDB is the persistent application store; S3 remains dedicated to private room-image objects.
 
 ## Status and boundaries
 
-- The existing public hotel pages and visual system are preserved.
-- Local room search, date availability, booking rules, guest/admin interfaces, and API routes are implemented.
-- `DATA_STORE=memory` is for development and tests only. It starts with three sample rooms and loses bookings when restarted.
-- DynamoDB, Cognito, and S3 clients are implemented but are **not connected to any verified AWS resources in this repository/environment**. Cloud features stay unavailable until configured.
-- The contact form currently validates fields but does not deliver messages. Payments are not implemented.
-- The chatbot is not part of this phase.
+- The existing hotel pages, room discovery, availability, bookings, guest/admin dashboards, room management, and S3 image handling are preserved.
+- Local development can use a seeded in-memory repository. `DATA_STORE=memory` is for development/tests only and is rejected in production.
+- Production auth records, user profiles, OTP challenges, sessions, bookings, room inventory, and reservations use the existing DynamoDB single-table design.
+- SMTP email delivery is implemented through Nodemailer. Mobile delivery is pending official DLT provider documentation and implementation; no provider request format is fabricated.
+- No live AWS integration is claimed. AWS resources and credentials must be provisioned and tested separately.
+- The contact form validates fields but does not deliver messages. Payments and chatbot functionality are not implemented.
 
 ## Local setup
 
@@ -19,10 +19,15 @@ Prerequisites: Node.js 20+ and npm. From the repository root in PowerShell:
 npm install
 Copy-Item server\.env.example server\.env
 Copy-Item client\.env.example client\.env
+```
+
+Set `DATA_STORE=memory` for local work without AWS and set a random `AUTH_HMAC_SECRET` of at least 32 bytes. Configure SMTP to exercise email OTP. Start the app:
+
+```powershell
 npm run dev
 ```
 
-The client uses `http://localhost:5173`; the API listens on `http://localhost:5000`. The default server mode is `memory`, so the public room catalog and booking engine can be exercised without AWS. Do not use this mode in production.
+The client uses `http://localhost:5173`; the API listens on `http://localhost:5000`. The memory repository starts with three sample rooms and loses its data on restart. Do not use it in production.
 
 Useful commands:
 
@@ -35,7 +40,7 @@ npm start
 npm run preview
 ```
 
-The current tests use Node's built-in test runner. There is no configured lint script.
+Backend tests use Node's built-in test runner. There is no configured lint script.
 
 ## Environment variables
 
@@ -44,25 +49,28 @@ Use the checked-in sample files as the source of truth:
 - [server/.env.example](./server/.env.example)
 - [client/.env.example](./client/.env.example)
 
-The client only receives `VITE_API_BASE_URL`, `VITE_APP_NAME`, and the development-only `VITE_USE_FIXTURES` flag. Never add AWS credentials, Cognito secrets, or other private values to Vite variables.
+The client only receives `VITE_API_BASE_URL`, `VITE_APP_NAME`, and the development-only `VITE_USE_FIXTURES` flag. Never put AWS, SMTP/SMS, bootstrap, password, or authentication secrets in a Vite variable.
 
 The server reads:
 
 | Variable | Purpose |
 |---|---|
 | `PORT`, `NODE_ENV` | HTTP port and runtime mode |
-| `CLIENT_ORIGINS` | Comma-separated exact browser origins allowed by CORS |
-| `DATA_STORE` | `memory` for local work, `dynamodb` for production/cloud storage |
-| `AWS_REGION` | AWS SDK region; credentials come from the standard AWS credential provider chain or an IAM role |
-| `DYNAMODB_TABLE_NAME` | Single-table name; CloudFormation template creates `hotel-elara-main` |
+| `CLIENT_ORIGINS` | Comma-separated exact browser origins allowed by CORS and unsafe-request origin checks |
+| `DATA_STORE` | `memory` for local work, `dynamodb` for production |
+| `AWS_REGION` | AWS SDK region; credentials come from the standard AWS credential provider chain or IAM role |
+| `DYNAMODB_TABLE_NAME` | Existing single-table name; CloudFormation template creates `hotel-elara-main` |
 | `DYNAMODB_ROOMS_INDEX`, `DYNAMODB_GUEST_BOOKINGS_INDEX`, `DYNAMODB_ADMIN_BOOKINGS_INDEX` | Index names; template creates `GSI1` and `GSI2` |
-| `COGNITO_USER_POOL_ID`, `COGNITO_APP_CLIENT_ID` | Required for Cognito authentication |
-| `COGNITO_APP_CLIENT_SECRET` | Optional server-only secret for a confidential Cognito app client |
-| `COGNITO_ADMIN_GROUP` | Cognito group that grants server-side admin access; defaults to `Admins` |
-| `S3_BUCKET_NAME` | Private S3 bucket for room images |
-| `S3_UPLOAD_MAX_BYTES` | Upload size cap; defaults to 5 MiB |
+| `AUTH_HMAC_SECRET` | Server-only secret used to HMAC OTP values; at least 32 bytes |
+| `AUTH_SESSION_TTL_SECONDS`, `AUTH_OTP_TTL_SECONDS`, `AUTH_OTP_MAX_ATTEMPTS`, `AUTH_OTP_RESEND_COOLDOWN_SECONDS` | Session and OTP limits |
+| `AUTH_REQUIRE_MOBILE_VERIFICATION`, `AUTH_LOGIN_MAX_ATTEMPTS`, `AUTH_LOGIN_LOCKOUT_SECONDS` | Verification and progressive login lockout policy |
+| `ARGON2_MEMORY_COST_KIB`, `ARGON2_TIME_COST`, `ARGON2_PARALLELISM` | Argon2id parameters |
+| `ADMIN_BOOTSTRAP_TOKEN` | One-time, server-only token for initial admin provisioning |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `SMTP_FROM_NAME` | Nodemailer SMTP connection and sender configuration |
+| `SMS_ENABLED`, `SMS_API_BASE_URL`, `SMS_API_KEY`, `SMS_SENDER_ID`, `SMS_ENTITY_ID`, `SMS_TEMPLATE_ID` | DLT provider settings; live delivery stays disabled pending provider docs |
+| `S3_BUCKET_NAME`, `S3_UPLOAD_MAX_BYTES` | Private S3 room-image bucket and upload size cap |
 
-An environment variable is configuration only; it does not prove that the AWS resource exists.
+An environment variable is configuration only; it does not prove that the AWS resource or external delivery provider exists.
 
 ## AWS setup
 
@@ -74,35 +82,37 @@ An environment variable is configuration only; it does not prove that the AWS re
    aws cloudformation describe-stacks --stack-name hotel-elara-data --region $env:AWS_REGION --query "Stacks[0].Outputs"
    ```
 
-3. Set `DYNAMODB_TABLE_NAME=hotel-elara-main`, the S3 output as `S3_BUCKET_NAME`, the chosen `AWS_REGION`, and `DATA_STORE=dynamodb` in the server environment.
-4. Give the API runtime role least-privilege DynamoDB access to the named table and its `/index/*` resources for `GetItem`, `PutItem`, `UpdateItem`, `BatchGetItem`, `Query`, and `TransactWriteItems`. Give it `s3:PutObject`, `s3:GetObject`, and `s3:DeleteObject` only for `arn:aws:s3:::<bucket>/room-images/*`.
-5. Configure a Cognito user pool and app client as described in [docs/aws/setup.md](./docs/aws/setup.md). Create the `Admins` group in Cognito and manually add trusted staff; there is no public admin registration.
+3. Configure `DYNAMODB_TABLE_NAME=hotel-elara-main`, the S3 output as `S3_BUCKET_NAME`, `AWS_REGION`, and `DATA_STORE=dynamodb` on the API server.
+4. Give the API runtime role least-privilege access to the named table and its indexes for `GetItem`, `PutItem`, `UpdateItem`, `DeleteItem`, `BatchGetItem`, `Query`, and `TransactWriteItems`. Limit S3 access to `arn:aws:s3:::<bucket>/room-images/*`.
+5. Configure the SMTP provider and secure auth secrets on the server. Follow [AWS and delivery setup](./docs/aws/setup.md) for DLT requirements and account migration.
 6. Configure `CLIENT_ORIGINS` with the exact deployed frontend origin. Never use `*` with credentialed requests.
 
-No AWS resources were created or verified as part of this change.
+No AWS resources are created or verified as part of application code changes. Existing identity-service resources are not deleted.
 
-## Architecture and data
+## Architecture, data, and migration
 
-React communicates with Express through `/api`; only backend repositories access DynamoDB. Services contain room, image, dashboard, and booking rules; routers validate input and call those services. Details are in:
+React communicates with Express through `/api`; only backend repositories access DynamoDB. Auth uses Argon2id password hashes, HMAC OTP hashes, opaque random session tokens stored only as SHA-256 hashes, HTTP-only cookies, and database-backed GUEST/ADMIN roles. Unsafe requests require an allowed origin and session-bound CSRF token. Details are in:
 
 - [Architecture](./docs/architecture/overview.md)
 - [DynamoDB schema and access patterns](./docs/database/schema.md)
 - [API endpoints](./docs/api/endpoints.md)
-- [AWS and Cognito setup](./docs/aws/setup.md)
+- [AWS and delivery setup](./docs/aws/setup.md)
 
-Bookings snapshot the nightly price and guest/room details. A DynamoDB transaction conditionally writes the booking, validates the room is active, and reserves every occupied room-night. Check-in is a future UTC date, checkout is exclusive, and stays are limited to 98 nights so a transaction remains within DynamoDB's 100-action limit.
+The existing table keys and indexes are unchanged. User, contact uniqueness, OTP, session, and bootstrap records use additional item key patterns in that same table. Existing accounts can be imported with the old subject preserved as `userId`, requiring fresh password reset and verification; bookings are not rewritten or deleted. See the [safe migration instructions](./docs/aws/setup.md#existing-accounts-and-bookings).
 
-## Authentication and safety
+Bookings snapshot the nightly price and guest/room details. A DynamoDB transaction conditionally writes the booking, validates that the room is active, and reserves every occupied room-night. Check-in is a future UTC date, checkout is exclusive, and stays are limited to 98 nights so a transaction remains within DynamoDB's 100-action limit.
 
-- Cognito JWT signature, issuer, app-client, token-use, and expiry are checked server-side using `aws-jwt-verify`.
-- Access and refresh tokens are stored in HTTP-only, same-site cookies; production cookies use `Secure`. The API supports refresh and revocation.
-- Admin routes require the server-verified Cognito group in the access-token claims. A frontend role is never accepted as authorization.
-- Guest booking reads and cancellation enforce ownership by Cognito `sub`; non-owned IDs return 404.
-- Room images are uploaded through Express, validated by size, MIME type, and file signature, then stored in private S3. Browsers receive expiring read URLs, not AWS credentials.
+## Security and operations
+
+- Public registration creates GUEST accounts only. Initial admin promotion requires a strong one-time server token, a verified active user, and a conditional DynamoDB bootstrap marker.
+- Password reset and role changes invalidate prior sessions through the user's `authVersion`.
+- OTP expiry, session expiry, attempt limits, and revocation are checked in application code. DynamoDB TTL is cleanup assistance only.
+- Guest booking reads and cancellation preserve existing owner IDs; imported accounts retain the previous subject as internal `userId`.
+- Room images are validated by size, MIME type, and file signature, then stored in private S3. Browsers receive expiring read URLs, not AWS credentials.
 
 ## Known limitations
 
-- AWS account resources/credentials are not configured here, so DynamoDB transactions, Cognito operations, and S3 uploads require cloud setup and have not been integration-tested.
-- Cognito signup and password login require an app client with `USER_PASSWORD_AUTH` enabled and email verification configured. Admin accounts must be provisioned and placed in the admin group by a trusted operator.
+- DynamoDB/S3 and SMTP require external configuration and have not been integration-tested against live resources.
+- Mobile OTP delivery is pending the DLT provider's official API documentation, approved sender/template identifiers, and credentials.
+- Importing profile data does not migrate passwords. Users must reset passwords and reverify contact details.
 - The development room seed is not production inventory. Import real room records into DynamoDB before enabling production traffic.
-- Contact message delivery, payment processing, guest-facing booking detail pages beyond the account list, and chatbot functionality are not implemented.

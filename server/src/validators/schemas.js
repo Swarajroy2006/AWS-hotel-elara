@@ -1,31 +1,46 @@
 import { z } from 'zod';
 
 const email = z.string().trim().email().max(254).transform((value) => value.toLowerCase());
-const password = z.string().min(8).max(256);
+const password = z.string().min(12).max(128);
 
 export const registerSchema = z.object({
   firstName: z.string().trim().min(1).max(80),
   lastName: z.string().trim().min(1).max(80),
   email,
+  phoneNumber: z.string().trim().min(8).max(30),
   password,
-});
+}).strict();
 
 export const emailPasswordSchema = z.object({ email, password });
-export const verifySignupSchema = z.object({
+export const verifyCodeSchema = z.object({
   email,
-  code: z.string().trim().min(4).max(12),
-});
+  code: z.string().trim().regex(/^\d{6}$/),
+}).strict();
 export const resetPasswordSchema = z.object({
   email,
-  code: z.string().trim().min(4).max(12),
+  code: z.string().trim().regex(/^\d{6}$/),
   newPassword: password,
-});
+}).strict();
 export const emailSchema = z.object({ email });
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1).max(128),
+  newPassword: password,
+}).strict();
+export const bootstrapAdminSchema = z.object({
+  email,
+  token: z.string().min(32).max(512),
+}).strict();
+export const verifyCodeOnlySchema = z.object({
+  code: z.string().trim().regex(/^\d{6}$/),
+}).strict();
+export const phoneChangeSchema = z.object({
+  phoneNumber: z.string().trim().min(8).max(30),
+}).strict();
+export const emailChangeSchema = z.object({ email }).strict();
 export const profileSchema = z
   .object({
     firstName: z.string().trim().min(1).max(80).optional(),
     lastName: z.string().trim().min(1).max(80).optional(),
-    phoneNumber: z.string().trim().max(30).optional(),
   })
   .strict();
 

@@ -1,55 +1,77 @@
-import { CognitoJwtVerifier } from 'aws-jwt-verify';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { environment } from '../config/environment.js';
+import { authService } from '../services/auth-service.js';
 import { AppError } from '../utils/app-error.js';
 
-const cognitoConfigured =
-  Boolean(environment.cognito.userPoolId) && Boolean(environment.cognito.clientId);
-export const accessTokenVerifier = cognitoConfigured
-  ? CognitoJwtVerifier.create({
-      userPoolId: environment.cognito.userPoolId,
-      clientId: environment.cognito.clientId,
-      tokenUse: 'access',
-    })
-  : null;
+const unsafeMethods = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
-function getToken(request) {
-  const authorization = request.get('authorization');
-  if (authorization?.startsWith('Bearer ')) return authorization.slice(7);
-  return request.cookies?.elara_access || null;
+function hash(value) {
+  return createHash('sha256').update(value).digest('hex');
 }
 
-export async function verifyAccessToken(token) {
-  if (!accessTokenVerifier) {
-    throw new AppError(503, 'Authentication is not configured for this deployment.', 'AUTH_NOT_CONFIGURED');
-  }
+function equalHash(expected, supplied) {
+  const expectedBuffer = Buffer.from(expected || '');
+  const suppliedBuffer = Buffer.from(supplied || '');
+  return expectedBuffer.length === suppliedBuffer.length &&
+    expectedBuffer.length > 0 &&
+    timingSafeEqual(expectedBuffer, suppliedBuffer);
+}
 
-  try {
-    return await accessTokenVerifier.verify(token);
-  } catch {
-    throw new AppError(401, 'Your session is invalid or has expired. Sign in again.', 'INVALID_SESSION');
-  }
+function sessionToken(request) {
+  return request.cookies?.elara_session || null;
+}
+
+function csrfIsValid(request, session) {
+  const cookieToken = request.cookies?.elara_csrf;
+  const headerToken = request.get('x-csrf-token');
+  if (!cookieToken || !headerToken || cookieToken !== headerToken) return false;
+  return equalHash(session.csrfHash, hash(headerToken));
 }
 
 export function isAdminUser(user) {
-  const groups = user?.['cognito:groups'];
-  return Array.isArray(groups) && groups.includes(environment.cognito.adminGroup);
+  return user?.role === 'ADMIN';
 }
 
 export async function requireAuth(request, _response, next) {
-  const token = getToken(request);
+  const token = sessionToken(request);
   if (!token) return next(new AppError(401, 'Sign in to continue.', 'AUTH_REQUIRED'));
 
   try {
-    request.user = await verifyAccessToken(token);
-    request.accessToken = token;
+    const repository = request.app.locals.authRepository;
+    const service = request.app.locals.authService || authService;
+    const session = await service.getSession(repository, token);
+    const nowEpoch = Math.floor(Date.now() / 1000);
+    if (!session || session.revokedAt || session.expiresAtEpoch <= nowEpoch) {
+      return next(new AppError(401, 'Your session is invalid or has expired. Sign in again.', 'INVALID_SESSION'));
+    }
+
+    const user = await repository.getUserById(session.userId);
+    if (
+      !user ||
+      user.accountStatus !== 'ACTIVE' ||
+      (user.authVersion || 0) !== (session.authVersion || 0)
+    ) {
+      return next(new AppError(401, 'Your session is invalid or has expired. Sign in again.', 'INVALID_SESSION'));
+    }
+    if (unsafeMethods.has(request.method) && !csrfIsValid(request, session)) {
+      return next(new AppError(403, 'The request could not be verified. Reload and try again.', 'CSRF_INVALID'));
+    }
+
+    const lastActivityEpoch = Math.floor(new Date(session.lastActivityAt).getTime() / 1000);
+    if (nowEpoch - lastActivityEpoch >= 300) {
+      await repository.touchSession(session.tokenHash, new Date().toISOString());
+    }
+    request.user = user;
+    request.session = session;
+    request.sessionTokenHash = session.tokenHash;
     return next();
   } catch (error) {
     return next(error);
   }
 }
 
-export async function optionalAuth(request, response, next) {
-  if (!getToken(request)) return next();
+export function optionalAuth(request, response, next) {
+  if (!sessionToken(request)) return next();
   return requireAuth(request, response, next);
 }
 
@@ -58,8 +80,4 @@ export function requireAdmin(request, _response, next) {
     return next(new AppError(403, 'Administrator access is required.', 'ADMIN_REQUIRED'));
   }
   return next();
-}
-
-export function isCognitoConfigured() {
-  return cognitoConfigured;
 }

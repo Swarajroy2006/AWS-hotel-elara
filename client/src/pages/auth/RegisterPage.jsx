@@ -3,17 +3,21 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import { ROUTES } from '../../constants/routes.js';
 import Button from '../../components/common/Button.jsx';
-import { confirmGuestRegistration, registerGuest } from '../../services/api/authService.js';
+import {
+  confirmGuestRegistration,
+  registerGuest,
+  resendEmailOtp,
+  resendMobileOtp,
+  verifyGuestPhone,
+} from '../../services/api/authService.js';
 
-/**
- * Guest registration with Cognito email verification.
- */
 function RegisterPage() {
   const navigate = useNavigate();
   const [form, setForm] = useState({
     firstName: '',
     lastName: '',
     email: '',
+    phoneNumber: '',
     password: '',
     confirmPassword: '',
   });
@@ -22,6 +26,9 @@ function RegisterPage() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [awaitingCode, setAwaitingCode] = useState(false);
   const [code, setCode] = useState('');
+  const [phoneCode, setPhoneCode] = useState('');
+  const [mobileDelivery, setMobileDelivery] = useState('disabled');
+  const [emailVerified, setEmailVerified] = useState(false);
   const [serverError, setServerError] = useState('');
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -34,8 +41,12 @@ function RegisterPage() {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
       next.email = 'Enter a valid email address.';
     }
-    if (form.password.length < 8) {
-      next.password = 'Use at least 8 characters.';
+    const phoneDigits = form.phoneNumber.replace(/\D/g, '');
+    if (![10, 12].includes(phoneDigits.length)) {
+      next.phoneNumber = 'Enter a valid Indian mobile number.';
+    }
+    if (form.password.length < 12) {
+      next.password = 'Use at least 12 characters.';
     }
     if (form.confirmPassword !== form.password) {
       next.confirmPassword = 'Passwords do not match.';
@@ -50,9 +61,11 @@ function RegisterPage() {
         firstName: form.firstName.trim(),
         lastName: form.lastName.trim(),
         email: form.email.trim(),
+        phoneNumber: form.phoneNumber.trim(),
         password: form.password,
       });
       setAwaitingCode(true);
+      setMobileDelivery(result.mobileDelivery || 'disabled');
       setMessage(result.message);
     } catch (error) {
       setServerError(
@@ -69,14 +82,47 @@ function RegisterPage() {
     setServerError('');
     try {
       const result = await confirmGuestRegistration({ email: form.email.trim(), code: code.trim() });
-      setMessage(result.message);
-      navigate(ROUTES.LOGIN, { replace: true });
+      setEmailVerified(true);
+      if (mobileDelivery !== 'accepted') {
+        setMessage(`${result.message} Mobile verification is pending SMS provider setup.`);
+        navigate(ROUTES.LOGIN, { replace: true, state: { message: 'Your email is verified. Sign in to continue.' } });
+      } else {
+        setMessage(result.message);
+      }
     } catch (error) {
       setServerError(
         error.response?.data?.error?.message || 'The verification code could not be confirmed.'
       );
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleVerifyPhone = async (event) => {
+    event.preventDefault();
+    setSubmitting(true);
+    setServerError('');
+    try {
+      await verifyGuestPhone({ email: form.email.trim(), code: phoneCode.trim() });
+      navigate(ROUTES.LOGIN, { replace: true, state: { message: 'Your email and phone are verified.' } });
+    } catch (error) {
+      setServerError(
+        error.response?.data?.error?.message || 'The mobile verification code could not be confirmed.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleResend = async (resend) => {
+    setServerError('');
+    try {
+      const result = await resend(form.email.trim());
+      setMessage(result.message);
+    } catch (error) {
+      setServerError(
+        error.response?.data?.error?.message || 'A verification code could not be requested.'
+      );
     }
   };
 
@@ -92,7 +138,32 @@ function RegisterPage() {
         </p>
       </header>
 
-      {awaitingCode ? (
+      {awaitingCode && emailVerified && mobileDelivery === 'accepted' ? (
+        <form onSubmit={handleVerifyPhone} className="space-y-4">
+          <p className="text-sm leading-relaxed text-elara-muted">
+            Verify the mobile number for your account.
+          </p>
+          <label htmlFor="reg-phone-code" className="block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted">
+            Mobile verification code
+          </label>
+          <input
+            id="reg-phone-code"
+            name="phone-code"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            value={phoneCode}
+            onChange={(event) => setPhoneCode(event.target.value)}
+            className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
+            required
+          />
+          <Button type="submit" variant="primary" size="lg" className="w-full" disabled={submitting}>
+            {submitting ? 'Verifying…' : 'Verify mobile number'}
+          </Button>
+          <button type="button" className="text-sm text-elara-forest underline" onClick={() => handleResend(resendMobileOtp)}>
+            Resend mobile code
+          </button>
+        </form>
+      ) : awaitingCode ? (
         <form onSubmit={handleConfirm} className="space-y-4">
           <p className="text-sm leading-relaxed text-elara-muted">{message}</p>
           <label htmlFor="reg-code" className="block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted">
@@ -112,10 +183,34 @@ function RegisterPage() {
           <Button type="submit" variant="primary" size="lg" className="w-full" disabled={submitting}>
             {submitting ? 'Verifying…' : 'Verify account'}
           </Button>
+          <button type="button" className="text-sm text-elara-forest underline" onClick={() => handleResend(resendEmailOtp)}>
+            Resend email code
+          </button>
         </form>
       ) : (
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label
+              htmlFor="reg-phone"
+              className="mb-1.5 block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted"
+            >
+              Indian mobile number
+            </label>
+            <input
+              id="reg-phone"
+              name="tel"
+              type="tel"
+              autoComplete="tel"
+              value={form.phoneNumber}
+              onChange={(event) => setForm({ ...form, phoneNumber: event.target.value })}
+              placeholder="+91 98765 43210"
+              className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
+              required
+            />
+            {errors.phoneNumber && <p className="mt-1 text-xs text-red-700">{errors.phoneNumber}</p>}
+          </div>
+
           <div>
             <label
               htmlFor="reg-first"
@@ -206,6 +301,7 @@ function RegisterPage() {
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           </div>
+          <p className="mt-1 text-xs text-elara-muted">Use 12 or more characters and at least three character types.</p>
           {errors.password && <p className="mt-1 text-xs text-red-700">{errors.password}</p>}
         </div>
 

@@ -1,162 +1,232 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
-import { isAdminUser, optionalAuth, requireAuth, verifyAccessToken } from '../middleware/auth.js';
+import { optionalAuth, requireAuth } from '../middleware/auth.js';
 import { environment } from '../config/environment.js';
+import { asyncHandler } from '../utils/async-handler.js';
 import {
-  confirmRegistration,
-  finishPasswordReset,
-  getAccessToken,
-  getProfile,
-  login,
-  refreshSession,
-  register,
-  revokeSession,
-  startPasswordReset,
-  updateProfile,
-} from '../services/auth-service.js';
-import {
+  changePasswordSchema,
   emailPasswordSchema,
+  emailChangeSchema,
   emailSchema,
+  phoneChangeSchema,
   profileSchema,
   registerSchema,
   resetPasswordSchema,
-  verifySignupSchema,
+  verifyCodeSchema,
+  verifyCodeOnlySchema,
+  bootstrapAdminSchema,
 } from '../validators/schemas.js';
-import { asyncHandler } from '../utils/async-handler.js';
-import { AppError } from '../utils/app-error.js';
+import { safeUser } from '../services/auth-service.js';
 
 const router = Router();
-const loginLimiter = rateLimit({
+const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 10,
   standardHeaders: 'draft-8',
   legacyHeaders: false,
-  message: {
-    success: false,
-    error: {
-      code: 'RATE_LIMITED',
-      message: 'Too many authentication requests were made from this network. Wait 15 minutes before trying again.',
-    },
-  },
+});
+const otpLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 8,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
 });
 
-const cookieOptions = (path, maxAge) => ({
+const sessionCookieOptions = (maxAge) => ({
   httpOnly: true,
-  secure: process.env.NODE_ENV === 'production',
+  secure: environment.nodeEnv === 'production',
   sameSite: 'strict',
-  path,
-  maxAge,
+  path: '/api',
+  ...(maxAge ? { maxAge } : {}),
 });
 
-function setSessionCookies(response, session, username) {
+const csrfCookieOptions = (maxAge) => ({
+  httpOnly: false,
+  secure: environment.nodeEnv === 'production',
+  sameSite: 'strict',
+  path: '/',
+  ...(maxAge ? { maxAge } : {}),
+});
+
+function setSessionCookies(response, session) {
   response.cookie(
-    'elara_access',
-    session.AccessToken,
-    cookieOptions('/api', Math.max(1000, (session.ExpiresIn || 3600) * 1000))
+    'elara_session',
+    session.token,
+    sessionCookieOptions(environment.auth.sessionTtlSeconds * 1000)
   );
-  if (session.RefreshToken) {
-    response.cookie('elara_refresh', session.RefreshToken, cookieOptions('/api/auth', 30 * 86400000));
-    response.cookie('elara_username', username, cookieOptions('/api/auth', 30 * 86400000));
-  } else {
-    response.clearCookie('elara_refresh', cookieOptions('/api/auth'));
-    response.clearCookie('elara_username', cookieOptions('/api/auth'));
-  }
+  response.cookie(
+    'elara_csrf',
+    session.csrfToken,
+    csrfCookieOptions(environment.auth.sessionTtlSeconds * 1000)
+  );
 }
 
 function clearSessionCookies(response) {
-  response.clearCookie('elara_access', cookieOptions('/api'));
-  response.clearCookie('elara_refresh', cookieOptions('/api/auth'));
-  response.clearCookie('elara_username', cookieOptions('/api/auth'));
+  response.clearCookie('elara_session', sessionCookieOptions());
+  response.clearCookie('elara_csrf', csrfCookieOptions());
+}
+
+function authService(request) {
+  return request.app.locals.authService;
+}
+
+function authRepository(request) {
+  return request.app.locals.authRepository;
+}
+
+function userAgent(request) {
+  return request.get('user-agent') || '';
+}
+
+async function verifyEmail(request, response) {
+  const result = await authService(request).verifyEmail(
+    authRepository(request),
+    verifyCodeSchema.parse(request.body)
+  );
+  response.json({ success: true, message: 'Your email address is verified.', profile: result });
+}
+
+async function verifyPhone(request, response) {
+  const result = await authService(request).verifyPhone(
+    authRepository(request),
+    verifyCodeSchema.parse(request.body)
+  );
+  response.json({ success: true, message: 'Your mobile number is verified.', profile: result });
 }
 
 router.post(
   '/register',
-  loginLimiter,
+  authLimiter,
   asyncHandler(async (request, response) => {
-    const result = await register(registerSchema.parse(request.body));
+    const result = await authService(request).register(
+      authRepository(request),
+      registerSchema.parse(request.body)
+    );
     response.status(201).json({ success: true, ...result });
   })
 );
 
+router.post('/verify-email', otpLimiter, asyncHandler(verifyEmail));
+router.post('/confirm', otpLimiter, asyncHandler(verifyEmail));
+router.post('/verify-phone', otpLimiter, asyncHandler(verifyPhone));
+router.post('/verify-mobile', otpLimiter, asyncHandler(verifyPhone));
+
 router.post(
-  '/confirm',
-  loginLimiter,
+  '/resend-email-otp',
+  otpLimiter,
   asyncHandler(async (request, response) => {
-    const result = await confirmRegistration(verifySignupSchema.parse(request.body));
+    const result = await authService(request).resendVerification(
+      authRepository(request),
+      { ...emailSchema.parse(request.body), channel: 'email' }
+    );
     response.json({ success: true, ...result });
   })
 );
 
 router.post(
-  '/login',
-  loginLimiter,
+  '/resend-mobile-otp',
+  otpLimiter,
   asyncHandler(async (request, response) => {
-    const credentials = emailPasswordSchema.parse(request.body);
-    const session = await login(credentials);
-    setSessionCookies(response, session, session.username);
-    response.json({ success: true, message: 'Signed in.' });
+    const result = await authService(request).resendVerification(
+      authRepository(request),
+      { ...emailSchema.parse(request.body), channel: 'sms' }
+    );
+    response.json({ success: true, ...result });
   })
 );
 
-router.post(
-  '/admin-login',
-  loginLimiter,
-  asyncHandler(async (request, response) => {
-    const credentials = emailPasswordSchema.parse(request.body);
-    const session = await login(credentials);
-    const claims = await verifyAccessToken(session.AccessToken);
-    if (!isAdminUser(claims)) {
-      throw new AppError(
-        403,
-        'This account does not have administrator access. Use Guest Login instead.',
-        'ADMIN_REQUIRED'
-      );
-    }
-    setSessionCookies(response, session, session.username);
-    response.json({ success: true, message: 'Administrator signed in.' });
-  })
-);
+async function signIn(request, response, admin) {
+  const session = await authService(request).login(
+    authRepository(request),
+    emailPasswordSchema.parse(request.body),
+    { admin, userAgent: userAgent(request) }
+  );
+  setSessionCookies(response, session);
+  response.json({
+    success: true,
+    message: admin ? 'Administrator signed in.' : 'Signed in.',
+    profile: session.user,
+    isAdmin: session.role === 'ADMIN',
+  });
+}
+
+router.post('/login', authLimiter, asyncHandler((request, response) => signIn(request, response, false)));
+router.post('/admin-login', authLimiter, asyncHandler((request, response) => signIn(request, response, true)));
 
 router.post(
   '/refresh',
-  loginLimiter,
+  requireAuth,
   asyncHandler(async (request, response) => {
-    const session = await refreshSession(
-      request.cookies?.elara_refresh,
-      request.cookies?.elara_username
+    const session = await authService(request).rotateSession(
+      authRepository(request),
+      request.user,
+      request.sessionTokenHash,
+      userAgent(request)
     );
-    setSessionCookies(response, session, request.cookies.elara_username);
-    response.json({ success: true, message: 'Session refreshed.' });
+    setSessionCookies(response, session);
+    response.json({ success: true, message: 'Session rotated.' });
   })
 );
 
 router.post(
   '/logout',
   asyncHandler(async (request, response) => {
-    try {
-      await revokeSession(request.cookies?.elara_refresh);
-    } finally {
-      clearSessionCookies(response);
-    }
+    await authService(request).revokeSession(
+      authRepository(request),
+      request.cookies?.elara_session
+    );
+    clearSessionCookies(response);
     response.status(204).end();
   })
 );
 
 router.post(
   '/forgot-password',
-  loginLimiter,
+  authLimiter,
   asyncHandler(async (request, response) => {
-    const result = await startPasswordReset(emailSchema.parse(request.body).email);
+    const result = await authService(request).startPasswordReset(
+      authRepository(request),
+      emailSchema.parse(request.body).email
+    );
     response.json({ success: true, ...result });
   })
 );
 
 router.post(
   '/reset-password',
-  loginLimiter,
+  otpLimiter,
   asyncHandler(async (request, response) => {
-    const result = await finishPasswordReset(resetPasswordSchema.parse(request.body));
+    const result = await authService(request).finishPasswordReset(
+      authRepository(request),
+      resetPasswordSchema.parse(request.body)
+    );
     response.json({ success: true, ...result });
+  })
+);
+
+router.post(
+  '/change-password',
+  requireAuth,
+  asyncHandler(async (request, response) => {
+    const result = await authService(request).changePassword(
+      authRepository(request),
+      request.user,
+      changePasswordSchema.parse(request.body)
+    );
+    clearSessionCookies(response);
+    response.json({ success: true, ...result });
+  })
+);
+
+router.post(
+  '/bootstrap-admin',
+  authLimiter,
+  asyncHandler(async (request, response) => {
+    const result = await authService(request).bootstrapAdmin(
+      authRepository(request),
+      bootstrapAdminSchema.parse(request.body)
+    );
+    response.json({ success: true, message: 'The first administrator has been provisioned.', profile: result });
   })
 );
 
@@ -165,17 +235,14 @@ router.get(
   optionalAuth,
   asyncHandler(async (request, response) => {
     if (!request.user) {
-      response.json({ success: true, authenticated: false, profile: null, groups: [], isAdmin: false });
+      response.json({ success: true, authenticated: false, profile: null, isAdmin: false });
       return;
     }
-    const profile = await getProfile(getAccessToken(request));
-    const groups = request.user['cognito:groups'] || [];
     response.json({
       success: true,
       authenticated: true,
-      profile,
-      groups,
-      isAdmin: groups.includes(environment.cognito.adminGroup),
+      profile: safeUser(request.user),
+      isAdmin: request.user.role === 'ADMIN',
     });
   })
 );
@@ -184,12 +251,68 @@ router.patch(
   '/me',
   requireAuth,
   asyncHandler(async (request, response) => {
-    const fields = profileSchema.parse(request.body);
-    if (Object.keys(fields).length === 0) {
-      throw new AppError(400, 'Provide at least one profile field to update.', 'EMPTY_UPDATE');
-    }
-    const profile = await updateProfile(getAccessToken(request), fields);
+    const profile = await authService(request).updateProfile(
+      authRepository(request),
+      request.user.userId,
+      profileSchema.parse(request.body)
+    );
     response.json({ success: true, profile });
+  })
+);
+
+router.post(
+  '/me/change-phone',
+  requireAuth,
+  asyncHandler(async (request, response) => {
+    const { phoneNumber } = phoneChangeSchema.parse(request.body);
+    const result = await authService(request).requestPhoneChange(
+      authRepository(request),
+      request.user,
+      phoneNumber
+    );
+    response.json({ success: true, ...result });
+  })
+);
+
+router.post(
+  '/me/verify-phone-change',
+  requireAuth,
+  asyncHandler(async (request, response) => {
+    const { code } = verifyCodeOnlySchema.parse(request.body);
+    const profile = await authService(request).verifyPhoneChange(
+      authRepository(request),
+      request.user,
+      code
+    );
+    response.json({ success: true, message: 'Mobile number updated.', profile });
+  })
+);
+
+router.post(
+  '/me/change-email',
+  requireAuth,
+  asyncHandler(async (request, response) => {
+    const { email } = emailChangeSchema.parse(request.body);
+    const result = await authService(request).requestEmailChange(
+      authRepository(request),
+      request.user,
+      email
+    );
+    response.json({ success: true, ...result });
+  })
+);
+
+router.post(
+  '/me/verify-email-change',
+  requireAuth,
+  asyncHandler(async (request, response) => {
+    const { code } = verifyCodeOnlySchema.parse(request.body);
+    const profile = await authService(request).verifyEmailChange(
+      authRepository(request),
+      request.user,
+      code
+    );
+    response.json({ success: true, message: 'Email address updated.', profile });
   })
 );
 

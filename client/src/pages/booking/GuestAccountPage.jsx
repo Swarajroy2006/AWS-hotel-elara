@@ -4,7 +4,13 @@ import Button from '../../components/common/Button.jsx';
 import { ROUTES } from '../../constants/routes.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { cancelBooking, getMyBookings } from '../../services/api/bookingsService.js';
-import { updateCurrentProfile } from '../../services/api/authService.js';
+import {
+  requestEmailChange,
+  requestPhoneChange,
+  updateCurrentProfile,
+  verifyEmailChange,
+  verifyPhoneChange,
+} from '../../services/api/authService.js';
 import { formatCurrency } from '../../utils/formatters.js';
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -25,6 +31,11 @@ function GuestAccountPage() {
   const [bookings, setBookings] = useState([]);
   const [loadingBookings, setLoadingBookings] = useState(true);
   const [savingProfile, setSavingProfile] = useState(false);
+  const [pendingContact, setPendingContact] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [newPhoneNumber, setNewPhoneNumber] = useState('');
+  const [emailCode, setEmailCode] = useState('');
+  const [phoneCode, setPhoneCode] = useState('');
   const [activeBooking, setActiveBooking] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -62,8 +73,8 @@ function GuestAccountPage() {
     setNotice('');
     try {
       await updateCurrentProfile({
-        ...profile,
-        phoneNumber: profile.phoneNumber.trim() || undefined,
+        firstName: profile.firstName,
+        lastName: profile.lastName,
       });
       await refreshUser();
       setNotice('Profile saved.');
@@ -71,6 +82,40 @@ function GuestAccountPage() {
       setError(requestError.response?.data?.error?.message || 'Profile changes could not be saved.');
     } finally {
       setSavingProfile(false);
+    }
+  };
+
+  const sendContactCode = async (event, type) => {
+    event.preventDefault();
+    setError('');
+    setNotice('');
+    try {
+      const result = type === 'email'
+        ? await requestEmailChange(newEmail.trim())
+        : await requestPhoneChange(newPhoneNumber.trim());
+      setPendingContact(type);
+      setNotice(result.message);
+    } catch (requestError) {
+      setError(requestError.response?.data?.error?.message || 'A verification code could not be requested.');
+    }
+  };
+
+  const verifyContactCode = async (event, type) => {
+    event.preventDefault();
+    setError('');
+    setNotice('');
+    try {
+      if (type === 'email') await verifyEmailChange(emailCode.trim());
+      else await verifyPhoneChange(phoneCode.trim());
+      await refreshUser();
+      setPendingContact('');
+      setEmailCode('');
+      setPhoneCode('');
+      setNewEmail('');
+      setNewPhoneNumber('');
+      setNotice(type === 'email' ? 'Email address updated.' : 'Mobile number updated.');
+    } catch (requestError) {
+      setError(requestError.response?.data?.error?.message || 'The verification code could not be confirmed.');
     }
   };
 
@@ -195,14 +240,95 @@ function GuestAccountPage() {
                 className="mt-1.5 w-full rounded-sm border border-elara-forest/10 bg-elara-ivory px-3 py-2.5 text-elara-muted"
               />
             </label>
+            <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+              <label className="block text-sm text-elara-muted">
+                New email address
+                <input
+                  type="email"
+                  autoComplete="email"
+                  value={newEmail}
+                  onChange={(event) => setNewEmail(event.target.value)}
+                  className="mt-1.5 w-full rounded-sm border border-elara-forest/20 px-3 py-2.5 text-elara-dark"
+                />
+              </label>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="self-end"
+                disabled={!newEmail.trim() || savingProfile}
+                onClick={(event) => sendContactCode(event, 'email')}
+              >
+                Verify new email
+              </Button>
+            </div>
+            {pendingContact === 'email' && (
+              <form onSubmit={(event) => verifyContactCode(event, 'email')} className="grid gap-3 sm:grid-cols-[1fr_auto]">
+                <label className="block text-sm text-elara-muted">
+                  Email verification code
+                  <input
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    value={emailCode}
+                    onChange={(event) => setEmailCode(event.target.value)}
+                    className="mt-1.5 w-full rounded-sm border border-elara-forest/20 px-3 py-2.5 text-elara-dark"
+                    required
+                  />
+                </label>
+                <Button type="submit" variant="outline" size="sm" className="self-end">
+                  Confirm email
+                </Button>
+              </form>
+            )}
             <label className="block text-sm text-elara-muted">
               Phone number
               <input
                 type="tel"
                 value={profile.phoneNumber}
-                onChange={(event) => setProfile({ ...profile, phoneNumber: event.target.value })}
-                className="mt-1.5 w-full rounded-sm border border-elara-forest/20 px-3 py-2.5 text-elara-dark"
+                readOnly
+                className="mt-1.5 w-full rounded-sm border border-elara-forest/10 bg-elara-ivory px-3 py-2.5 text-elara-muted"
               />
+              <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+                <label className="block text-sm text-elara-muted">
+                  New mobile number
+                  <input
+                    type="tel"
+                    autoComplete="tel"
+                    value={newPhoneNumber}
+                    onChange={(event) => setNewPhoneNumber(event.target.value)}
+                    placeholder="+91 98765 43210"
+                    className="mt-1.5 w-full rounded-sm border border-elara-forest/20 px-3 py-2.5 text-elara-dark"
+                  />
+                </label>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="self-end"
+                  disabled={!newPhoneNumber.trim() || savingProfile}
+                  onClick={(event) => sendContactCode(event, 'phone')}
+                >
+                  Verify new mobile
+                </Button>
+              </div>
+              {pendingContact === 'phone' && (
+                <form onSubmit={(event) => verifyContactCode(event, 'phone')} className="grid gap-3 sm:grid-cols-[1fr_auto]">
+                  <label className="block text-sm text-elara-muted">
+                    Mobile verification code
+                    <input
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      value={phoneCode}
+                      onChange={(event) => setPhoneCode(event.target.value)}
+                      className="mt-1.5 w-full rounded-sm border border-elara-forest/20 px-3 py-2.5 text-elara-dark"
+                      required
+                    />
+                  </label>
+                  <Button type="submit" variant="outline" size="sm" className="self-end">
+                    Confirm mobile
+                  </Button>
+                </form>
+              )}
             </label>
             <Button type="submit" variant="primary" size="md" disabled={savingProfile}>
               {savingProfile ? 'Saving…' : 'Save profile'}

@@ -1,55 +1,58 @@
-# AWS setup
+# AWS and delivery setup
 
 ## DynamoDB and S3
 
-The repository includes [dynamodb-s3.yml](./dynamodb-s3.yml). It creates:
+The repository includes [dynamodb-s3.yml](./dynamodb-s3.yml). It creates the existing single-table layout (`hotel-elara-main`, `PK`/`SK`, `GSI1`, `GSI2`), enables server-side encryption, point-in-time recovery, and TTL cleanup on the numeric `ttl` attribute, and creates a private S3 room-image bucket. Auth entities are additional item types in this same table; no new table, key schema, or index is required.
 
-- `hotel-elara-main`, on-demand DynamoDB table, primary keys `PK`/`SK`, `GSI1`, `GSI2`, server-side encryption, and point-in-time recovery.
-- A private S3 room-image bucket with public access blocked, owner-enforced ownership, AES-256 default encryption, and a 30-day noncurrent-version lifecycle policy.
-
-Deploy with the AWS CLI:
+Deploy or update the data stack with the AWS CLI:
 
 ```powershell
 aws cloudformation deploy --template-file docs/aws/dynamodb-s3.yml --stack-name hotel-elara-data --region $env:AWS_REGION
 aws cloudformation describe-stacks --stack-name hotel-elara-data --region $env:AWS_REGION --query "Stacks[0].Outputs"
 ```
 
-Set the returned bucket name in `S3_BUCKET_NAME`. Set `DYNAMODB_TABLE_NAME=hotel-elara-main`, `AWS_REGION`, and `DATA_STORE=dynamodb`. The template provisions data resources only, not a compute role or user pool.
+Set the returned bucket name in `S3_BUCKET_NAME`, plus `DYNAMODB_TABLE_NAME=hotel-elara-main`, `AWS_REGION`, and `DATA_STORE=dynamodb`. The template provisions data resources only, not a compute role or IAM identity.
 
-Run the API on a role with least-privilege access:
+Run the API on a least-privilege role:
 
-- DynamoDB table and indexes: `dynamodb:GetItem`, `PutItem`, `UpdateItem`, `BatchGetItem`, `Query`, `TransactWriteItems`.
-- `arn:aws:s3:::<bucket>/room-images/*`: `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject`.
-- Cognito user-pool user operations: allow only the actions needed by the server's signup, confirmation, sign-in, refresh/revoke, password recovery, profile read, and profile update flows.
+- DynamoDB table and indexes: `dynamodb:GetItem`, `PutItem`, `UpdateItem`, `DeleteItem`, `BatchGetItem`, `Query`, and `TransactWriteItems`.
+- `arn:aws:s3:::<bucket>/room-images/*`: `s3:PutObject`, `s3:GetObject`, and `s3:DeleteObject`.
 
 Use AWS IAM roles in hosted environments and an AWS SSO/default credential chain locally. Never copy credentials into source or a Vite environment variable.
 
-## Cognito
+## Authentication configuration
 
-Create a Cognito User Pool in the same AWS region. Configure email as the sign-in/verification method, collect `given_name` and `family_name`, and enable self-service guest sign-up. Configure an app client that supports `USER_PASSWORD_AUTH` and refresh-token authentication. The server may use a confidential app client; if it has a client secret, put that secret only in `COGNITO_APP_CLIENT_SECRET` on the API server.
+Create a strong random `AUTH_HMAC_SECRET` (at least 32 bytes) and `ADMIN_BOOTSTRAP_TOKEN` (at least 32 bytes) on the API server. Keep both out of source control and frontend variables. After SMTP is configured, provision a verified, active guest account, then send the one-time token to `POST /api/auth/bootstrap-admin` with that account's email. The database conditionally permits only the first promotion. Remove the bootstrap token from the runtime environment after provisioning.
 
-Set:
+Configure these server-only SMTP variables for Nodemailer:
 
-- `COGNITO_USER_POOL_ID`
-- `COGNITO_APP_CLIENT_ID`
-- Optional `COGNITO_APP_CLIENT_SECRET`
-- `COGNITO_ADMIN_GROUP=Admins` (or another group name in the server environment)
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`
+- `SMTP_USER`, `SMTP_PASS`
+- `SMTP_FROM`, `SMTP_FROM_NAME`
 
-Create the configured Cognito group manually and add staff accounts through a trusted operator workflow. This application exposes no admin registration or role-promotion endpoint. Cognito access tokens must contain the groups claim for the selected user pool/client configuration.
+Use a provider account authorized to send from `SMTP_FROM`. Email delivery is not considered successful unless Nodemailer reports an accepted recipient. Keep credentials in the deployment secret manager or server environment.
 
-The server validates access token signature, issuer, client ID, token use, and expiry using the Cognito JWKS. It sets access/refresh tokens in HTTP-only same-site cookies and uses the Cognito refresh-token flow. Password login requires the app-client flow to be enabled; MFA/challenge sign-in is not implemented.
+## DLT mobile delivery
+
+Live mobile delivery remains pending until the chosen Indian DLT provider's official integration guide and credentials are available. Configure `SMS_API_BASE_URL`, `SMS_API_KEY`, `SMS_SENDER_ID`, `SMS_ENTITY_ID`, and `SMS_TEMPLATE_ID` only after confirming the approved sender, entity ID, template ID, exact request schema, authentication method, response/error format, idempotency/retry policy, and timeout requirements. The current provider-independent adapter intentionally does not invent an HTTP request or claim that SMS was sent.
+
+Set `SMS_ENABLED=true` only after a provider adapter is implemented against that documentation and delivery/error behavior is tested with the provider's sandbox. The application-side adapter contract requires an abortable `sendOtp` operation that returns `{ accepted: true, reference: "<provider request reference>" }` only after the provider confirms acceptance. It applies a 10-second timeout, maps provider throttling, and stores the safe request reference on the challenge. Automatic retries are intentionally disabled until the provider documents idempotency; retrying a non-idempotent send could deliver duplicate OTPs.
+
+## Existing accounts and bookings
+
+Export only permitted profile fields from the existing identity source into an operator-controlled JSON file. Run `node scripts/import-user-profiles.js <path-to-export.json>` from the `server` directory with `DATA_STORE=dynamodb` and the API's IAM role available. The file must contain records with `sub`, `email`, and optional `firstName`, `lastName`, `phoneNumber`. The importer preserves `sub` as `userId`, sets the account to `PASSWORD_RESET_REQUIRED`, clears verification, assigns `GUEST`, and does not import password material or change bookings. Users must reset passwords and reverify; conflicting profiles stop the import for operator review. Keep the export secure and delete it according to your data-retention policy after reconciliation.
 
 ## S3 image handling
 
 The API accepts one room image at a time through `POST /api/admin/rooms/:roomId/images` as multipart field `image`. Allowed MIME types are JPEG, PNG, and WebP; the server checks file signatures and enforces `S3_UPLOAD_MAX_BYTES` (default 5 MiB). The API stores only S3 keys and metadata in the room record, and returns short-lived presigned read URLs. It does not expose AWS credentials or public bucket access.
 
-Uploads require the Cognito admin group. If an S3 upload succeeds but DynamoDB metadata fails, the API attempts to delete the orphaned object. If cleanup also fails, it reports an explicit error and logs the key for operator cleanup. Delete removes the S3 object first and then the DynamoDB reference; retry is safe if the metadata write fails.
+If an S3 upload succeeds but DynamoDB metadata fails, the API attempts to delete the orphaned object. If cleanup also fails, it reports an explicit error and logs safe metadata for operator cleanup.
 
 ## Deployment checks
 
 - Use HTTPS and set `NODE_ENV=production`.
-- Use `DATA_STORE=dynamodb`; production refuses the memory repository.
-- Set exact `CLIENT_ORIGINS`, table, bucket, pool, and app-client values.
-- Assign an IAM role to the API runtime and verify CloudWatch logging/alerts.
-- Enable backups and review table/bucket retention according to operational policy.
-- Validate the Cognito, DynamoDB, and S3 workflows in a non-production AWS account before production.
+- Set `DATA_STORE=dynamodb`; production refuses the memory repository.
+- Set exact `CLIENT_ORIGINS`, table, bucket, auth HMAC secret, SMTP settings, and runtime IAM role.
+- Keep sessions/OTP expiry checks in application code; DynamoDB TTL is eventual cleanup only.
+- Validate DynamoDB transactions and S3 image handling in a non-production AWS environment.
+- Never delete any pre-existing identity-service resources as part of this application migration. Resource deletion requires separate explicit approval.

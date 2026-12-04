@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto';
 import {
   BatchGetCommand,
+  DeleteCommand,
   GetCommand,
   PutCommand,
   QueryCommand,
@@ -33,6 +35,15 @@ async function queryAll(params) {
 
 function isConditionalFailure(error) {
   return ['ConditionalCheckFailedException', 'TransactionCanceledException'].includes(error.name);
+}
+
+function contactHash(value) {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+function conditionalAppError(error, message, code) {
+  if (isConditionalFailure(error)) throw new AppError(409, message, code);
+  throw error;
 }
 
 export class DynamoRepository {
@@ -186,7 +197,7 @@ export class DynamoRepository {
             ...booking,
             PK: `BOOKING#${booking.bookingId}`,
             SK: 'META',
-            GSI1PK: `USER#${booking.userSub}`,
+            GSI1PK: `USER#${booking.userId || booking.userSub}`,
             GSI1SK: `${booking.createdAt}#${booking.bookingId}`,
             GSI2PK: 'BOOKINGS',
             GSI2SK: `${booking.createdAt}#${booking.bookingId}`,
@@ -235,14 +246,15 @@ export class DynamoRepository {
     return result.Item || null;
   }
 
-  async listBookings({ userSub, limit = 100 } = {}) {
+  async listBookings({ userId, userSub, limit = 100 } = {}) {
+    const ownerId = userId || userSub;
     const result = await queryAll(
-      userSub
+      ownerId
         ? {
             TableName: tableName,
             IndexName: guestBookingsIndex,
             KeyConditionExpression: 'GSI1PK = :user',
-            ExpressionAttributeValues: { ':user': `USER#${userSub}` },
+            ExpressionAttributeValues: { ':user': `USER#${ownerId}` },
             ScanIndexForward: false,
           }
         : {
@@ -320,5 +332,531 @@ export class DynamoRepository {
       })
     );
     return result.Attributes;
+  }
+
+  async createUser(user) {
+    const emailKey = `UNIQUE#EMAIL#${contactHash(user.normalizedEmail)}`;
+    const phoneKey = user.normalizedPhoneNumber
+      ? `UNIQUE#PHONE#${contactHash(user.normalizedPhoneNumber)}`
+      : null;
+    const existingEmail = await dynamoDocumentClient.send(
+      new GetCommand({ TableName: tableName, Key: { PK: emailKey, SK: 'CONTACT' } })
+    );
+    if (existingEmail.Item) {
+      throw new AppError(409, 'An account already uses this email address.', 'EMAIL_ALREADY_REGISTERED');
+    }
+    if (phoneKey) {
+      const existingPhone = await dynamoDocumentClient.send(
+        new GetCommand({ TableName: tableName, Key: { PK: phoneKey, SK: 'CONTACT' } })
+      );
+      if (existingPhone.Item) {
+        throw new AppError(409, 'An account already uses this phone number.', 'PHONE_ALREADY_REGISTERED');
+      }
+    }
+
+    const now = user.createdAt;
+    const TransactItems = [
+      {
+        Put: {
+          TableName: tableName,
+          Item: { ...user, PK: `USER#${user.userId}`, SK: 'META' },
+          ConditionExpression: 'attribute_not_exists(PK)',
+        },
+      },
+      {
+        Put: {
+          TableName: tableName,
+          Item: { PK: emailKey, SK: 'CONTACT', userId: user.userId, createdAt: now },
+          ConditionExpression: 'attribute_not_exists(PK)',
+        },
+      },
+      ...(phoneKey
+        ? [{
+            Put: {
+              TableName: tableName,
+              Item: { PK: phoneKey, SK: 'CONTACT', userId: user.userId, createdAt: now },
+              ConditionExpression: 'attribute_not_exists(PK)',
+            },
+          }]
+        : []),
+    ];
+
+    try {
+      await dynamoDocumentClient.send(new TransactWriteCommand({ TransactItems }));
+      return user;
+    } catch (error) {
+      if (!isConditionalFailure(error)) throw error;
+      const emailOwner = await this.getUserByEmail(user.normalizedEmail);
+      if (emailOwner) {
+        throw new AppError(409, 'An account already uses this email address.', 'EMAIL_ALREADY_REGISTERED');
+      }
+      const phoneOwner = phoneKey ? await this.getUserByPhone(user.normalizedPhoneNumber) : null;
+      if (phoneOwner) {
+        throw new AppError(409, 'An account already uses this phone number.', 'PHONE_ALREADY_REGISTERED');
+      }
+      throw new AppError(409, 'An account with this identifier already exists.', 'USER_ALREADY_REGISTERED');
+    }
+  }
+
+  async getUserById(userId) {
+    const result = await dynamoDocumentClient.send(
+      new GetCommand({
+        TableName: tableName,
+        Key: { PK: `USER#${userId}`, SK: 'META' },
+        ConsistentRead: true,
+      })
+    );
+    return result.Item || null;
+  }
+
+  async getUserByEmail(normalizedEmail) {
+    return this.getUserByContact('EMAIL', normalizedEmail);
+  }
+
+  async getUserByPhone(normalizedPhoneNumber) {
+    return this.getUserByContact('PHONE', normalizedPhoneNumber);
+  }
+
+  async getUserByContact(type, value) {
+    const result = await dynamoDocumentClient.send(
+      new GetCommand({
+        TableName: tableName,
+        Key: { PK: `UNIQUE#${type}#${contactHash(value)}`, SK: 'CONTACT' },
+        ConsistentRead: true,
+      })
+    );
+    return result.Item ? this.getUserById(result.Item.userId) : null;
+  }
+
+  async updateUser(userId, updates, { incrementAuthVersion = false } = {}) {
+    const names = {};
+    const values = {};
+    const assignments = [];
+    Object.entries(updates).forEach(([key, value], index) => {
+      names[`#field${index}`] = key;
+      values[`:value${index}`] = value;
+      assignments.push(`#field${index} = :value${index}`);
+    });
+    if (incrementAuthVersion) {
+      names['#authVersion'] = 'authVersion';
+      values[':zero'] = 0;
+      values[':one'] = 1;
+      assignments.push('#authVersion = if_not_exists(#authVersion, :zero) + :one');
+    }
+    const result = await dynamoDocumentClient.send(
+      new UpdateCommand({
+        TableName: tableName,
+        Key: { PK: `USER#${userId}`, SK: 'META' },
+        UpdateExpression: `SET ${assignments.join(', ')}`,
+        ConditionExpression: 'attribute_exists(PK)',
+        ExpressionAttributeNames: names,
+        ExpressionAttributeValues: values,
+        ReturnValues: 'ALL_NEW',
+      })
+    );
+    return result.Attributes;
+  }
+
+  async createOtpChallenge(challenge, cooldownCutoffEpoch) {
+    try {
+      await dynamoDocumentClient.send(
+        new PutCommand({
+          TableName: tableName,
+          Item: {
+            ...challenge,
+            PK: `OTP#${challenge.userId}`,
+            SK: `${challenge.purpose}#${challenge.channel}`,
+            ttl: challenge.expiresAtEpoch,
+          },
+          ConditionExpression:
+            'attribute_not_exists(issuedAtEpoch) OR issuedAtEpoch <= :cutoff OR expiresAtEpoch <= :now',
+          ExpressionAttributeValues: {
+            ':cutoff': cooldownCutoffEpoch,
+            ':now': challenge.issuedAtEpoch,
+          },
+        })
+      );
+    } catch (error) {
+      if (isConditionalFailure(error)) {
+        throw new AppError(429, 'Please wait before requesting another verification code.', 'OTP_RESEND_COOLDOWN');
+      }
+      throw error;
+    }
+  }
+
+  async getOtpChallenge(userId, purpose, channel) {
+    const result = await dynamoDocumentClient.send(
+      new GetCommand({
+        TableName: tableName,
+        Key: { PK: `OTP#${userId}`, SK: `${purpose}#${channel}` },
+        ConsistentRead: true,
+      })
+    );
+    return result.Item || null;
+  }
+
+  async discardOtpChallenge({ userId, purpose, channel, challengeId }) {
+    try {
+      await dynamoDocumentClient.send(
+        new DeleteCommand({
+          TableName: tableName,
+          Key: { PK: `OTP#${userId}`, SK: `${purpose}#${channel}` },
+          ConditionExpression: 'challengeId = :challengeId',
+          ExpressionAttributeValues: { ':challengeId': challengeId },
+        })
+      );
+    } catch (error) {
+      if (!isConditionalFailure(error)) throw error;
+    }
+  }
+
+  async recordOtpDeliveryReference({ userId, purpose, channel, challengeId, reference }) {
+    try {
+      await dynamoDocumentClient.send(
+        new UpdateCommand({
+          TableName: tableName,
+          Key: { PK: `OTP#${userId}`, SK: `${purpose}#${channel}` },
+          UpdateExpression: 'SET providerReference = :reference',
+          ConditionExpression: 'challengeId = :challengeId AND attribute_not_exists(consumedAt)',
+          ExpressionAttributeValues: {
+            ':reference': String(reference).slice(0, 256),
+            ':challengeId': challengeId,
+          },
+        })
+      );
+    } catch (error) {
+      if (isConditionalFailure(error)) {
+        throw new AppError(409, 'The verification challenge is no longer available.', 'OTP_INVALID');
+      }
+      throw error;
+    }
+  }
+
+  async incrementOtpAttempts({ userId, purpose, channel, challengeId, nowEpoch, maxAttempts }) {
+    try {
+      const result = await dynamoDocumentClient.send(
+        new UpdateCommand({
+          TableName: tableName,
+          Key: { PK: `OTP#${userId}`, SK: `${purpose}#${channel}` },
+          UpdateExpression: 'ADD attempts :one',
+          ConditionExpression:
+            'challengeId = :challengeId AND expiresAtEpoch > :now AND attempts < :max AND attribute_not_exists(consumedAt)',
+          ExpressionAttributeValues: {
+            ':one': 1,
+            ':challengeId': challengeId,
+            ':now': nowEpoch,
+            ':max': maxAttempts,
+          },
+          ReturnValues: 'ALL_NEW',
+        })
+      );
+      return result.Attributes;
+    } catch (error) {
+      if (isConditionalFailure(error)) {
+        throw new AppError(400, 'The verification code is invalid or expired.', 'OTP_INVALID');
+      }
+      throw error;
+    }
+  }
+
+  async consumeOtpChallenge({
+    userId,
+    purpose,
+    channel,
+    challengeId,
+    otpHash,
+    nowEpoch,
+    maxAttempts,
+    updates = {},
+    incrementAuthVersion = false,
+  }) {
+    const challengeNames = { '#consumedAt': 'consumedAt' };
+    const challengeValues = {
+      ':now': nowEpoch,
+      ':nowIso': new Date(nowEpoch * 1000).toISOString(),
+      ':challengeId': challengeId,
+      ':otpHash': otpHash,
+      ':max': maxAttempts,
+      ':ttl': nowEpoch,
+    };
+    const userNames = {};
+    const userValues = { ':userNowIso': new Date(nowEpoch * 1000).toISOString() };
+    const userAssignments = [];
+    Object.entries(updates).forEach(([key, value], index) => {
+      userNames[`#userField${index}`] = key;
+      userValues[`:userValue${index}`] = value;
+      userAssignments.push(`#userField${index} = :userValue${index}`);
+    });
+    userAssignments.push('#userUpdatedAt = :userNowIso');
+    userNames['#userUpdatedAt'] = 'updatedAt';
+    if (incrementAuthVersion) {
+      userNames['#authVersion'] = 'authVersion';
+      userValues[':zero'] = 0;
+      userValues[':one'] = 1;
+      userAssignments.push('#authVersion = if_not_exists(#authVersion, :zero) + :one');
+    }
+
+    try {
+      await dynamoDocumentClient.send(
+        new TransactWriteCommand({
+          TransactItems: [
+            {
+              Update: {
+                TableName: tableName,
+                Key: { PK: `OTP#${userId}`, SK: `${purpose}#${channel}` },
+                UpdateExpression: 'SET #consumedAt = :nowIso, ttl = :ttl',
+                ConditionExpression:
+                  'challengeId = :challengeId AND otpHash = :otpHash AND expiresAtEpoch > :now AND attempts < :max AND attribute_not_exists(consumedAt)',
+                ExpressionAttributeNames: challengeNames,
+                ExpressionAttributeValues: challengeValues,
+              },
+            },
+            {
+              Update: {
+                TableName: tableName,
+                Key: { PK: `USER#${userId}`, SK: 'META' },
+                UpdateExpression: `SET ${userAssignments.join(', ')}`,
+                ConditionExpression: 'attribute_exists(PK)',
+                ExpressionAttributeNames: userNames,
+                ExpressionAttributeValues: userValues,
+              },
+            },
+          ],
+        })
+      );
+    } catch (error) {
+      if (isConditionalFailure(error)) {
+        throw new AppError(400, 'The verification code is invalid or expired.', 'OTP_INVALID');
+      }
+      throw error;
+    }
+    return this.getUserById(userId);
+  }
+
+  async consumeContactChange({
+    userId,
+    purpose,
+    channel,
+    challengeId,
+    otpHash,
+    nowEpoch,
+    maxAttempts,
+    contactType,
+    value,
+    normalizedValue,
+    accountStatus,
+  }) {
+    const user = await this.getUserById(userId);
+    if (!user) throw new AppError(400, 'The verification code is invalid or expired.', 'OTP_INVALID');
+    const emailChange = contactType === 'email';
+    const oldNormalized = emailChange ? user.normalizedEmail : user.normalizedPhoneNumber;
+    const contactKey = `UNIQUE#${emailChange ? 'EMAIL' : 'PHONE'}#`;
+    const oldLockKey = `${contactKey}${contactHash(oldNormalized)}`;
+    const newLockKey = `${contactKey}${contactHash(normalizedValue)}`;
+    const nowIso = new Date(nowEpoch * 1000).toISOString();
+    const TransactItems = [
+      {
+        Put: {
+          TableName: tableName,
+          Item: {
+            PK: newLockKey,
+            SK: 'CONTACT',
+            userId,
+            createdAt: nowIso,
+          },
+          ConditionExpression: 'attribute_not_exists(PK)',
+        },
+      },
+      {
+        Delete: {
+          TableName: tableName,
+          Key: { PK: oldLockKey, SK: 'CONTACT' },
+          ConditionExpression: 'userId = :userId',
+          ExpressionAttributeValues: { ':userId': userId },
+        },
+      },
+      {
+        Update: {
+          TableName: tableName,
+          Key: { PK: `OTP#${userId}`, SK: `${purpose}#${channel}` },
+          UpdateExpression: 'SET consumedAt = :nowIso, ttl = :now',
+          ConditionExpression:
+            'challengeId = :challengeId AND otpHash = :otpHash AND expiresAtEpoch > :now AND attempts < :max AND attribute_not_exists(consumedAt)',
+          ExpressionAttributeValues: {
+            ':now': nowEpoch,
+            ':nowIso': nowIso,
+            ':challengeId': challengeId,
+            ':otpHash': otpHash,
+            ':max': maxAttempts,
+          },
+        },
+      },
+      {
+        Update: {
+          TableName: tableName,
+          Key: { PK: `USER#${userId}`, SK: 'META' },
+          UpdateExpression: emailChange
+            ? 'SET email = :value, normalizedEmail = :normalized, emailVerified = :verified, accountStatus = :status, updatedAt = :nowIso'
+            : 'SET phoneNumber = :value, normalizedPhoneNumber = :normalized, phoneVerified = :verified, accountStatus = :status, updatedAt = :nowIso',
+          ConditionExpression: 'attribute_exists(PK) AND accountStatus = :active',
+          ExpressionAttributeValues: {
+            ':value': value,
+            ':normalized': normalizedValue,
+            ':verified': true,
+            ':status': accountStatus,
+            ':nowIso': nowIso,
+            ':active': 'ACTIVE',
+          },
+        },
+      },
+    ];
+    try {
+      await dynamoDocumentClient.send(new TransactWriteCommand({ TransactItems }));
+    } catch (error) {
+      if (isConditionalFailure(error)) {
+        throw new AppError(409, 'That contact detail is already in use or the verification has expired.', 'CONTACT_CHANGE_CONFLICT');
+      }
+      throw error;
+    }
+    return this.getUserById(userId);
+  }
+
+  async createSession(session) {
+    await dynamoDocumentClient.send(
+      new PutCommand({
+        TableName: tableName,
+        Item: {
+          ...session,
+          PK: `SESSION#${session.tokenHash}`,
+          SK: 'META',
+          ttl: session.expiresAtEpoch,
+        },
+        ConditionExpression: 'attribute_not_exists(PK)',
+      })
+    );
+    return session;
+  }
+
+  async getSession(tokenHash) {
+    const result = await dynamoDocumentClient.send(
+      new GetCommand({
+        TableName: tableName,
+        Key: { PK: `SESSION#${tokenHash}`, SK: 'META' },
+        ConsistentRead: true,
+      })
+    );
+    return result.Item || null;
+  }
+
+  async touchSession(tokenHash, lastActivityAt) {
+    try {
+      const result = await dynamoDocumentClient.send(
+        new UpdateCommand({
+          TableName: tableName,
+          Key: { PK: `SESSION#${tokenHash}`, SK: 'META' },
+          UpdateExpression: 'SET lastActivityAt = :lastActivityAt',
+          ConditionExpression: 'attribute_exists(PK) AND attribute_not_exists(revokedAt) AND expiresAtEpoch > :now',
+          ExpressionAttributeValues: {
+            ':lastActivityAt': lastActivityAt,
+            ':now': Math.floor(Date.now() / 1000),
+          },
+          ReturnValues: 'ALL_NEW',
+        })
+      );
+      return result.Attributes;
+    } catch (error) {
+      if (isConditionalFailure(error)) return null;
+      throw error;
+    }
+  }
+
+  async revokeSession(tokenHash, revokedAt) {
+    try {
+      await dynamoDocumentClient.send(
+        new UpdateCommand({
+          TableName: tableName,
+          Key: { PK: `SESSION#${tokenHash}`, SK: 'META' },
+          UpdateExpression: 'SET revokedAt = if_not_exists(revokedAt, :revokedAt)',
+          ConditionExpression: 'attribute_exists(PK)',
+          ExpressionAttributeValues: { ':revokedAt': revokedAt },
+        })
+      );
+    } catch (error) {
+      if (!isConditionalFailure(error)) throw error;
+    }
+  }
+
+  async recordFailedLogin(userId, { maxAttempts, lockoutSeconds, nowEpoch }) {
+    const result = await dynamoDocumentClient.send(
+      new UpdateCommand({
+        TableName: tableName,
+        Key: { PK: `USER#${userId}`, SK: 'META' },
+        UpdateExpression: 'SET failedLoginAttempts = if_not_exists(failedLoginAttempts, :zero) + :one',
+        ConditionExpression: 'attribute_exists(PK)',
+        ExpressionAttributeValues: { ':zero': 0, ':one': 1 },
+        ReturnValues: 'ALL_NEW',
+      })
+    );
+    if (result.Attributes.failedLoginAttempts >= maxAttempts) {
+      await this.updateUser(userId, { lockedUntilEpoch: nowEpoch + lockoutSeconds });
+    }
+  }
+
+  async clearFailedLogin(userId) {
+    await dynamoDocumentClient.send(
+      new UpdateCommand({
+        TableName: tableName,
+        Key: { PK: `USER#${userId}`, SK: 'META' },
+        UpdateExpression: 'SET failedLoginAttempts = :zero REMOVE lockedUntilEpoch',
+        ConditionExpression: 'attribute_exists(PK)',
+        ExpressionAttributeValues: { ':zero': 0 },
+      })
+    );
+  }
+
+  async promoteFirstAdmin(userId) {
+    try {
+      await dynamoDocumentClient.send(
+        new TransactWriteCommand({
+          TransactItems: [
+            {
+              Put: {
+                TableName: tableName,
+                Item: {
+                  PK: 'SYSTEM#AUTH',
+                  SK: 'ADMIN_BOOTSTRAP',
+                  completedAt: new Date().toISOString(),
+                },
+                ConditionExpression: 'attribute_not_exists(PK)',
+              },
+            },
+            {
+              Update: {
+                TableName: tableName,
+                Key: { PK: `USER#${userId}`, SK: 'META' },
+                UpdateExpression: 'SET #role = :admin, updatedAt = :now, authVersion = if_not_exists(authVersion, :zero) + :one',
+                ConditionExpression: 'role = :guest AND emailVerified = :verified AND accountStatus = :active',
+                ExpressionAttributeNames: { '#role': 'role' },
+                ExpressionAttributeValues: {
+                  ':admin': 'ADMIN',
+                  ':guest': 'GUEST',
+                  ':verified': true,
+                  ':active': 'ACTIVE',
+                  ':now': new Date().toISOString(),
+                  ':zero': 0,
+                  ':one': 1,
+                },
+              },
+            },
+          ],
+        })
+      );
+    } catch (error) {
+      if (isConditionalFailure(error)) {
+        throw new AppError(409, 'Administrator bootstrap is unavailable or already completed.', 'ADMIN_BOOTSTRAP_CLOSED');
+      }
+      throw error;
+    }
+    return this.getUserById(userId);
   }
 }

@@ -193,7 +193,7 @@ export async function removeRoomImage(repository, roomId, key) {
   return { deleted: true };
 }
 
-export async function createBooking(repository, { roomId, checkIn, checkOut, guests, userSub, profile }) {
+export async function createBooking(repository, { roomId, checkIn, checkOut, guests, userId, userSub, profile }) {
   const nights = getNights(checkIn, checkOut);
   const room = await repository.getRoom(roomId);
   if (!room || room.status !== 'ACTIVE') throw new AppError(404, 'Room not found.', 'ROOM_NOT_FOUND');
@@ -208,7 +208,7 @@ export async function createBooking(repository, { roomId, checkIn, checkOut, gue
   const createdAt = new Date().toISOString();
   const booking = {
     bookingId: randomUUID(),
-    userSub,
+    userId: userId || userSub,
     guest: {
       email: profile?.email || '',
       firstName: profile?.firstName || '',
@@ -237,7 +237,7 @@ export async function listBookings(repository, options) {
 
 export async function getGuestBooking(repository, bookingId, userSub) {
   const booking = await repository.getBooking(bookingId);
-  if (!booking || booking.userSub !== userSub) {
+  if (!booking || (booking.userId || booking.userSub) !== userSub) {
     throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
   }
   return booking;
@@ -245,7 +245,7 @@ export async function getGuestBooking(repository, bookingId, userSub) {
 
 export async function cancelBooking(repository, bookingId, userSub, { admin = false } = {}) {
   const booking = await repository.getBooking(bookingId);
-  if (!booking || (!admin && booking.userSub !== userSub)) {
+  if (!booking || (!admin && (booking.userId || booking.userSub) !== userSub)) {
     throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
   }
   if (booking.status === 'CANCELLED') return booking;

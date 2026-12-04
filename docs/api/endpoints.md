@@ -2,23 +2,30 @@
 
 Base path: `/api`. Successful responses use `{ "success": true, ... }`; errors use `{ "success": false, "error": { "code", "message", "fields?" } }`. Validation errors are HTTP 400, unauthenticated calls are 401, missing admin role is 403, unavailable/conflicting reservations are 409, absent resources are 404, and unconfigured cloud services are 503. Internal exceptions and stack traces are not returned.
 
-Authentication uses HTTP-only same-site cookies. “Guest” means a verified Cognito access token. “Admin” means that token also contains the configured Cognito group. The browser never supplies trusted role claims.
+Authentication uses opaque, HTTP-only same-site session cookies backed by DynamoDB. Authenticated state-changing requests require the session-bound `elara_csrf` cookie value in the `X-CSRF-Token` header and an allowed `Origin`. The browser never supplies trusted role claims.
 
 ## Health and authentication
 
 | Method / URL | Access | Request | Result |
 |---|---|---|---|
 | `GET /health` | Public | — | API liveness and configured data-store mode; does not assert cloud connectivity |
-| `POST /auth/register` | Public, rate-limited | `{ firstName, lastName, email, password }` | Cognito guest signup; verification required |
-| `POST /auth/confirm` | Public, rate-limited | `{ email, code }` | Confirms guest signup |
-| `POST /auth/login` | Public, rate-limited | `{ email, password }` | Starts Cognito password flow and sets HTTP-only session cookies |
-| `POST /auth/admin-login` | Public, rate-limited | `{ email, password }` | Starts the same Cognito flow; sets cookies only after verifying membership in the configured admin group |
-| `POST /auth/refresh` | Refresh cookie, rate-limited | — | Rotates the access cookie using the refresh cookie |
-| `POST /auth/logout` | Public | — | Revokes refresh token where configured and clears cookies |
-| `POST /auth/forgot-password` | Public, rate-limited | `{ email }` | Begins Cognito recovery; message does not reveal whether account exists |
-| `POST /auth/reset-password` | Public, rate-limited | `{ email, code, newPassword }` | Completes password reset |
-| `GET /auth/me` | Optional session | — | `{ authenticated, profile, groups, isAdmin }` |
-| `PATCH /auth/me` | Guest | `{ firstName?, lastName?, phoneNumber? }` | Updates permitted Cognito profile attributes; email/role cannot be changed here |
+| `POST /auth/register` | Public, rate-limited | `{ firstName, lastName, email, phoneNumber, password }` | Creates a GUEST account and sends verification challenges; returns delivery errors rather than claiming success |
+| `POST /auth/verify-email` (`/auth/confirm` alias) | Public, rate-limited | `{ email, code }` | Verifies and consumes the email OTP |
+| `POST /auth/verify-phone` (`/auth/verify-mobile` alias) | Public, rate-limited | `{ email, code }` | Verifies and consumes the mobile OTP |
+| `POST /auth/resend-email-otp` | Public, rate-limited | `{ email }` | Resends an email verification challenge with a generic response |
+| `POST /auth/resend-mobile-otp` | Public, rate-limited | `{ email }` | Resends a mobile verification challenge with a generic response |
+| `POST /auth/login` | Public, rate-limited | `{ email, password }` | Verifies Argon2id password and account status, then sets HTTP-only session and CSRF cookies |
+| `POST /auth/admin-login` | Public, rate-limited | `{ email, password }` | Same foundation; only a DynamoDB account with role `ADMIN` can sign in |
+| `POST /auth/refresh` | Authenticated session + CSRF | — | Rotates the opaque session and revokes the prior session |
+| `POST /auth/logout` | Public, allowed Origin | — | Revokes the presented session and clears cookies |
+| `POST /auth/forgot-password` | Public, rate-limited | `{ email }` | Starts recovery without disclosing whether the account exists |
+| `POST /auth/reset-password` | Public, rate-limited | `{ email, code, newPassword }` | Consumes the recovery OTP, changes the password, and invalidates prior sessions |
+| `POST /auth/change-password` | Guest + CSRF | `{ currentPassword, newPassword }` | Changes password and invalidates prior sessions |
+| `POST /auth/bootstrap-admin` | Public, one-time bootstrap token | `{ email, token }` | Promotes one verified active account to the initial ADMIN |
+| `GET /auth/me` | Optional session | — | `{ authenticated, profile, isAdmin }` |
+| `PATCH /auth/me` | Guest + CSRF | `{ firstName?, lastName? }` | Updates profile fields only; role and contacts cannot be changed here |
+| `POST /auth/me/change-email` / `POST /auth/me/change-phone` | Guest + CSRF | New `email` or `phoneNumber` | Sends a verification challenge to the new contact |
+| `POST /auth/me/verify-email-change` / `POST /auth/me/verify-phone-change` | Guest + CSRF | `{ code }` | Verifies the new contact and atomically swaps its unique-contact lock |
 
 ## Public rooms
 
@@ -43,7 +50,7 @@ All booking endpoints require a guest session. Booking request fields are `roomI
 
 ## Admin
 
-All admin endpoints require a verified access token in the configured Cognito group.
+All admin endpoints require an unexpired, non-revoked session and the account's server-loaded DynamoDB role to be `ADMIN`.
 
 | Method / URL | Request | Result |
 |---|---|---|
@@ -63,4 +70,4 @@ No payment endpoint or payment integration exists. Admin transitions and booking
 
 ## Rate limits and validation
 
-Authentication requests are limited to 10 attempts per IP per 15 minutes. Guest booking creation is limited to 20 per IP per hour. Room image uploads are limited to 30 per IP per hour and capped by configured file size. All request bodies and query filters are validated server-side; status changes are allowlisted.
+Authentication requests are limited to 10 attempts per IP per 15 minutes; OTP endpoints have an additional IP limit, per-account resend cooldown, expiry, and attempt cap. Guest booking creation is limited to 20 per IP per hour. Room image uploads are limited to 30 per IP per hour and capped by configured file size. All request bodies and query filters are validated server-side; status changes are allowlisted.

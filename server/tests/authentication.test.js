@@ -1,343 +1,395 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHmac } from 'node:crypto';
+import { createHash } from 'node:crypto';
 
 process.env.NODE_ENV = 'test';
 process.env.DATA_STORE = 'memory';
-process.env.AWS_REGION = 'ap-south-1';
-process.env.COGNITO_USER_POOL_ID = 'ap-south-1_TestPool';
-process.env.COGNITO_APP_CLIENT_ID = 'hotel-elara-test-client';
-process.env.COGNITO_APP_CLIENT_SECRET = 'test-only-client-secret';
-process.env.COGNITO_ADMIN_GROUP = 'Admins';
+process.env.CLIENT_ORIGINS = 'http://localhost:5173';
+process.env.AUTH_HMAC_SECRET = 'test-auth-hmac-secret-0123456789abcdef';
+process.env.ADMIN_BOOTSTRAP_TOKEN = 'test-admin-bootstrap-token-0123456789';
+process.env.SMS_ENABLED = 'true';
 
 const { createApp } = await import('../src/app.js');
-const { cognitoClient } = await import('../src/config/aws.config.js');
-const { environment } = await import('../src/config/environment.js');
-const { accessTokenVerifier } = await import('../src/middleware/auth.js');
-const {
-  confirmRegistration,
-  login,
-  refreshSession,
-  register,
-  revokeSession,
-} = await import('../src/services/auth-service.js');
+const { createAuthService } = await import('../src/services/auth-service.js');
+const { hashPassword, validatePassword, verifyPassword } = await import('../src/services/password-service.js');
 const { MemoryRepository } = await import('../src/repositories/memory-repository.js');
+const { createSmsAdapter } = await import('../src/services/sms-service.js');
+const { AppError } = await import('../src/utils/app-error.js');
 
-const credentials = {
-  email: 'admin@example.test',
-  password: 'unit-test-password',
-};
+const validPassword = 'StrongPassword1!';
+let nextUser = 1;
 
-function authResult() {
+function fixture() {
+  const deliveries = { email: [], sms: [] };
+  const service = createAuthService({
+    emailSender: async (message) => {
+      deliveries.email.push(message);
+      return { messageId: `test-${deliveries.email.length}` };
+    },
+    smsSender: {
+      async sendOtp(message) {
+        deliveries.sms.push(message);
+        return { reference: `test-${deliveries.sms.length}` };
+      },
+    },
+  });
+  return { repository: new MemoryRepository(), service, deliveries };
+}
+
+function registration(overrides = {}) {
+  const id = nextUser++;
   return {
-    AccessToken: 'test-access-token',
-    RefreshToken: 'test-refresh-token',
-    ExpiresIn: 3600,
+    firstName: 'Elara',
+    lastName: `Guest${id}`,
+    email: `guest${id}@example.test`,
+    phoneNumber: `98765432${String(id).padStart(2, '0')}`,
+    password: validPassword,
+    ...overrides,
   };
 }
 
-async function createApi(context) {
-  const server = createApp({ repository: new MemoryRepository() }).listen(0);
+async function createVerifiedUser({ repository, service, deliveries }, input = registration()) {
+  await service.register(repository, input);
+  const emailCode = deliveries.email.at(-1).code;
+  const phoneCode = deliveries.sms.at(-1).code;
+  await service.verifyEmail(repository, { email: input.email, code: emailCode });
+  await service.verifyPhone(repository, { email: input.email, code: phoneCode });
+  return repository.getUserByEmail(input.email.toLowerCase());
+}
+
+async function createApi(context, services = fixture()) {
+  const app = createApp({
+    repository: services.repository,
+    authService: services.service,
+  });
+  const server = app.listen(0);
   context.after(() => new Promise((resolve) => server.close(resolve)));
   await new Promise((resolve) => server.once('listening', resolve));
-  return `http://127.0.0.1:${server.address().port}/api`;
+  return { baseUrl: `http://127.0.0.1:${server.address().port}/api`, ...services };
 }
 
-async function postAdminLogin(baseUrl) {
-  return fetch(`${baseUrl}/auth/admin-login`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(credentials),
-  });
+function requestOptions(method, body, extraHeaders = {}) {
+  return {
+    method,
+    headers: {
+      origin: 'http://localhost:5173',
+      ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      ...extraHeaders,
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  };
 }
 
-async function postGuestLogin(baseUrl) {
-  return fetch(`${baseUrl}/auth/login`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(credentials),
-  });
-}
-
-test('guest registration and email confirmation use Cognito commands with SECRET_HASH', async (context) => {
-  const commands = [];
-  context.mock.method(cognitoClient, 'send', async (command) => {
-    commands.push(command);
-    return {};
-  });
-
-  await register({
-    firstName: 'Guest',
-    lastName: 'Example',
-    email: credentials.email,
-    password: credentials.password,
-  });
-  await confirmRegistration({ email: credentials.email, code: '123456' });
-
-  const expectedSecretHash = createHmac('sha256', 'test-only-client-secret')
-    .update(`${credentials.email}${environment.cognito.clientId}`)
-    .digest('base64');
-  assert.deepEqual(commands.map((command) => command.constructor.name), [
-    'SignUpCommand',
-    'ConfirmSignUpCommand',
-  ]);
-  assert.equal(commands[0].input.Username, credentials.email);
-  assert.equal(commands[0].input.SecretHash, expectedSecretHash);
-  assert.equal(commands[1].input.SecretHash, expectedSecretHash);
+test('Argon2id hashes passwords and verifies them without storing plaintext', async () => {
+  const encoded = await hashPassword(validPassword);
+  assert.match(encoded, /^\$argon2id\$/);
+  assert.notEqual(encoded, validPassword);
+  assert.equal(await verifyPassword(encoded, validPassword), true);
+  assert.equal(await verifyPassword(encoded, 'IncorrectPassword1!'), false);
+  assert.equal(await verifyPassword(null, validPassword), false);
+  assert.equal(validatePassword('short'), false);
 });
 
-test('admin login completes the enabled USER_AUTH password selection and verifies admin claims', async (context) => {
-  const commands = [];
-  context.mock.method(cognitoClient, 'send', async (command) => {
-    commands.push(command);
-    if (command.constructor.name === 'InitiateAuthCommand') {
-      return {
-        ChallengeName: 'SELECT_CHALLENGE',
-        AvailableChallenges: ['PASSWORD', 'PASSWORD_SRP'],
-        Session: 'test-selection-session',
-      };
-    }
-    if (command.constructor.name === 'RespondToAuthChallengeCommand') {
-      return { AuthenticationResult: authResult() };
-    }
-    throw new Error(`Unexpected Cognito command: ${command.constructor.name}`);
+test('guest registration delivers email and mobile OTPs and consumes each only once', async () => {
+  const state = fixture();
+  const input = registration();
+  const result = await state.service.register(state.repository, input);
+  const stored = await state.repository.getUserByEmail(input.email.toLowerCase());
+
+  assert.equal(result.mobileDelivery, 'accepted');
+  assert.equal(state.deliveries.email.length, 1);
+  assert.equal(state.deliveries.sms.length, 1);
+  assert.equal(stored.role, 'GUEST');
+  assert.equal(stored.emailVerified, false);
+  assert.equal(stored.phoneVerified, false);
+  assert.notEqual(stored.passwordHash, input.password);
+  assert.equal(JSON.stringify(stored).includes(state.deliveries.email[0].code), false);
+
+  await state.service.verifyEmail(state.repository, {
+    email: input.email,
+    code: state.deliveries.email[0].code,
   });
-  context.mock.method(accessTokenVerifier, 'verify', async (token) => {
-    assert.equal(token, 'test-access-token');
-    return { sub: 'admin-sub', 'cognito:groups': ['Admins'] };
+  await state.service.verifyPhone(state.repository, {
+    email: input.email,
+    code: state.deliveries.sms[0].code,
   });
-
-  const response = await postAdminLogin(await createApi(context));
-  const body = await response.json();
-
-  assert.equal(response.status, 200);
-  assert.equal(body.success, true);
-  assert.match(response.headers.get('set-cookie'), /elara_access=/);
-  assert.equal(commands.length, 2);
-  assert.equal(commands[0].input.AuthFlow, 'USER_AUTH');
-  assert.equal(commands[0].input.AuthParameters.PREFERRED_CHALLENGE, 'PASSWORD');
-  assert.equal(commands[1].input.ChallengeName, 'SELECT_CHALLENGE');
-  assert.equal(commands[1].input.ChallengeResponses.ANSWER, 'PASSWORD');
-  assert.equal(commands[1].input.ChallengeResponses.PASSWORD, credentials.password);
-
-  const expectedSecretHash = createHmac('sha256', 'test-only-client-secret')
-    .update(`${credentials.email}${environment.cognito.clientId}`)
-    .digest('base64');
-  assert.equal(commands[0].input.AuthParameters.SECRET_HASH, expectedSecretHash);
-  assert.equal(commands[1].input.ChallengeResponses.SECRET_HASH, expectedSecretHash);
+  await assert.rejects(
+    state.service.verifyEmail(state.repository, {
+      email: input.email,
+      code: state.deliveries.email[0].code,
+    }),
+    (error) => error.code === 'OTP_INVALID'
+  );
 });
 
-test('admin login responds to a direct PASSWORD challenge', async (context) => {
-  let responseCommand;
-  context.mock.method(cognitoClient, 'send', async (command) => {
-    if (command.constructor.name === 'InitiateAuthCommand') {
-      return { ChallengeName: 'PASSWORD', Session: 'test-password-session' };
-    }
-    responseCommand = command;
-    return { AuthenticationResult: authResult() };
+test('failed email delivery removes the unsent challenge so the user can retry immediately', async () => {
+  const repository = new MemoryRepository();
+  const deliveries = [];
+  let shouldFail = true;
+  const service = createAuthService({
+    emailSender: async (message) => {
+      if (shouldFail) throw new AppError(503, 'SMTP unavailable.', 'EMAIL_DELIVERY_UNAVAILABLE');
+      deliveries.push(message);
+      return { messageId: 'accepted-message' };
+    },
+    smsSender: { async sendOtp() { return { accepted: true, reference: 'sms-reference' }; } },
   });
+  const input = registration();
+  await assert.rejects(
+    service.register(repository, input),
+    (error) => error.code === 'EMAIL_DELIVERY_UNAVAILABLE'
+  );
+  const user = await repository.getUserByEmail(input.email.toLowerCase());
+  assert.equal(repository.otpChallenges.size, 0);
 
-  const session = await login(credentials);
-
-  assert.equal(session.AccessToken, 'test-access-token');
-  assert.equal(responseCommand.input.ChallengeName, 'PASSWORD');
-  assert.equal(responseCommand.input.ChallengeResponses.PASSWORD, credentials.password);
+  shouldFail = false;
+  await service.resendVerification(repository, { email: input.email, channel: 'email' });
+  const challenge = repository.otpChallenges.get(`${user.userId}#verify-email#email`);
+  assert.equal(challenge.providerReference, 'accepted-message');
+  await service.verifyEmail(repository, { email: input.email, code: deliveries[0].code });
 });
 
-test('guest login remains functional through the enabled USER_AUTH flow', async (context) => {
-  context.mock.method(cognitoClient, 'send', async (command) => {
-    if (command.constructor.name === 'InitiateAuthCommand') {
-      return { ChallengeName: 'PASSWORD', Session: 'test-guest-password-session' };
-    }
-    return { AuthenticationResult: authResult() };
-  });
-  context.mock.method(accessTokenVerifier, 'verify', async () => {
-    throw new Error('Guest sign-in should not verify admin claims.');
-  });
+test('registration rejects duplicate normalized email addresses and mobile numbers', async () => {
+  const state = fixture();
+  const original = registration({ email: ' Guest@Example.test ', phoneNumber: '+919876543210' });
+  await state.service.register(state.repository, original);
 
-  const baseUrl = await createApi(context);
-  const response = await fetch(`${baseUrl}/auth/login`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(credentials),
-  });
-
-  assert.equal(response.status, 200);
-  assert.match(response.headers.get('set-cookie'), /elara_access=/);
+  await assert.rejects(
+    state.service.register(state.repository, registration({
+      email: 'guest@example.test',
+      phoneNumber: '+919876543211',
+    })),
+    (error) => error.code === 'EMAIL_ALREADY_REGISTERED'
+  );
+  await assert.rejects(
+    state.service.register(state.repository, registration({
+      email: 'other@example.test',
+      phoneNumber: '9876543210',
+    })),
+    (error) => error.code === 'PHONE_ALREADY_REGISTERED'
+  );
 });
 
-test('guest login accepts an access-token session without a refresh token', async (context) => {
-  context.mock.method(cognitoClient, 'send', async () => ({
-    AuthenticationResult: { AccessToken: 'test-access-token', ExpiresIn: 3600 },
-  }));
+test('OTP expiry and five-attempt brute-force limit are enforced', async () => {
+  const expired = fixture();
+  const expiredInput = registration();
+  await expired.service.register(expired.repository, expiredInput);
+  const expiredChallenge = expired.repository.otpChallenges.get(
+    `${(await expired.repository.getUserByEmail(expiredInput.email)).userId}#verify-email#email`
+  );
+  expiredChallenge.expiresAtEpoch = Math.floor(Date.now() / 1000) - 1;
+  await assert.rejects(
+    expired.service.verifyEmail(expired.repository, { email: expiredInput.email, code: '123456' }),
+    (error) => error.code === 'OTP_INVALID'
+  );
 
-  const response = await postGuestLogin(await createApi(context));
-  const cookies = response.headers.get('set-cookie');
-
-  assert.equal(response.status, 200);
-  assert.match(cookies, /elara_access=test-access-token/);
-  assert.match(cookies, /elara_refresh=;/);
-  assert.match(cookies, /elara_username=;/);
+  const attempts = fixture();
+  const attemptsInput = registration();
+  await attempts.service.register(attempts.repository, attemptsInput);
+  for (let attempt = 1; attempt < 5; attempt += 1) {
+    await assert.rejects(
+      attempts.service.verifyEmail(attempts.repository, { email: attemptsInput.email, code: '000000' }),
+      (error) => error.code === 'OTP_INVALID'
+    );
+  }
+  await assert.rejects(
+    attempts.service.verifyEmail(attempts.repository, { email: attemptsInput.email, code: '000000' }),
+    (error) => error.code === 'OTP_ATTEMPTS_EXCEEDED'
+  );
 });
 
-test('unconfirmed guest accounts receive verification guidance', async (context) => {
-  context.mock.method(cognitoClient, 'send', async () => {
-    const error = new Error('Unconfirmed user');
-    error.name = 'UserNotConfirmedException';
-    throw error;
+test('guest login is generic, admin login checks database role, and bootstrap is one-time', async () => {
+  const state = fixture();
+  const user = await createVerifiedUser(state);
+
+  const guestSession = await state.service.login(state.repository, {
+    email: user.email,
+    password: validPassword,
   });
+  assert.equal(guestSession.role, 'GUEST');
+  assert.equal(guestSession.user.userId, user.userId);
+  const storedSession = state.repository.sessions.get(
+    createHash('sha256').update(guestSession.token).digest('hex')
+  );
+  assert.ok(storedSession);
+  assert.equal('token' in storedSession, false);
+  assert.equal('passwordHash' in guestSession.user, false);
 
-  const response = await postGuestLogin(await createApi(context));
-  const body = await response.json();
+  await assert.rejects(
+    state.service.login(state.repository, { email: user.email, password: 'WrongPassword1!' }),
+    (error) => error.code === 'INVALID_CREDENTIALS'
+  );
+  await assert.rejects(
+    state.service.login(state.repository, { email: user.email, password: validPassword }, { admin: true }),
+    (error) => error.code === 'ADMIN_REQUIRED'
+  );
 
+  const admin = await state.service.bootstrapAdmin(state.repository, {
+    email: user.email,
+    token: process.env.ADMIN_BOOTSTRAP_TOKEN,
+  });
+  assert.equal(admin.role, 'ADMIN');
+  await assert.rejects(
+    state.service.bootstrapAdmin(state.repository, {
+      email: user.email,
+      token: process.env.ADMIN_BOOTSTRAP_TOKEN,
+    }),
+    (error) => error.code === 'ADMIN_BOOTSTRAP_CLOSED'
+  );
+  const adminSession = await state.service.login(
+    state.repository,
+    { email: user.email, password: validPassword },
+    { admin: true }
+  );
+  assert.equal(adminSession.role, 'ADMIN');
+});
+
+test('session revocation and expiry invalidate authentication', async (context) => {
+  const state = fixture();
+  const user = await createVerifiedUser(state);
+  const session = await state.service.login(state.repository, {
+    email: user.email,
+    password: validPassword,
+  });
+  const tokenHash = createHash('sha256').update(session.token).digest('hex');
+  await state.service.revokeSession(state.repository, session.token);
+  assert.ok((await state.service.getSession(state.repository, session.token)).revokedAt);
+
+  const { baseUrl } = await createApi(context, state);
+  const revokedResponse = await fetch(`${baseUrl}/auth/me`, {
+    headers: { cookie: `elara_session=${session.token}` },
+  });
+  assert.equal(revokedResponse.status, 401);
+
+  const nextSession = await state.service.login(state.repository, {
+    email: user.email,
+    password: validPassword,
+  });
+  const nextHash = createHash('sha256').update(nextSession.token).digest('hex');
+  const record = state.repository.sessions.get(nextHash);
+  record.expiresAtEpoch = Math.floor(Date.now() / 1000) - 1;
+  const expiredResponse = await fetch(`${baseUrl}/auth/me`, {
+    headers: { cookie: `elara_session=${nextSession.token}` },
+  });
+  assert.equal(expiredResponse.status, 401);
+  assert.ok(state.repository.sessions.get(tokenHash).revokedAt);
+});
+
+test('a guest session cannot access an administrator API', async (context) => {
+  const state = fixture();
+  const user = await createVerifiedUser(state);
+  const session = await state.service.login(state.repository, {
+    email: user.email,
+    password: validPassword,
+  });
+  const { baseUrl } = await createApi(context, state);
+  const response = await fetch(`${baseUrl}/admin/dashboard`, {
+    headers: { cookie: `elara_session=${session.token}` },
+  });
   assert.equal(response.status, 403);
-  assert.equal(body.error.code, 'ACCOUNT_UNVERIFIED');
-  assert.match(body.error.message, /verify your email/i);
+  assert.equal((await response.json()).error.code, 'ADMIN_REQUIRED');
 });
 
-test('invalid Cognito credentials return 401 without retrying', async (context) => {
-  let calls = 0;
-  assert.equal(await cognitoClient.config.maxAttempts(), 1);
-  context.mock.method(cognitoClient, 'send', async () => {
-    calls += 1;
-    const error = new Error('Invalid credentials');
-    error.name = 'NotAuthorizedException';
-    throw error;
+test('state-changing authenticated requests require a valid session-bound CSRF token', async (context) => {
+  const state = fixture();
+  const user = await createVerifiedUser(state);
+  const session = await state.service.login(state.repository, {
+    email: user.email,
+    password: validPassword,
   });
+  const { baseUrl } = await createApi(context, state);
+  const cookie = `elara_session=${session.token}; elara_csrf=${session.csrfToken}`;
 
-  const response = await postGuestLogin(await createApi(context));
-  const body = await response.json();
+  const rejected = await fetch(
+    `${baseUrl}/auth/me`,
+    requestOptions('PATCH', { firstName: 'Changed' }, { cookie })
+  );
+  assert.equal(rejected.status, 403);
+  assert.equal((await rejected.json()).error.code, 'CSRF_INVALID');
 
-  assert.equal(response.status, 401);
-  assert.equal(body.error.code, 'INVALID_CREDENTIALS');
-  assert.equal(calls, 1);
+  const accepted = await fetch(
+    `${baseUrl}/auth/me`,
+    requestOptions('PATCH', { firstName: 'Changed' }, {
+      cookie,
+      'x-csrf-token': session.csrfToken,
+    })
+  );
+  assert.equal(accepted.status, 200);
+  assert.equal((await accepted.json()).profile.firstName, 'Changed');
 });
 
-test('Cognito throttling returns a specific 429 response', async (context) => {
-  context.mock.method(cognitoClient, 'send', async () => {
-    const error = new Error('Throttled');
-    error.name = 'TooManyRequestsException';
-    throw error;
+test('password recovery uses a generic response and invalidates prior sessions', async (context) => {
+  const state = fixture();
+  const user = await createVerifiedUser(state);
+  const session = await state.service.login(state.repository, {
+    email: user.email,
+    password: validPassword,
   });
+  const { baseUrl } = await createApi(context, state);
+  const unknown = await state.service.startPasswordReset(state.repository, 'missing@example.test');
+  const known = await state.service.startPasswordReset(state.repository, user.email);
+  assert.deepEqual(unknown, known);
 
-  const response = await postAdminLogin(await createApi(context));
-  const body = await response.json();
-
-  assert.equal(response.status, 429);
-  assert.equal(body.error.code, 'AUTH_THROTTLED');
-  assert.match(body.error.message, /wait before trying again/i);
-});
-
-test('a Cognito client secret mismatch is reported as server configuration, not bad credentials', async (context) => {
-  context.mock.method(cognitoClient, 'send', async () => {
-    const error = new Error('Unable to verify secret hash for client');
-    error.name = 'NotAuthorizedException';
-    throw error;
+  const recoveryCode = state.deliveries.email.at(-1).code;
+  await state.service.finishPasswordReset(state.repository, {
+    email: user.email,
+    code: recoveryCode,
+    newPassword: 'AnotherStrongPassword2!',
   });
-
-  const response = await postAdminLogin(await createApi(context));
-  const body = await response.json();
-
-  assert.equal(response.status, 503);
-  assert.equal(body.error.code, 'COGNITO_SECRET_CONFIGURATION');
-  assert.doesNotMatch(JSON.stringify(body), /secret hash/i);
-});
-
-test('NEW_PASSWORD_REQUIRED returns an actionable challenge without setting session cookies', async (context) => {
-  context.mock.method(cognitoClient, 'send', async () => ({
-    ChallengeName: 'NEW_PASSWORD_REQUIRED',
-    ChallengeParameters: { USER_ID_FOR_SRP: credentials.email },
-    Session: 'test-new-password-session',
-  }));
-
-  const response = await postAdminLogin(await createApi(context));
-  const body = await response.json();
-
-  assert.equal(response.status, 409);
-  assert.equal(body.error.code, 'NEW_PASSWORD_REQUIRED');
-  assert.match(body.error.message, /password/i);
-  assert.equal(response.headers.get('set-cookie'), null);
-});
-
-test('authenticated non-admin users receive 403 and no session cookies', async (context) => {
-  context.mock.method(cognitoClient, 'send', async () => ({
-    AuthenticationResult: authResult(),
-  }));
-  context.mock.method(accessTokenVerifier, 'verify', async () => ({
-    sub: 'guest-sub',
-    'cognito:groups': ['Guests'],
-  }));
-
-  const response = await postAdminLogin(await createApi(context));
-  const body = await response.json();
-
-  assert.equal(response.status, 403);
-  assert.equal(body.error.code, 'ADMIN_REQUIRED');
-  assert.equal(response.headers.get('set-cookie'), null);
-});
-
-test('missing Cognito configuration is rejected before sending a request', async (context) => {
-  let calls = 0;
-  const previousClientId = environment.cognito.clientId;
-  environment.cognito.clientId = '';
-  context.after(() => { environment.cognito.clientId = previousClientId; });
-  context.mock.method(cognitoClient, 'send', async () => { calls += 1; });
-
-  await assert.rejects(login(credentials), (error) => (
-    error.status === 503 && error.code === 'AUTH_NOT_CONFIGURED'
-  ));
-  assert.equal(calls, 0);
-});
-
-test('an unsupported Cognito sign-in flow is reported as a configuration error', async (context) => {
-  let logArguments;
-  context.mock.method(console, 'error', (...args) => { logArguments = args; });
-  context.mock.method(cognitoClient, 'send', async () => {
-    const error = new Error('USER_AUTH flow is not enabled for this client');
-    error.name = 'InvalidParameterException';
-    throw error;
+  assert.equal((await state.service.getSession(state.repository, session.token)).authVersion, 0);
+  const invalidatedSession = await fetch(`${baseUrl}/auth/me`, {
+    headers: { cookie: `elara_session=${session.token}` },
   });
-
-  const response = await postAdminLogin(await createApi(context));
-  const body = await response.json();
-
-  assert.equal(response.status, 503);
-  assert.equal(body.error.code, 'COGNITO_AUTH_CONFIGURATION');
-  assert.doesNotMatch(JSON.stringify(body), /not enabled for this client/i);
-  assert.doesNotMatch(JSON.stringify(logArguments), /test-only-client-secret|unit-test-password/i);
+  assert.equal(invalidatedSession.status, 401);
+  await assert.rejects(
+    state.service.finishPasswordReset(state.repository, {
+      email: user.email,
+      code: recoveryCode,
+      newPassword: 'AnotherStrongPassword2!',
+    }),
+    (error) => error.code === 'OTP_INVALID'
+  );
+  const replacement = await state.service.login(state.repository, {
+    email: user.email,
+    password: 'AnotherStrongPassword2!',
+  });
+  assert.equal(replacement.role, 'GUEST');
 });
 
-test('a Cognito feature-tier restriction is reported as configuration, not an internal error', async (context) => {
-  context.mock.method(cognitoClient, 'send', async () => {
-    const error = new Error('Feature unavailable for the current tier');
-    error.name = 'FeatureUnavailableInTierException';
-    throw error;
+test('SMS adapter requires provider-confirmed delivery and maps rate limiting', async () => {
+  const adapter = createSmsAdapter({
+    async sendOtp({ signal }) {
+      assert.equal(signal instanceof AbortSignal, true);
+      return { accepted: true, reference: 'provider-request-123' };
+    },
   });
+  assert.deepEqual(
+    await adapter.sendOtp({ destination: '+919876543210', code: '123456', purpose: 'verify-phone' }),
+    { reference: 'provider-request-123' }
+  );
 
-  await assert.rejects(login(credentials), (error) => (
-    error.status === 503 &&
-    error.code === 'COGNITO_AUTH_CONFIGURATION' &&
-    error.cause?.name === 'FeatureUnavailableInTierException'
-  ));
+  const throttled = createSmsAdapter({
+    async sendOtp() {
+      const error = new Error('Rate limited');
+      error.status = 429;
+      throw error;
+    },
+  });
+  await assert.rejects(
+    throttled.sendOtp({ destination: '+919876543210', code: '123456', purpose: 'verify-phone' }),
+    (error) => error.code === 'SMS_PROVIDER_RATE_LIMITED'
+  );
 });
 
-test('refresh and logout use Cognito refresh-token operations', async (context) => {
-  const commands = [];
-  context.mock.method(cognitoClient, 'send', async (command) => {
-    commands.push(command);
-    if (command.constructor.name === 'InitiateAuthCommand') {
-      return { AuthenticationResult: { AccessToken: 'refreshed-access-token' } };
-    }
-    return {};
+test('legacy booking ownership remains queryable by the preserved user identifier', async () => {
+  const repository = new MemoryRepository();
+  repository.bookings.set('legacy-booking', {
+    bookingId: 'legacy-booking',
+    userSub: 'legacy-user-sub',
+    createdAt: '2024-01-01T00:00:00.000Z',
   });
-
-  const session = await refreshSession('test-refresh-token', credentials.email);
-  await revokeSession('test-refresh-token');
-
-  assert.equal(session.AccessToken, 'refreshed-access-token');
-  assert.equal(commands[0].input.AuthFlow, 'REFRESH_TOKEN_AUTH');
-  assert.equal(commands[0].input.AuthParameters.REFRESH_TOKEN, 'test-refresh-token');
-  assert.equal(commands[1].constructor.name, 'RevokeTokenCommand');
-  assert.equal(commands[1].input.Token, 'test-refresh-token');
-  assert.equal(commands[1].input.ClientSecret, 'test-only-client-secret');
+  const owned = await repository.listBookings({ userId: 'legacy-user-sub' });
+  const unowned = await repository.listBookings({ userId: 'different-user' });
+  assert.equal(owned.length, 1);
+  assert.equal(unowned.length, 0);
 });

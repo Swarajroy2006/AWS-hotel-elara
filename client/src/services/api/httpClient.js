@@ -9,30 +9,27 @@ const httpClient = axios.create({
   },
 });
 
-let refreshRequest = null;
+function csrfCookie() {
+  if (typeof document === 'undefined') return '';
+  const cookie = document.cookie
+    .split('; ')
+    .find((item) => item.startsWith('elara_csrf='));
+  return cookie ? decodeURIComponent(cookie.slice('elara_csrf='.length)) : '';
+}
 
-httpClient.interceptors.response.use(
-  (response) => response,
-  async (error) => {
-    const request = error.config;
-    const isAuthRequest = request?.url?.startsWith('/auth/');
-    if (error.response?.status !== 401 || !request || request._sessionRetried || isAuthRequest) {
-      return Promise.reject(error);
-    }
-
-    request._sessionRetried = true;
-    try {
-      if (!refreshRequest) {
-        refreshRequest = httpClient.post('/auth/refresh').finally(() => {
-          refreshRequest = null;
-        });
+httpClient.interceptors.request.use((request) => {
+  const method = (request.method || 'get').toLowerCase();
+  if (!['get', 'head', 'options'].includes(method)) {
+    const token = csrfCookie();
+    if (token) {
+      if (typeof request.headers?.set === 'function') {
+        request.headers.set('X-CSRF-Token', token);
+      } else {
+        request.headers = { ...request.headers, 'X-CSRF-Token': token };
       }
-      await refreshRequest;
-      return httpClient(request);
-    } catch (refreshError) {
-      return Promise.reject(refreshError);
     }
   }
-);
+  return request;
+});
 
 export default httpClient;

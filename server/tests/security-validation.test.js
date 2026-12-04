@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { isAdminUser, requireAdmin, requireAuth } from '../src/middleware/auth.js';
 import { validateRoomImage } from '../src/services/s3-service.js';
 
-test('admin authorization relies on a verified Cognito group claim', () => {
+test('admin authorization relies on the server-loaded account role', () => {
   let guestError;
   requireAdmin(
-    { user: { 'cognito:groups': ['Guests'] } },
+    { user: { role: 'GUEST' } },
     {},
     (error) => { guestError = error; }
   );
@@ -15,23 +15,23 @@ test('admin authorization relies on a verified Cognito group claim', () => {
 
   let adminError;
   requireAdmin(
-    { user: { 'cognito:groups': ['Admins'] } },
+    { user: { role: 'ADMIN' } },
     {},
     (error) => { adminError = error; }
   );
   assert.equal(adminError, undefined);
 });
 
-test('admin login eligibility requires membership in the configured Cognito group', () => {
-  assert.equal(isAdminUser({ 'cognito:groups': ['Admins'] }), true);
-  assert.equal(isAdminUser({ 'cognito:groups': ['Guests'] }), false);
+test('admin login eligibility requires the database ADMIN role', () => {
+  assert.equal(isAdminUser({ role: 'ADMIN' }), true);
+  assert.equal(isAdminUser({ role: 'GUEST' }), false);
   assert.equal(isAdminUser({}), false);
 });
 
-test('unauthenticated requests are rejected before Cognito configuration is checked', () => {
+test('unauthenticated requests are rejected before repository access', async () => {
   let error;
-  requireAuth(
-    { get: () => undefined, cookies: {} },
+  await requireAuth(
+    { cookies: {} },
     {},
     (nextError) => { error = nextError; }
   );

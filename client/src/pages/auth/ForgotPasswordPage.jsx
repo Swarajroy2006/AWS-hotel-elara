@@ -96,7 +96,7 @@ function ForgotPasswordPage() {
                   name="new-password"
                   type={showNewPassword ? 'text' : 'password'}
                   autoComplete="new-password"
-                  minLength={8}
+                  minLength={12}
                   value={newPassword}
                   onChange={(event) => setNewPassword(event.target.value)}
                   className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 pr-11 text-sm text-elara-dark"

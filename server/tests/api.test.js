@@ -42,7 +42,10 @@ test('health and public room endpoints return live in-memory repository data', a
   ];
 
   for (const [method, path] of adminEndpoints) {
-    const response = await fetch(`${baseUrl}${path}`, { method });
+    const response = await fetch(`${baseUrl}${path}`, {
+      method,
+      headers: { origin: 'http://localhost:5173' },
+    });
     assert.equal(response.status, 401, `${method} ${path} must require authentication`);
     assert.equal((await response.json()).error.code, 'AUTH_REQUIRED');
   }

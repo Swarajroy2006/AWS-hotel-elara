@@ -7,7 +7,6 @@ import {
   getGuestBooking,
   listBookings,
 } from '../services/hotel-service.js';
-import { getAccessToken, getProfile } from '../services/auth-service.js';
 import { bookingSchema } from '../validators/schemas.js';
 import { asyncHandler } from '../utils/async-handler.js';
 
@@ -26,11 +25,10 @@ router.post(
   bookingLimiter,
   asyncHandler(async (request, response) => {
     const input = bookingSchema.parse(request.body);
-    const profile = await getProfile(getAccessToken(request));
     const booking = await createBooking(request.app.locals.repository, {
       ...input,
-      userSub: request.user.sub,
-      profile,
+      userId: request.user.userId,
+      profile: request.user,
     });
     response.status(201).json({ success: true, booking });
   })
@@ -40,7 +38,7 @@ router.get(
   '/',
   asyncHandler(async (request, response) => {
     const bookings = await listBookings(request.app.locals.repository, {
-      userSub: request.user.sub,
+      userId: request.user.userId,
     });
     response.json({ success: true, bookings });
   })
@@ -52,7 +50,7 @@ router.get(
     const booking = await getGuestBooking(
       request.app.locals.repository,
       request.params.bookingId,
-      request.user.sub
+      request.user.userId
     );
     response.json({ success: true, booking });
   })
@@ -64,7 +62,7 @@ router.post(
     const booking = await cancelBooking(
       request.app.locals.repository,
       request.params.bookingId,
-      request.user.sub
+      request.user.userId
     );
     response.json({ success: true, booking });
   })

@@ -9,7 +9,6 @@ const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [groups, setGroups] = useState([]);
   const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState('');
@@ -18,13 +17,11 @@ export function AuthProvider({ children }) {
     try {
       const result = await getCurrentProfile();
       setUser(result.profile);
-      setGroups(result.groups || []);
       setIsAdmin(Boolean(result.isAdmin));
       setAuthError('');
       return result;
     } catch (error) {
       setUser(null);
-      setGroups([]);
       setIsAdmin(false);
       if (error.response?.status !== 401) {
         setAuthError(
@@ -54,14 +51,12 @@ export function AuthProvider({ children }) {
   const signOut = useCallback(async () => {
     await endSession();
     setUser(null);
-    setGroups([]);
     setIsAdmin(false);
   }, []);
 
   const value = useMemo(
     () => ({
       user,
-      groups,
       loading,
       authError,
       isAdmin,
@@ -69,7 +64,7 @@ export function AuthProvider({ children }) {
       signOut,
       refreshUser,
     }),
-    [user, groups, loading, authError, isAdmin, signIn, signOut, refreshUser]
+    [user, loading, authError, isAdmin, signIn, signOut, refreshUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
