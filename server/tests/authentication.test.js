@@ -7,13 +7,14 @@ process.env.DATA_STORE = 'memory';
 process.env.CLIENT_ORIGINS = 'http://localhost:5173';
 process.env.AUTH_HMAC_SECRET = 'test-auth-hmac-secret-0123456789abcdef';
 process.env.ADMIN_BOOTSTRAP_TOKEN = 'test-admin-bootstrap-token-0123456789';
-process.env.SMS_ENABLED = 'true';
+process.env.INDIAHOST_OTP_USERNAME = 'otp-test@example.test';
+process.env.INDIAHOST_OTP_KEY = 'test-api-key';
 
 const { createApp } = await import('../src/app.js');
 const { createAuthService } = await import('../src/services/auth-service.js');
 const { hashPassword, validatePassword, verifyPassword } = await import('../src/services/password-service.js');
 const { MemoryRepository } = await import('../src/repositories/memory-repository.js');
-const { createSmsAdapter } = await import('../src/services/sms-service.js');
+const { createIndiaHostProvider, createSmsAdapter } = await import('../src/services/sms-service.js');
 const { AppError } = await import('../src/utils/app-error.js');
 
 const validPassword = 'StrongPassword1!';
@@ -467,6 +468,44 @@ test('SMS adapter requires provider-confirmed delivery and maps rate limiting', 
   await assert.rejects(
     throttled.sendOtp({ destination: '+919876543210', code: '123456', purpose: 'verify-phone' }),
     (error) => error.code === 'SMS_PROVIDER_RATE_LIMITED'
+  );
+});
+
+test('IndiaHost provider sends form-encoded OTP data over HTTPS and accepts only SUCCESS', async () => {
+  let request;
+  const provider = createIndiaHostProvider({
+    apiUrl: 'https://otp.indiahost.org/send_otp.php',
+    username: 'hotel@example.test',
+    key: 'secret-test-key',
+    fetchImpl: async (url, options) => {
+      request = { url, options };
+      return { ok: true, status: 200, text: async () => ' SUCCESS\n' };
+    },
+  });
+  const adapter = createSmsAdapter(provider);
+
+  assert.deepEqual(
+    await adapter.sendOtp({ destination: '+919876543210', code: '123456', purpose: 'verify-phone' }),
+    {}
+  );
+  assert.equal(request.url.href, 'https://otp.indiahost.org/send_otp.php');
+  assert.equal(request.options.method, 'POST');
+  assert.equal(request.options.body.toString(), 'mobile=%2B919876543210&otp=123456&user=hotel%40example.test&key=secret-test-key');
+  assert.equal(request.options.signal instanceof AbortSignal, true);
+
+  const rejectedProvider = createIndiaHostProvider({
+    apiUrl: 'https://otp.indiahost.org/send_otp.php',
+    username: 'hotel@example.test',
+    key: 'secret-test-key',
+    fetchImpl: async () => ({ ok: true, status: 200, text: async () => 'LOW BALANCE' }),
+  });
+  await assert.rejects(
+    createSmsAdapter(rejectedProvider).sendOtp({
+      destination: '+919876543210',
+      code: '123456',
+      purpose: 'verify-phone',
+    }),
+    (error) => error.code === 'SMS_DELIVERY_FAILED'
   );
 });
 

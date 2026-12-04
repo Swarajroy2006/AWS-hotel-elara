@@ -7,7 +7,7 @@ Hotel Elara is a React/Vite hotel website and Express API. Room discovery, booki
 - The existing hotel pages, room discovery, availability, bookings, guest/admin dashboards, room management, and S3 image handling are preserved.
 - Local development can use a seeded in-memory repository. `DATA_STORE=memory` is for development/tests only and is rejected in production.
 - Production auth records, user profiles, OTP challenges, sessions, bookings, room inventory, and reservations use the existing DynamoDB single-table design.
-- SMTP email delivery is implemented through Nodemailer. Mobile delivery is pending official DLT provider documentation and implementation; no provider request format is fabricated.
+- SMTP email delivery is implemented through Nodemailer. Indian mobile OTP delivery uses IndiaHost's server-side form-POST API when its username and key are configured.
 - No live AWS integration is claimed. AWS resources and credentials must be provisioned and tested separately.
 - The contact form validates fields but does not deliver messages. Payments and chatbot functionality are not implemented.
 
@@ -62,12 +62,12 @@ The server reads:
 | `DYNAMODB_TABLE_NAME` | Existing single-table name; CloudFormation template creates `hotel-elara-main` |
 | `DYNAMODB_ROOMS_INDEX`, `DYNAMODB_GUEST_BOOKINGS_INDEX`, `DYNAMODB_ADMIN_BOOKINGS_INDEX` | Index names; template creates `GSI1` and `GSI2` |
 | `AUTH_HMAC_SECRET` | Server-only secret used to HMAC OTP values; at least 32 bytes |
-| `AUTH_SESSION_TTL_SECONDS`, `AUTH_OTP_TTL_SECONDS`, `AUTH_OTP_MAX_ATTEMPTS`, `AUTH_OTP_RESEND_COOLDOWN_SECONDS` | Session and OTP limits |
+| `AUTH_SESSION_TTL_SECONDS`, `AUTH_OTP_TTL_SECONDS`, `AUTH_OTP_MAX_ATTEMPTS`, `AUTH_OTP_RESEND_COOLDOWN_SECONDS` | Session and OTP limits; OTP expiry defaults to 300 seconds and resend cooldown to 180 seconds |
 | `AUTH_REQUIRE_MOBILE_VERIFICATION`, `AUTH_LOGIN_MAX_ATTEMPTS`, `AUTH_LOGIN_LOCKOUT_SECONDS` | Verification and progressive login lockout policy |
 | `ARGON2_MEMORY_COST_KIB`, `ARGON2_TIME_COST`, `ARGON2_PARALLELISM` | Argon2id parameters |
 | `ADMIN_BOOTSTRAP_TOKEN` | One-time, server-only token for initial admin provisioning |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `SMTP_FROM_NAME` | Nodemailer SMTP connection and sender configuration |
-| `SMS_ENABLED`, `SMS_API_BASE_URL`, `SMS_API_KEY`, `SMS_SENDER_ID`, `SMS_ENTITY_ID`, `SMS_TEMPLATE_ID` | DLT provider settings; live delivery stays disabled pending provider docs |
+| `INDIAHOST_OTP_API_URL`, `INDIAHOST_OTP_USERNAME`, `INDIAHOST_OTP_KEY`, `INDIAHOST_OTP_TIMEOUT_SECONDS` | Server-only IndiaHost SMS OTP configuration; delivery activates when username and key are set |
 | `S3_BUCKET_NAME`, `S3_UPLOAD_MAX_BYTES` | Private S3 room-image bucket and upload size cap |
 
 An environment variable is configuration only; it does not prove that the AWS resource or external delivery provider exists.

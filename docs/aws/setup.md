@@ -32,11 +32,11 @@ Configure these server-only SMTP variables for Nodemailer:
 
 Use a provider account authorized to send from `SMTP_FROM`. Email delivery is not considered successful unless Nodemailer reports an accepted recipient. Keep credentials in the deployment secret manager or server environment.
 
-## DLT mobile delivery
+## IndiaHost mobile OTP delivery
 
-Live mobile delivery remains pending until the chosen Indian DLT provider's official integration guide and credentials are available. Configure `SMS_API_BASE_URL`, `SMS_API_KEY`, `SMS_SENDER_ID`, `SMS_ENTITY_ID`, and `SMS_TEMPLATE_ID` only after confirming the approved sender, entity ID, template ID, exact request schema, authentication method, response/error format, idempotency/retry policy, and timeout requirements. The current provider-independent adapter intentionally does not invent an HTTP request or claim that SMS was sent.
+The API sends mobile OTPs server-side to IndiaHost's `https://otp.indiahost.org/send_otp.php` endpoint using form-encoded POST fields `mobile`, `otp`, `user`, and `key`. It accepts a delivery only when IndiaHost returns HTTP success and the plain-text response `SUCCESS`. Keep `INDIAHOST_OTP_USERNAME` and `INDIAHOST_OTP_KEY` in the API server's secret configuration; never put them in the client environment or source control. SMS delivery activates only when both values are present.
 
-Set `SMS_ENABLED=true` only after a provider adapter is implemented against that documentation and delivery/error behavior is tested with the provider's sandbox. The application-side adapter contract requires an abortable `sendOtp` operation that returns `{ accepted: true, reference: "<provider request reference>" }` only after the provider confirms acceptance. It applies a 10-second timeout, maps provider throttling, and stores the safe request reference on the challenge. Automatic retries are intentionally disabled until the provider documents idempotency; retrying a non-idempotent send could deliver duplicate OTPs.
+Configure `INDIAHOST_OTP_API_URL` (HTTPS endpoint), `INDIAHOST_OTP_USERNAME`, `INDIAHOST_OTP_KEY`, and `INDIAHOST_OTP_TIMEOUT_SECONDS` on the server. The default timeout is 10 seconds. OTP values are generated and HMAC-stored on the server, expire after 300 seconds by default, and cannot be requested again for 180 seconds by default. Change these through `AUTH_OTP_TTL_SECONDS` and `AUTH_OTP_RESEND_COOLDOWN_SECONDS` if required. Automatic retries are disabled to avoid sending duplicate codes. IndiaHost's documented success response does not include a provider request ID, so no provider reference is stored for these sends.
 
 ## Existing accounts and bookings
 

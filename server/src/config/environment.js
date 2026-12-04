@@ -58,7 +58,7 @@ export const environment = Object.freeze({
     ),
     otpResendCooldownSeconds: positiveInteger(
       process.env.AUTH_OTP_RESEND_COOLDOWN_SECONDS,
-      60,
+      180,
       'AUTH_OTP_RESEND_COOLDOWN_SECONDS'
     ),
     requireMobileVerification: boolean(process.env.AUTH_REQUIRE_MOBILE_VERIFICATION, false),
@@ -85,12 +85,15 @@ export const environment = Object.freeze({
     fromName: process.env.SMTP_FROM_NAME || 'Hotel Elara',
   },
   sms: {
-    enabled: boolean(process.env.SMS_ENABLED, false),
-    apiBaseUrl: process.env.SMS_API_BASE_URL || '',
-    apiKey: process.env.SMS_API_KEY || '',
-    senderId: process.env.SMS_SENDER_ID || '',
-    entityId: process.env.SMS_ENTITY_ID || '',
-    templateId: process.env.SMS_TEMPLATE_ID || '',
+    enabled: Boolean(process.env.INDIAHOST_OTP_USERNAME && process.env.INDIAHOST_OTP_KEY),
+    apiUrl: process.env.INDIAHOST_OTP_API_URL || 'https://otp.indiahost.org/send_otp.php',
+    username: process.env.INDIAHOST_OTP_USERNAME || '',
+    key: process.env.INDIAHOST_OTP_KEY || '',
+    timeoutSeconds: positiveInteger(
+      process.env.INDIAHOST_OTP_TIMEOUT_SECONDS,
+      10,
+      'INDIAHOST_OTP_TIMEOUT_SECONDS'
+    ),
   },
   s3: {
     bucketName: process.env.S3_BUCKET_NAME || '',

@@ -1,13 +1,59 @@
 import { environment } from '../config/environment.js';
 import { AppError } from '../utils/app-error.js';
 
-export function createSmsAdapter(provider = null) {
+export function createIndiaHostProvider({
+  apiUrl,
+  username,
+  key,
+  fetchImpl = fetch,
+}) {
+  return {
+    async sendOtp({ destination, code, signal }) {
+      const endpoint = new URL(apiUrl);
+      if (endpoint.protocol !== 'https:') {
+        throw new AppError(503, 'The SMS provider endpoint must use HTTPS.', 'SMS_DELIVERY_FAILED');
+      }
+
+      const body = new URLSearchParams({
+        mobile: destination,
+        otp: code,
+        user: username,
+        key,
+      });
+      const response = await fetchImpl(endpoint, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body,
+        signal,
+      });
+      const providerResponse = (await response.text()).trim();
+      if (!response.ok || providerResponse !== 'SUCCESS') {
+        const error = new Error('IndiaHost did not confirm OTP delivery.');
+        error.statusCode = response.status;
+        if (['INVALID KEY', 'LOW BALANCE', 'INVALID MOBILE', 'MISSING PARAM'].includes(providerResponse)) {
+          error.providerCode = providerResponse;
+        }
+        throw error;
+      }
+
+      return { accepted: true };
+    },
+  };
+}
+
+const indiaHostProvider = createIndiaHostProvider({
+  apiUrl: environment.sms.apiUrl,
+  username: environment.sms.username,
+  key: environment.sms.key,
+});
+
+export function createSmsAdapter(provider = indiaHostProvider) {
   return {
     async sendOtp({ destination, code, purpose }) {
       if (!environment.sms.enabled || !provider) {
         throw new AppError(
           503,
-          'Mobile delivery is pending SMS provider documentation and configuration.',
+          'Mobile delivery is pending SMS provider credentials.',
           'SMS_DELIVERY_PENDING'
         );
       }
@@ -20,9 +66,6 @@ export function createSmsAdapter(provider = null) {
             destination,
             code,
             purpose,
-            senderId: environment.sms.senderId,
-            entityId: environment.sms.entityId,
-            templateId: environment.sms.templateId,
             signal: controller.signal,
           }),
           new Promise((_, reject) => {
@@ -31,19 +74,22 @@ export function createSmsAdapter(provider = null) {
               const error = new Error('SMS provider request timed out.');
               error.name = 'TimeoutError';
               reject(error);
-            }, 10000);
+            }, environment.sms.timeoutSeconds * 1000);
           }),
         ]);
-        if (response?.accepted !== true || typeof response.reference !== 'string' || !response.reference) {
+        if (response?.accepted !== true ||
+          (response.reference !== undefined &&
+            (typeof response.reference !== 'string' || !response.reference))) {
           throw new AppError(503, 'Mobile delivery could not be confirmed by the SMS provider.', 'SMS_DELIVERY_FAILED');
         }
-        return { reference: response.reference };
+        return response.reference ? { reference: response.reference } : {};
       } catch (error) {
         const status = error.statusCode || error.status;
         console.warn('SMS provider request failed.', {
           purpose,
           destinationSuffix: destination.slice(-4),
           status: Number.isInteger(status) ? status : undefined,
+          providerCode: error.providerCode,
           name: error.name || 'Error',
         });
         if (status === 429) {
