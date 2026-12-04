@@ -14,7 +14,7 @@ test('production startup requires DynamoDB, secure origins, auth, SMTP, and S3 c
     aws: { region: 'ap-south-1' },
     dynamodb: { tableName: 'hotel-elara-main' },
     auth: { hmacSecret: 'a'.repeat(32) },
-    smtp: { host: 'smtp.example.com', from: 'hotel@example.com', user: '', pass: '' },
+    smtp: { host: 'smtp.example.com', from: 'hotel@example.com', user: 'smtp-user', pass: 'smtp-pass' },
     s3: { bucketName: 'hotel-elara-images' },
   };
   assert.doesNotThrow(() => validateProductionEnvironment(validConfig));
