@@ -5,6 +5,7 @@ import {
   ForgotPasswordCommand,
   GetUserCommand,
   InitiateAuthCommand,
+  RespondToAuthChallengeCommand,
   RevokeTokenCommand,
   SignUpCommand,
   UpdateUserAttributesCommand,
@@ -32,6 +33,105 @@ function authParameters(username, extras = {}) {
     ...extras,
     ...(environment.cognito.clientSecret ? { SECRET_HASH: secretHash(username) } : {}),
   };
+}
+
+function authConfigurationError(error) {
+  const message = error?.message || '';
+  if (
+    error?.name === 'InvalidParameterException' &&
+    /auth(?:entication)? flow|flow.*not enabled|not enabled.*flow/i.test(message)
+  ) {
+    const appError = new AppError(
+      503,
+      'Cognito rejected the configured sign-in flow. Check the app client authentication settings.',
+      'COGNITO_AUTH_CONFIGURATION'
+    );
+    appError.cause = error;
+    return appError;
+  }
+
+  if (
+    ['NotAuthorizedException', 'SecretHashDoesNotMatchException'].includes(error?.name) &&
+    /secret hash|client secret/i.test(message)
+  ) {
+    const appError = new AppError(
+      503,
+      'Cognito rejected the server app-client secret configuration.',
+      'COGNITO_SECRET_CONFIGURATION'
+    );
+    appError.cause = error;
+    return appError;
+  }
+
+  return error;
+}
+
+function challengeError(challengeName) {
+  if (challengeName === 'NEW_PASSWORD_REQUIRED') {
+    return new AppError(
+      409,
+      'This account must change its password before signing in. Use Forgot password or contact an administrator.',
+      'NEW_PASSWORD_REQUIRED'
+    );
+  }
+
+  return new AppError(
+    403,
+    'This account requires an additional sign-in challenge that this application does not support.',
+    'AUTH_CHALLENGE'
+  );
+}
+
+async function respondToPasswordChallenge(username, password, challenge) {
+  if (!challenge.Session) {
+    throw new AppError(502, 'Cognito returned an incomplete sign-in challenge.', 'AUTH_CHALLENGE_INVALID');
+  }
+
+  if (challenge.ChallengeName === 'SELECT_CHALLENGE') {
+    if (
+      Array.isArray(challenge.AvailableChallenges) &&
+      !challenge.AvailableChallenges.includes('PASSWORD')
+    ) {
+      throw challengeError(challenge.ChallengeName);
+    }
+
+    return cognitoClient.send(
+      new RespondToAuthChallengeCommand({
+        ClientId: environment.cognito.clientId,
+        ChallengeName: 'SELECT_CHALLENGE',
+        Session: challenge.Session,
+        ChallengeResponses: authParameters(username, {
+          ANSWER: 'PASSWORD',
+          PASSWORD: password,
+        }),
+      })
+    );
+  }
+
+  if (challenge.ChallengeName === 'PASSWORD') {
+    return cognitoClient.send(
+      new RespondToAuthChallengeCommand({
+        ClientId: environment.cognito.clientId,
+        ChallengeName: 'PASSWORD',
+        Session: challenge.Session,
+        ChallengeResponses: authParameters(username, { PASSWORD: password }),
+      })
+    );
+  }
+
+  throw challengeError(challenge.ChallengeName);
+}
+
+async function completePasswordSignIn(username, password, initialResult) {
+  let result = initialResult;
+  if (!result.AuthenticationResult && result.ChallengeName === 'SELECT_CHALLENGE') {
+    result = await respondToPasswordChallenge(username, password, result);
+  }
+  if (!result.AuthenticationResult && result.ChallengeName === 'PASSWORD') {
+    result = await respondToPasswordChallenge(username, password, result);
+  }
+  if (!result.AuthenticationResult) throw challengeError(result.ChallengeName);
+  return result.AuthenticationResult;
 }
 
 export function getAccessToken(request) {
@@ -71,18 +171,23 @@ export async function confirmRegistration({ email, code }) {
 
 export async function login({ email, password }) {
   requireCognito();
-  const result = await cognitoClient.send(
-    new InitiateAuthCommand({
-      AuthFlow: 'USER_PASSWORD_AUTH',
-      ClientId: environment.cognito.clientId,
-      AuthParameters: authParameters(email, { PASSWORD: password }),
-    })
-  );
-  const session = result.AuthenticationResult;
-  if (!session?.AccessToken || !session.RefreshToken) {
-    throw new AppError(403, 'Your sign-in requires an additional verification step. Contact the hotel administrator.', 'AUTH_CHALLENGE');
+  try {
+    const result = await cognitoClient.send(
+      new InitiateAuthCommand({
+        AuthFlow: 'USER_AUTH',
+        ClientId: environment.cognito.clientId,
+        AuthParameters: authParameters(email, { PREFERRED_CHALLENGE: 'PASSWORD' }),
+      })
+    );
+    const session = await completePasswordSignIn(email, password, result);
+    if (!session?.AccessToken || !session.RefreshToken) {
+      throw new AppError(502, 'Cognito returned an incomplete sign-in session.', 'AUTH_SESSION_INVALID');
+    }
+    return { ...session, username: email };
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw authConfigurationError(error);
   }
-  return { ...session, username: email };
 }
 
 export async function refreshSession(refreshToken, username) {

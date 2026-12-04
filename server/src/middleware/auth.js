@@ -4,7 +4,7 @@ import { AppError } from '../utils/app-error.js';
 
 const cognitoConfigured =
   Boolean(environment.cognito.userPoolId) && Boolean(environment.cognito.clientId);
-const accessTokenVerifier = cognitoConfigured
+export const accessTokenVerifier = cognitoConfigured
   ? CognitoJwtVerifier.create({
       userPoolId: environment.cognito.userPoolId,
       clientId: environment.cognito.clientId,

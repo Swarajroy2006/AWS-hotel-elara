@@ -85,12 +85,15 @@ export function createApp({ repository = createRepository() } = {}) {
       NotAuthorizedException: [401, 'INVALID_CREDENTIALS', 'The email or password is incorrect.'],
       UserNotFoundException: [401, 'INVALID_CREDENTIALS', 'The email or password is incorrect.'],
       UserNotConfirmedException: [403, 'ACCOUNT_UNVERIFIED', 'Verify your email address before signing in.'],
+      UserNotEnabledException: [403, 'ACCOUNT_DISABLED', 'This account is disabled. Contact an administrator.'],
+      PasswordResetRequiredException: [409, 'PASSWORD_RESET_REQUIRED', 'Reset your password before signing in.'],
       UsernameExistsException: [409, 'ACCOUNT_EXISTS', 'An account already exists for this email address.'],
       CodeMismatchException: [400, 'INVALID_VERIFICATION_CODE', 'The verification code is incorrect.'],
       ExpiredCodeException: [400, 'VERIFICATION_CODE_EXPIRED', 'The verification code has expired. Request a new code.'],
       InvalidPasswordException: [400, 'PASSWORD_POLICY', 'The password does not meet the configured requirements.'],
-      TooManyRequestsException: [429, 'RATE_LIMITED', 'Too many requests. Try again later.'],
-      LimitExceededException: [429, 'RATE_LIMITED', 'Too many requests. Try again later.'],
+      TooManyRequestsException: [429, 'AUTH_THROTTLED', 'Cognito is temporarily throttling sign-in. Wait before trying again.'],
+      TooManyFailedAttemptsException: [429, 'AUTH_THROTTLED', 'Cognito has temporarily limited sign-in attempts. Wait before trying again.'],
+      LimitExceededException: [429, 'AUTH_THROTTLED', 'Cognito is temporarily throttling sign-in. Wait before trying again.'],
     };
     const cognitoError = cognitoErrors[error?.name];
     const status = error instanceof AppError ? error.status : cognitoError?.[0] || 500;
@@ -99,7 +102,15 @@ export function createApp({ repository = createRepository() } = {}) {
       error instanceof AppError
         ? error.message
         : cognitoError?.[2] || 'An unexpected server error occurred. Please try again.';
-    if (status >= 500) console.error(error);
+    if (status >= 500) {
+      const loggedError = error.cause || error;
+      console.error('Request failed.', {
+        name: loggedError.name,
+        code: loggedError.Code || loggedError.code,
+        httpStatusCode: loggedError.$metadata?.httpStatusCode,
+        requestId: loggedError.$metadata?.requestId,
+      });
+    }
     response.status(status).json({ success: false, error: { code, message } });
   });
 

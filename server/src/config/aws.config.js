@@ -11,4 +11,7 @@ export const dynamoDocumentClient = DynamoDBDocumentClient.from(dynamoClient, {
   marshallOptions: { removeUndefinedValues: true },
 });
 export const s3Client = new S3Client(clientOptions);
-export const cognitoClient = new CognitoIdentityProviderClient(clientOptions);
+export const cognitoClient = new CognitoIdentityProviderClient({
+  ...clientOptions,
+  maxAttempts: 1,
+});

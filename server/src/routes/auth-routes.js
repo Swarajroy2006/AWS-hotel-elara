@@ -31,7 +31,13 @@ const loginLimiter = rateLimit({
   limit: 10,
   standardHeaders: 'draft-8',
   legacyHeaders: false,
-  message: { success: false, error: { code: 'RATE_LIMITED', message: 'Too many authentication attempts. Try again later.' } },
+  message: {
+    success: false,
+    error: {
+      code: 'RATE_LIMITED',
+      message: 'Too many authentication requests were made from this network. Wait 15 minutes before trying again.',
+    },
+  },
 });
 
 const cookieOptions = (path, maxAge) => ({
