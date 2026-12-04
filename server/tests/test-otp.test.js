@@ -97,6 +97,60 @@ test('test OTP expires after five minutes and limits verification attempts', asy
   );
 });
 
+test('an empty provider response keeps the test challenge usable but reports delivery as unconfirmed', async () => {
+  let now = 1_800_000_000_000;
+  const sentCodes = [];
+  const repository = new MemoryRepository({ seedRooms: false });
+  const service = createTestOtpService({
+    clock: () => now,
+    otpGenerator: () => '123456',
+    smsSender: {
+      async sendOtp({ code }) {
+        sentCodes.push(code);
+        throw Object.assign(new Error('Empty provider response'), {
+          code: 'SMS_DELIVERY_UNCONFIRMED',
+        });
+      },
+    },
+  });
+
+  const first = await service.sendOtp(repository, '9876543210');
+  assert.equal(first.deliveryStatus, 'unconfirmed');
+  assert.equal(first.reused, false);
+  assert.match(first.message, /did not confirm delivery/);
+
+  const phoneHash = repository.testOtpChallenges.keys().next().value;
+  assert.ok(await repository.getTestOtpChallenge(phoneHash));
+
+  now += 60_000;
+  const resend = await service.sendOtp(repository, '9876543210');
+  assert.equal(resend.deliveryStatus, 'unconfirmed');
+  assert.equal(resend.reused, true);
+  assert.deepEqual(sentCodes, ['123456', '123456']);
+  assert.deepEqual(
+    await service.verifyOtp(repository, '9876543210', '123456'),
+    { verified: true, message: 'The mobile number was verified.' }
+  );
+});
+
+test('definite provider failures still discard new test OTP challenges', async () => {
+  const repository = new MemoryRepository({ seedRooms: false });
+  const service = createTestOtpService({
+    clock: () => 1_800_000_000_000,
+    otpGenerator: () => '123456',
+    smsSender: {
+      async sendOtp() {
+        throw Object.assign(new Error('Invalid credentials'), {
+          code: 'SMS_DELIVERY_FAILED',
+        });
+      },
+    },
+  });
+
+  await assert.rejects(service.sendOtp(repository, '9876543210'));
+  assert.equal(repository.testOtpChallenges.size, 0);
+});
+
 test('test OTP API is unavailable outside development mode', async (context) => {
   const app = createApp({
     repository: new MemoryRepository({ seedRooms: false }),

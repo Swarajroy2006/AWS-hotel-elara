@@ -566,8 +566,8 @@ test('IndiaHost provider sends form-encoded OTP data over HTTPS and accepts only
       code: '123456',
       purpose: 'test',
     }),
-    (error) => error.message ===
-      'IndiaHost returned HTTP 200 without a body. Its docs associate empty responses with an upstream timeout or unreachable service; check endpoint and ask provider to inspect logs.'
+    (error) => error.code === 'SMS_DELIVERY_UNCONFIRMED' &&
+      error.message === 'IndiaHost returned HTTP 200 without a body. Delivery could not be confirmed.'
   );
 
   const invalidKeyProvider = createIndiaHostProvider({

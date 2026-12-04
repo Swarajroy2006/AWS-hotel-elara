@@ -73,7 +73,10 @@ router.post(
       request.app.locals.authRepository,
       phoneNumber
     );
-    response.json({ success: true, ...result });
+    response.json({
+      success: result.deliveryStatus !== 'unconfirmed',
+      ...result,
+    });
   })
 );
 

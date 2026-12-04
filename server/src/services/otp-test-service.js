@@ -14,6 +14,8 @@ const otpTtlSeconds = 300;
 const minimumCodeAgeSeconds = 180;
 const resendCooldownSeconds = 60;
 const maxAttempts = 5;
+const unconfirmedDeliveryMessage =
+  'IndiaHost did not confirm delivery. If you received the code, enter it below; otherwise, wait for the resend timer before trying again.';
 
 function currentEpoch(clock) {
   return Math.floor(clock() / 1000);
@@ -35,6 +37,34 @@ export function createTestOtpService({
   clock = () => Date.now(),
   otpGenerator = generateOtp,
 } = {}) {
+  async function sendTestCode(destination, code) {
+    try {
+      await smsSender.sendOtp({ destination, code, purpose: 'test-otp' });
+      return false;
+    } catch (error) {
+      if (error?.code === 'SMS_DELIVERY_UNCONFIRMED') return true;
+      throw error;
+    }
+  }
+
+  function createSendResult({
+    deliveryUnconfirmed,
+    confirmedMessage,
+    reused,
+    resendAfterEpoch,
+    reissueAfterEpoch,
+    expiresAtEpoch,
+  }) {
+    return {
+      message: deliveryUnconfirmed ? unconfirmedDeliveryMessage : confirmedMessage,
+      ...(deliveryUnconfirmed ? { deliveryStatus: 'unconfirmed' } : {}),
+      reused,
+      resendAfterEpoch,
+      reissueAfterEpoch,
+      expiresAtEpoch,
+    };
+  }
+
   async function sendOtp(repository, phoneNumber) {
     if (!/^[6-9]\d{9}$/.test(phoneNumber)) {
       throw new AppError(400, 'Enter a valid 10-digit Indian mobile number.', 'INVALID_PHONE');
@@ -75,14 +105,15 @@ export function createTestOtpService({
         challengeId: reserved.challengeId,
         encryptedOtp: reserved.encryptedOtp,
       });
-      await smsSender.sendOtp({ destination, code, purpose: 'test-otp' });
-      return {
-        message: 'The same verification code was sent again.',
+      const deliveryUnconfirmed = await sendTestCode(destination, code);
+      return createSendResult({
+        deliveryUnconfirmed,
+        confirmedMessage: 'The same verification code was sent again.',
         reused: true,
         resendAfterEpoch: nowEpoch + resendCooldownSeconds,
         reissueAfterEpoch: reserved.issuedAtEpoch + minimumCodeAgeSeconds,
         expiresAtEpoch: reserved.expiresAtEpoch,
-      };
+      });
     }
 
     const code = otpGenerator();
@@ -103,8 +134,9 @@ export function createTestOtpService({
       nowEpoch,
     });
 
+    let deliveryUnconfirmed;
     try {
-      await smsSender.sendOtp({ destination, code, purpose: 'test-otp' });
+      deliveryUnconfirmed = await sendTestCode(destination, code);
     } catch (error) {
       if (activeChallenge) {
         await repository.restoreTestOtpChallenge(activeChallenge, challengeId);
@@ -114,13 +146,14 @@ export function createTestOtpService({
       throw error;
     }
 
-    return {
-      message: 'A new verification code was sent.',
+    return createSendResult({
+      deliveryUnconfirmed,
+      confirmedMessage: 'A new verification code was sent.',
       reused: false,
       resendAfterEpoch: nowEpoch + resendCooldownSeconds,
       reissueAfterEpoch: nowEpoch + minimumCodeAgeSeconds,
       expiresAtEpoch: challenge.expiresAtEpoch,
-    };
+    });
   }
 
   async function verifyOtp(repository, phoneNumber, code) {

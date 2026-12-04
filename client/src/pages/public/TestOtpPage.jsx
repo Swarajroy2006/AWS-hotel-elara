@@ -18,6 +18,7 @@ function TestOtpPage() {
   const [working, setWorking] = useState(false);
   const [message, setMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
+  const [deliveryStatus, setDeliveryStatus] = useState('confirmed');
 
   useEffect(() => {
     if (!challenge || verified) return undefined;
@@ -35,12 +36,14 @@ function TestOtpPage() {
     setWorking(true);
     setErrorMessage('');
     setMessage('');
+    setDeliveryStatus('confirmed');
     try {
       const result = await sendTestOtp(phoneNumber);
       setChallenge(result);
       setCode('');
       setNowSeconds(Math.floor(Date.now() / 1000));
       setMessage(result.message);
+      setDeliveryStatus(result.deliveryStatus || 'confirmed');
     } catch (error) {
       setErrorMessage(
         error.response?.data?.error?.message || 'The test OTP could not be sent.'
@@ -59,6 +62,7 @@ function TestOtpPage() {
       const result = await verifyTestOtp(phoneNumber, code);
       setVerified(true);
       setMessage(result.message);
+      setDeliveryStatus('confirmed');
     } catch (error) {
       setErrorMessage(
         error.response?.data?.error?.message || 'The verification code could not be confirmed.'
@@ -75,6 +79,7 @@ function TestOtpPage() {
     setVerified(false);
     setMessage('');
     setErrorMessage('');
+    setDeliveryStatus('confirmed');
   };
 
   return (
@@ -222,7 +227,11 @@ function TestOtpPage() {
               <p
                 role="status"
                 aria-live="polite"
-                className="mt-5 border-l-2 border-elara-forest py-1 pl-3 text-sm leading-6 text-elara-forest"
+                className={`mt-5 border-l-2 py-1 pl-3 text-sm leading-6 ${
+                  deliveryStatus === 'unconfirmed'
+                    ? 'border-amber-700 text-amber-900'
+                    : 'border-elara-forest text-elara-forest'
+                }`}
               >
                 {message}
               </p>

@@ -74,6 +74,12 @@ test('production SMS tests require an admin but do not require a verified admin 
     testOtpService: {
       async sendOtp(_repository, phoneNumber) {
         sentNumbers.push(phoneNumber);
+        if (phoneNumber === '9123456788') {
+          return {
+            message: 'IndiaHost did not confirm delivery.',
+            deliveryStatus: 'unconfirmed',
+          };
+        }
         return { message: 'A new verification code was sent.' };
       },
       async verifyOtp(_repository, phoneNumber) {
@@ -119,6 +125,19 @@ test('production SMS tests require an admin but do not require a verified admin 
   );
   assert.equal(testNumber.status, 200);
   assert.deepEqual(sentNumbers, ['9123456789']);
+
+  const unconfirmedResponse = await post(
+    'send',
+    'admin-session',
+    'admin-csrf',
+    { phoneNumber: '9123456788' }
+  );
+  assert.equal(unconfirmedResponse.status, 200);
+  assert.deepEqual(await unconfirmedResponse.json(), {
+    success: false,
+    message: 'IndiaHost did not confirm delivery.',
+    deliveryStatus: 'unconfirmed',
+  });
 
   const verifyResponse = await post(
     'verify',
