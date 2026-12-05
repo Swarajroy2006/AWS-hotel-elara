@@ -88,6 +88,16 @@ function RegisterPage() {
     setSubmitting(true);
     setServerError('');
     try {
+      const result = await confirmGuestRegistration({ email: form.email.trim(), code: code.trim() });
+      setEmailVerified(true);
+      if (mobileDelivery !== 'accepted') {
+        if (mobileDelivery === 'pending') {
+          setMessage('Email verified. Mobile verification is pending SMS provider setup.');
+        }
+        navigate(ROUTES.LOGIN, { replace: true, state: { message: 'Your email is verified. Sign in to continue.' } });
+      } else {
+        setMessage(result.message);
+      }
       const contact = primaryChannel === 'email' ? form.email.trim() : form.phoneNumber.trim();
       await verifyRegistrationContact({
         channel: primaryChannel,

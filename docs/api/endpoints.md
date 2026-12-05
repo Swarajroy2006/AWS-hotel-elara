@@ -9,6 +9,7 @@ Authentication uses opaque, HTTP-only same-site session cookies backed by Dynamo
 | Method / URL | Access | Request | Result |
 |---|---|---|---|
 | `GET /health` | Public | — | API liveness and configured data-store mode; does not assert cloud connectivity |
+| `POST /auth/register` | Public, rate-limited | `{ firstName, lastName, email, phoneNumber, password }` | Creates a GUEST account and sends an email OTP; sends an SMS OTP only when `AUTH_REQUIRE_MOBILE_VERIFICATION=true` |
 | `POST /auth/register` | Public, rate-limited | `{ firstName, lastName, email?, phoneNumber?, primaryChannel?, password }` | Requires at least one contact; the primary contact is verified before activation. If both contacts are provided, `primaryChannel` selects `email` or `sms` (defaults to email when present) |
 | `POST /auth/verify-registration` | Public, rate-limited | `{ channel: "email" \| "sms", contact, code }` | Verifies the selected registration contact and activates eligible accounts |
 | `POST /auth/resend-registration-otp` | Public, rate-limited | `{ channel: "email" \| "sms", contact }` | Resends a registration code with generic public messaging |
