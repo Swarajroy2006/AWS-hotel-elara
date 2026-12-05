@@ -390,9 +390,6 @@ export function createAuthService({
       smsSender,
     });
 
-    let mobileDelivery = 'disabled';
-    let message = 'A verification code was accepted for delivery to your email address.';
-    if (environment.auth.requireMobileVerification && environment.sms.enabled) {
     if (primaryChannel === 'email') {
       await primaryDelivery();
     } else if (environment.sms.enabled) {
