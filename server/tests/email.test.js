@@ -16,6 +16,7 @@ const {
   sendBookingConfirmation,
   setSmtpTransporterForTests,
 } = await import('../src/services/email-service.js');
+const { environment } = await import('../src/config/environment.js');
 
 test.after(() => setSmtpTransporterForTests());
 
@@ -42,8 +43,23 @@ test('SES SMTP sends HTML and text and requires an accepted recipient', async ()
   });
   await assert.rejects(
     sendEmail({ to: 'guest@example.test', subject: 'Test', text: 'Test', html: '<p>Test</p>' }),
-    (error) => error.code === 'EMAIL_DELIVERY_UNAVAILABLE'
+    (error) => error.code === 'EMAIL_DELIVERY_FAILED'
   );
+});
+
+test('missing SMTP credentials produce a configuration error without exposing values', async () => {
+  const previousPass = environment.smtp.pass;
+  environment.smtp.pass = '';
+  try {
+    await assert.rejects(
+      sendEmail({ to: 'guest@example.test', subject: 'Test', text: 'Test', html: '<p>Test</p>' }),
+      (error) => error.code === 'EMAIL_CONFIGURATION_ERROR'
+        && /SMTP_PASS/.test(error.message)
+        && !error.message.includes(previousPass)
+    );
+  } finally {
+    environment.smtp.pass = previousPass;
+  }
 });
 
 test('OTP and booking templates include subjects and plain-text alternatives', async () => {
@@ -75,6 +91,9 @@ test('OTP and booking templates include subjects and plain-text alternatives', a
 
   assert.match(messages[0].subject, /Verify your Hotel Elara account/i);
   assert.ok(messages[0].text.includes('123456'));
+  assert.match(messages[0].text, /expires in five minutes/i);
+  assert.match(messages[0].text, /Never share it/i);
+  assert.match(messages[0].html, /Never share it/i);
   assert.match(messages[1].subject, /Booking confirmed/i);
   assert.ok(messages[1].text.includes('Elara Canopy Suite'));
 });
@@ -96,6 +115,18 @@ test('SMTP authentication and connection failures are mapped safely', async () =
     async sendMail() {
       const error = new Error('Connection refused');
       error.code = 'ECONNECTION';
+      throw error;
+    },
+  });
+  await assert.rejects(
+    sendEmail({ to: 'guest@example.test', subject: 'Test', text: 'Test', html: '<p>Test</p>' }),
+    (error) => error.code === 'SMTP_CONNECTION_FAILED'
+  );
+
+  setSmtpTransporterForTests({
+    async sendMail() {
+      const error = new Error('SMTP timed out');
+      error.code = 'ETIMEDOUT';
       throw error;
     },
   });

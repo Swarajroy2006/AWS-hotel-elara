@@ -32,6 +32,22 @@ Configure these server-only SMTP variables for Nodemailer:
 
 Use a provider account authorized to send from `SMTP_FROM`. Email delivery is not considered successful unless Nodemailer reports an accepted recipient. Keep credentials in the deployment secret manager or server environment.
 
+For a standard SMTP provider:
+
+- For standard SES SMTP, generate SES SMTP credentials and use the regional endpoint `email-smtp.<region>.amazonaws.com`.
+- For SES Mail Manager credentials, use the endpoint, port, and raw username/password from the downloaded credentials file; wait for its ingress endpoint to become active.
+- Use port `587` with `SMTP_SECURE=false` for STARTTLS. SES Mail Manager requires STARTTLS and supports ports `25` or `587`; this app's SES Mail Manager setup uses `587`. Standard SMTP endpoints can also use port `465` with `SMTP_SECURE=true` for implicit TLS.
+- Set `SMTP_USER` and `SMTP_PASS` to the provider-issued SMTP username and password or application-specific password.
+- Set `SMTP_FROM` to an authorized sender address and verify the domain or sender in the provider.
+- Set `SMTP_HOST` to the provider's SMTP server hostname and `SMTP_FROM_NAME=Hotel Elara`.
+- Restart the API after changing the environment variables.
+
+Never use AWS access keys as SMTP credentials, never commit `.env`, and never expose these values in logs or `VITE_*` variables.
+
+With SES Mail Manager, confirm the ingress endpoint's rule set and IAM role permit the intended outbound `Send to internet` action. A successful SMTP authentication or HTTP 200 from the OTP API does not prove that the message reached an inbox. Enable Mail Manager ingress and rule-set application logs to trace accepted messages and downstream actions; those logs can contain sender and recipient addresses, so redact them before sharing.
+
+See AWS's [Mail Manager SMTP credential setup](https://docs.aws.amazon.com/ses/latest/dg/smtp-credentials-mail-manager.html) and [Mail Manager logging guide](https://docs.aws.amazon.com/ses/latest/dg/eb-logging.html).
+
 ## IndiaHost mobile OTP delivery
 
 The API sends mobile OTPs server-side to IndiaHost's `https://otp.indiahost.org/send_otp.php` endpoint using HTTPS GET query parameters `mobile`, `otp`, `user`, and `key`, built with `URL` and `URLSearchParams`. The `mobile` field includes the `+91` country code followed by the 10-digit number, and the OTP is converted to an integer before encoding. IndiaHost documents plain-text responses and JSON-encoded strings; delivery is accepted only when the decoded response is `SUCCESS` and the HTTP status is successful. Since GET URLs contain credentials and OTP data, never log or expose the full request URL or query string. Keep `INDIAHOST_OTP_USERNAME` and `INDIAHOST_OTP_KEY` in the API server's secret configuration; never put them in the client environment or source control. SMS delivery activates only when both values are present.
@@ -56,7 +72,7 @@ If an S3 upload succeeds but DynamoDB metadata fails, the API attempts to delete
 
 - Use HTTPS and set `NODE_ENV=production`.
 - Set `DATA_STORE=dynamodb`; production refuses the memory repository.
-- API startup fails with the names of missing or invalid required settings: DynamoDB region/table, exact HTTPS `CLIENT_ORIGINS`, a 32-byte `AUTH_HMAC_SECRET`, SMTP host/from, and `S3_BUCKET_NAME`. SMTP username and password must either both be set or both be empty for unauthenticated relay.
+- API startup fails with the names of missing or invalid required settings: DynamoDB region/table, exact HTTPS `CLIENT_ORIGINS`, a 32-byte `AUTH_HMAC_SECRET`, SMTP host/from, and `S3_BUCKET_NAME`. When `EMAIL_ENABLED=true`, both SES SMTP credentials are required; when email is disabled, they may both be empty. The credentials must never be set individually.
 - Configure AWS credentials for the hosting runtime through its supported identity federation or credential provider chain. On Vercel, do not assume an EC2-style IAM role is attached; use least-privilege credentials with access only to the configured DynamoDB table and S3 bucket. Startup validation does not test AWS connectivity or permissions.
 - Keep sessions/OTP expiry checks in application code; DynamoDB TTL is eventual cleanup only.
 - Validate DynamoDB transactions and S3 image handling in a non-production AWS environment.

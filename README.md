@@ -47,7 +47,7 @@ Backend tests use Node's built-in test runner. There is no configured lint scrip
 
 ### Amazon SES email delivery
 
-Email OTP and booking notifications use Amazon SES through Nodemailer SMTP only. SES SMTP credentials must be generated separately in AWS, are server-side secrets, and must not be confused with AWS access keys. Set `SMTP_HOST=email-smtp.ap-south-1.amazonaws.com`, `SMTP_PORT=587`, `SMTP_SECURE=false`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM=no-reply@hotelelara.xyz`, and `SMTP_FROM_NAME=Hotel Elara`.
+Email OTP and booking notifications use Amazon SES through Nodemailer SMTP only. Guest registration verifies the primary email with an OTP, and guest sign-in defaults to email OTP while retaining password sign-in as an alternative. SES SMTP credentials must be generated separately in AWS, are server-side secrets, and must not be confused with AWS access keys. Set `SMTP_HOST=email-smtp.ap-south-1.amazonaws.com`, `SMTP_PORT=587`, `SMTP_SECURE=false`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM=no-reply@hotelelara.xyz`, and `SMTP_FROM_NAME=Hotel Elara`.
 
 - Verify the `hotelelara.xyz` SES domain identity and DKIM records in `ap-south-1`.
 - Configure and verify the custom MAIL FROM domain, such as `mail.hotelelara.xyz`, in SES.
@@ -86,7 +86,7 @@ The server reads:
 
 An environment variable is configuration only; it does not prove that the AWS resource or external delivery provider exists.
 
-When `NODE_ENV=production`, the API fails at startup if DynamoDB region/table, exact HTTPS `CLIENT_ORIGINS`, a 32-byte `AUTH_HMAC_SECRET`, SMTP host/from, or `S3_BUCKET_NAME` is missing or invalid. SMTP username and password must either both be set or both be empty. This checks configuration only; it does not verify AWS access, SMTP delivery, or deployed resources.
+When `NODE_ENV=production`, the API fails at startup if DynamoDB region/table, exact HTTPS `CLIENT_ORIGINS`, a 32-byte `AUTH_HMAC_SECRET`, SMTP host/from, or `S3_BUCKET_NAME` is missing or invalid. When `EMAIL_ENABLED=true`, both SES SMTP credentials are required; when email is disabled, both may be empty. This checks configuration only; it does not verify AWS access, SMTP delivery, or deployed resources.
 
 ## Vercel deployment
 

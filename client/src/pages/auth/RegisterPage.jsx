@@ -9,6 +9,15 @@ import {
   verifyRegistrationContact,
 } from '../../services/api/authService.js';
 
+const emailDeliveryErrorCodes = new Set([
+  'EMAIL_DELIVERY_DISABLED',
+  'EMAIL_DELIVERY_UNAVAILABLE',
+  'EMAIL_CONFIGURATION_ERROR',
+  'EMAIL_DELIVERY_FAILED',
+  'SMTP_AUTHENTICATION_FAILED',
+  'SMTP_CONNECTION_FAILED',
+]);
+
 function RegisterPage() {
   const navigate = useNavigate();
   const [form, setForm] = useState({
@@ -72,12 +81,14 @@ function RegisterPage() {
       setMessage(result.message);
       setResendCountdown(result.resendAfterSeconds || 0);
     } catch (error) {
-      const code = error.response?.data?.error?.code;
-      setServerError(
-        code === 'EMAIL_DELIVERY_UNAVAILABLE'
-          ? 'Your account was created, but the email could not be delivered. Sign in to request another verification code.'
-          : error.response?.data?.error?.message || 'Account creation failed. Please try again.'
-      );
+      const errorCode = error.response?.data?.error?.code;
+      if (primaryChannel === 'email' && emailDeliveryErrorCodes.has(errorCode)) {
+        setAwaitingCode(true);
+        setMessage('Your account was created, but we could not deliver the email code. Use Resend code to try again.');
+        setResendCountdown(0);
+        return;
+      }
+      setServerError(error.response?.data?.error?.message || 'Account creation failed. Please try again.');
     } finally {
       setSubmitting(false);
     }
