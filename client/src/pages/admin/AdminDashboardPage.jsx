@@ -13,6 +13,7 @@ import {
   updateAdminBookingStatus,
   uploadAdminRoomImage,
 } from '../../services/api/adminService.js';
+import AssetImage from '../../components/common/AssetImage.jsx';
 import { formatCurrency } from '../../utils/formatters.js';
 
 const EMPTY_ROOM = {
@@ -456,7 +457,7 @@ function AdminDashboardPage() {
                 Upload image
                 <input
                   type="file"
-                  accept="image/jpeg,image/png,image/webp"
+                  accept="image/jpeg,image/png,image/webp,image/avif"
                   className="sr-only"
                   onChange={(event) => uploadImage(editingRoom.roomId, event.target.files?.[0])}
                 />
@@ -464,7 +465,7 @@ function AdminDashboardPage() {
               <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {(editingRoom.images || []).map((image) => (
                   <figure key={image.key} className="relative">
-                    <img src={image.url} alt={`${editingRoom.name} room`} className="aspect-[4/3] w-full object-cover" />
+                    <AssetImage src={image.url} alt={`${editingRoom.name} room`} loading="lazy" className="aspect-[4/3] w-full object-cover" />
                     <button type="button" onClick={() => removeImage(editingRoom, image)} className="mt-2 text-sm text-red-800 underline">
                       Delete image
                     </button>

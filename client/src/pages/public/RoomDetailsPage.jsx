@@ -16,6 +16,7 @@ import { formatGuestCount } from '../../utils/formatters.js';
 import BookingSearchBar from '../../components/booking/BookingSearchBar.jsx';
 import Button from '../../components/common/Button.jsx';
 import LightboxModal from '../../components/common/LightboxModal.jsx';
+import AssetImage from '../../components/common/AssetImage.jsx';
 
 /**
  * Room Details Page (/rooms/:roomId) with photography-first gallery,
@@ -115,7 +116,7 @@ function RoomDetailsPage() {
         {/* Photography-first Gallery */}
         <section aria-label="Room photography">
           <div className="relative overflow-hidden rounded-sm border elara-hairline bg-elara-cream aspect-[16/10] lg:aspect-[21/10]">
-            <img
+            <AssetImage
               src={currentImage}
               alt={`${room.name} — view ${activeImageIndex + 1}`}
               className="h-full w-full object-cover"
@@ -145,7 +146,7 @@ function RoomDetailsPage() {
                       : 'border-elara-forest/15 opacity-75 hover:opacity-100'
                   }`}
                 >
-                  <img
+                  <AssetImage
                     src={src}
                     alt={`${room.name} thumbnail ${idx + 1}`}
                     className="h-full w-full object-cover"

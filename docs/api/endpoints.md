@@ -9,6 +9,7 @@ Authentication uses opaque, HTTP-only same-site session cookies backed by Dynamo
 | Method / URL | Access | Request | Result |
 |---|---|---|---|
 | `GET /health` | Public | — | API liveness and configured data-store mode; does not assert cloud connectivity |
+| `POST /auth/register` | Public, rate-limited | `{ firstName, lastName, email, phoneNumber, password }` | Creates a GUEST account and sends an email OTP; sends an SMS OTP only when `AUTH_REQUIRE_MOBILE_VERIFICATION=true` |
 | `POST /auth/register` | Public, rate-limited | `{ firstName, lastName, email?, phoneNumber?, primaryChannel?, password }` | Requires at least one contact; the primary contact is verified before activation. If both contacts are provided, `primaryChannel` selects `email` or `sms` (defaults to email when present) |
 | `POST /auth/verify-registration` | Public, rate-limited | `{ channel: "email" \| "sms", contact, code }` | Verifies the selected registration contact and activates eligible accounts |
 | `POST /auth/resend-registration-otp` | Public, rate-limited | `{ channel: "email" \| "sms", contact }` | Resends a registration code with generic public messaging |
@@ -47,6 +48,7 @@ The test page requires `INDIAHOST_OTP_TEST_PAGE_ENABLED=true` and `DATA_STORE=dy
 | `GET /rooms` | Public | Optional `category`, `guests`, `maxPrice`, `bedType`, repeated `amenities`, `sortBy`, and paired `checkIn`/`checkOut` | Active rooms; if dates are present, rooms with an occupied room-night are excluded |
 | `GET /rooms/:roomId` | Public | Path room ID | Active room and accessible image URLs |
 | `GET /rooms/:roomId/availability` | Public | Required `checkIn`, `checkOut`; optional `guests` | `{ available, checkIn, checkOut, nights }` or capacity-unavailable reason |
+| `GET /assets/public/:category/:version/:filename` | Public content only | Safe category, version, and filename path segments | Redirects to a fresh short-lived S3 GET URL for an object under the configured public prefix |
 
 Dates must be valid UTC `YYYY-MM-DD`; check-in must be in the future, checkout later than check-in, and stay length is at most 98 nights.
 
@@ -75,7 +77,7 @@ All admin endpoints require an unexpired, non-revoked session and the account's 
 | `PUT /admin/rooms/:roomId` | Complete validated room fields | Updates active room |
 | `DELETE /admin/rooms/:roomId` | — | Archives the room; booking/reservation history is retained |
 | `PATCH /admin/rooms/:roomId/status` | `{ status: "ACTIVE" \| "ARCHIVED" }` | Archives or restores a room without deleting its record |
-| `POST /admin/rooms/:roomId/images` | Multipart `image` | Validates and uploads JPEG/PNG/WebP to S3, stores its key and metadata |
+| `POST /admin/rooms/:roomId/images` | Multipart `image` | Validates and uploads JPEG/PNG/WebP/AVIF to S3, stores its key and metadata |
 | `DELETE /admin/rooms/:roomId/images` | `{ key }` | Removes an image attached to the named room |
 | `GET /admin/bookings` | Optional `status`, `from`, `to`, `search` | Search/filter booking and guest snapshots |
 | `PATCH /admin/bookings/:bookingId/status` | `{ status: "CANCELLED" \| "COMPLETED" }` | Cancels eligible future bookings or marks a checked-out booking completed |
@@ -84,4 +86,4 @@ No payment endpoint or payment integration exists. Admin transitions and booking
 
 ## Rate limits and validation
 
-Authentication requests are limited to 10 attempts per IP per 15 minutes; OTP endpoints have an additional IP limit, per-account resend cooldown, expiry, and attempt cap. Guest booking creation is limited to 20 per IP per hour. Room image uploads are limited to 30 per IP per hour and capped by configured file size. All request bodies and query filters are validated server-side; status changes are allowlisted.
+Authentication requests are limited to 10 attempts per IP per 15 minutes; OTP endpoints have an additional IP limit, per-account resend cooldown, expiry, and attempt cap. Guest booking creation is limited to 20 per IP per hour. Room image uploads are limited to 30 per IP per hour and capped by configured file size. Public asset redirects only sign objects under the allowlisted public prefix; no private asset endpoint exists until an ownership model is introduced. All request bodies and query filters are validated server-side; status changes are allowlisted.

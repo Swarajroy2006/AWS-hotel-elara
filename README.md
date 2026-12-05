@@ -1,13 +1,14 @@
 # Hotel Elara
 
-Hotel Elara is a React/Vite hotel website and Express API. Room discovery, booking, guest account, and admin operations use the API. DynamoDB is the persistent application store; S3 remains dedicated to private room-image objects.
+Hotel Elara is a React/Vite hotel website and Express API. Room discovery, booking, guest account, and admin operations use the API. DynamoDB is the persistent application store; the existing private S3 bucket stores room images and versioned public website media. Public objects are delivered only through short-lived API-generated presigned URLs.
 
 ## Status and boundaries
 
 - The existing hotel pages, room discovery, availability, bookings, guest/admin dashboards, room management, and S3 image handling are preserved.
+- Local media continues to load from `client/public/images` by default. After S3 assets are uploaded, `VITE_USE_S3_ASSETS=true` switches website images to the private-bucket presign endpoint.
 - Local development can use a seeded in-memory repository. `DATA_STORE=memory` is for development/tests only and is rejected in production.
 - Production auth records, user profiles, OTP challenges, sessions, bookings, room inventory, and reservations use the existing DynamoDB single-table design.
-- SMTP email delivery is implemented through Nodemailer. Indian mobile OTP delivery uses IndiaHost's server-side form-POST API when its username and key are configured.
+- Registration verifies email with a six-digit OTP delivered through Nodemailer SMTP. Mobile OTP is sent during registration only when `AUTH_REQUIRE_MOBILE_VERIFICATION=true`; IndiaHost remains available for mobile verification and the SMS test flow.
 - The `/testotp` SMS test page is loopback-only in development and admin-only in production. Production sends can target any valid Indian mobile number and require `INDIAHOST_OTP_TEST_PAGE_ENABLED=true`.
 - No live AWS integration is claimed. AWS resources and credentials must be provisioned and tested separately.
 - The contact form validates fields but does not deliver messages. Payments and chatbot functionality are not implemented.
@@ -62,7 +63,7 @@ Use the checked-in sample files as the source of truth:
 - [server/.env.example](./server/.env.example)
 - [client/.env.example](./client/.env.example)
 
-The client only receives `VITE_API_BASE_URL`, `VITE_APP_NAME`, and the development-only `VITE_USE_FIXTURES` flag. Never put AWS, SMTP/SMS, bootstrap, password, or authentication secrets in a Vite variable.
+The client only receives `VITE_API_BASE_URL`, `VITE_APP_NAME`, the development-only `VITE_USE_FIXTURES` flag, and public S3 asset selection (`VITE_USE_S3_ASSETS`, `VITE_S3_PUBLIC_ASSET_VERSION`). Never put AWS, SMTP/SMS, bootstrap, password, or authentication secrets in a Vite variable.
 
 The server reads:
 
@@ -76,13 +77,14 @@ The server reads:
 | `DYNAMODB_ROOMS_INDEX`, `DYNAMODB_GUEST_BOOKINGS_INDEX`, `DYNAMODB_ADMIN_BOOKINGS_INDEX` | Index names; template creates `GSI1` and `GSI2` |
 | `AUTH_HMAC_SECRET` | Server-only secret used to HMAC OTP values; at least 32 bytes |
 | `AUTH_SESSION_TTL_SECONDS`, `AUTH_OTP_TTL_SECONDS`, `AUTH_OTP_MAX_ATTEMPTS`, `AUTH_OTP_RESEND_COOLDOWN_SECONDS` | Session and OTP limits; OTP expiry defaults to 300 seconds and resend cooldown to 180 seconds |
-| `AUTH_REQUIRE_MOBILE_VERIFICATION`, `AUTH_LOGIN_MAX_ATTEMPTS`, `AUTH_LOGIN_LOCKOUT_SECONDS` | Verification and progressive login lockout policy |
+| `AUTH_REQUIRE_MOBILE_VERIFICATION`, `AUTH_LOGIN_MAX_ATTEMPTS`, `AUTH_LOGIN_LOCKOUT_SECONDS` | Optional mobile verification requirement and progressive login lockout policy; registration always requires email OTP |
 | `ARGON2_MEMORY_COST_KIB`, `ARGON2_TIME_COST`, `ARGON2_PARALLELISM` | Argon2id parameters |
 | `ADMIN_BOOTSTRAP_TOKEN` | One-time, server-only token for initial admin provisioning |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `SMTP_FROM_NAME` | Nodemailer SMTP connection and sender configuration |
 | `INDIAHOST_OTP_API_URL`, `INDIAHOST_OTP_USERNAME`, `INDIAHOST_OTP_KEY`, `INDIAHOST_OTP_TIMEOUT_SECONDS` | Server-only IndiaHost SMS OTP configuration; delivery activates when username and key are set |
 | `INDIAHOST_OTP_TEST_PAGE_ENABLED` | Enables `/testotp` in development (loopback only) or production (admin-only); defaults to `false` |
-| `S3_BUCKET_NAME`, `S3_UPLOAD_MAX_BYTES` | Private S3 room-image bucket and upload size cap |
+| `S3_BUCKET_NAME`, `S3_UPLOAD_MAX_BYTES` | Private S3 bucket and upload size cap |
+| `S3_PUBLIC_ASSET_PREFIX`, `S3_PUBLIC_ASSET_VERSION`, `S3_PRESIGNED_URL_TTL_SECONDS` | Public-object prefix/version and short-lived read URL limit |
 
 An environment variable is configuration only; it does not prove that the AWS resource or external delivery provider exists.
 
@@ -109,7 +111,7 @@ To enable the production SMS test page, configure server-side `INDIAHOST_OTP_API
    ```
 
 3. Configure `DYNAMODB_TABLE_NAME=hotel-elara-main`, the S3 output as `S3_BUCKET_NAME`, `AWS_REGION`, and `DATA_STORE=dynamodb` on the API server.
-4. Give the API runtime role least-privilege access to the named table and its indexes for `GetItem`, `PutItem`, `UpdateItem`, `DeleteItem`, `BatchGetItem`, `Query`, and `TransactWriteItems`. Limit S3 access to `arn:aws:s3:::<bucket>/room-images/*`.
+4. Give the API runtime role least-privilege access to the named table and its indexes for `GetItem`, `PutItem`, `UpdateItem`, `DeleteItem`, `BatchGetItem`, `Query`, and `TransactWriteItems`. Attach the S3 policy from the `S3AssetAccessPolicyArn` stack output; it limits access to room and public asset object prefixes.
 5. Configure the SMTP provider and secure auth secrets on the server. Follow [AWS and delivery setup](./docs/aws/setup.md) for DLT requirements and account migration.
 6. Configure `CLIENT_ORIGINS` with the exact deployed frontend origin. Never use `*` with credentialed requests.
 
@@ -123,6 +125,7 @@ React communicates with Express through `/api`; only backend repositories access
 - [DynamoDB schema and access patterns](./docs/database/schema.md)
 - [API endpoints](./docs/api/endpoints.md)
 - [AWS and delivery setup](./docs/aws/setup.md)
+- [S3 asset storage rollout, migration, and rollback](./docs/aws/s3-asset-storage-setup.md)
 
 The existing table keys and indexes are unchanged. User, contact uniqueness, OTP, session, and bootstrap records use additional item key patterns in that same table. Existing accounts can be imported with the old subject preserved as `userId`, requiring fresh password reset and verification; bookings are not rewritten or deleted. See the [safe migration instructions](./docs/aws/setup.md#existing-accounts-and-bookings).
 
@@ -134,7 +137,7 @@ Bookings snapshot the nightly price and guest/room details. A DynamoDB transacti
 - Password reset and role changes invalidate prior sessions through the user's `authVersion`.
 - OTP expiry, session expiry, attempt limits, and revocation are checked in application code. DynamoDB TTL is cleanup assistance only.
 - Guest booking reads and cancellation preserve existing owner IDs; imported accounts retain the previous subject as internal `userId`.
-- Room images are validated by size, MIME type, and file signature, then stored in private S3. Browsers receive expiring read URLs, not AWS credentials.
+- Room images are validated by size, MIME type, and file signature, then stored in private S3. Website media can be synced into versioned S3 keys and enabled through Vite configuration. Browsers receive expiring read URLs, not AWS credentials.
 
 ## Known limitations
 

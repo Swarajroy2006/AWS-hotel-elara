@@ -6,6 +6,7 @@ import { getDiningOverview } from '../../services/api/hotelService.js';
 import { formatCurrency } from '../../utils/formatters.js';
 import SectionHeader from '../../components/common/SectionHeader.jsx';
 import Button from '../../components/common/Button.jsx';
+import AssetImage from '../../components/common/AssetImage.jsx';
 
 /**
  * Dining Page (/dining) presenting Veranda at Hotel Elara,
@@ -77,7 +78,7 @@ function DiningPage() {
 
           <div className="lg:col-span-6 grid grid-cols-12 gap-4">
             <div className="col-span-7 overflow-hidden rounded-sm border elara-hairline aspect-[4/5] bg-elara-cream">
-              <img
+              <AssetImage
                 src={MEDIA_ASSETS.dining.interior}
                 alt="Sunlit dining salon at Veranda"
                 className="h-full w-full object-cover"
@@ -85,14 +86,14 @@ function DiningPage() {
             </div>
             <div className="col-span-5 flex flex-col gap-4">
               <div className="overflow-hidden rounded-sm border elara-hairline aspect-square bg-elara-cream">
-                <img
+                <AssetImage
                   src={MEDIA_ASSETS.dining.dishOne}
                   alt="Artisanal plated course at Veranda"
                   className="h-full w-full object-cover"
                 />
               </div>
               <div className="overflow-hidden rounded-sm border elara-hairline aspect-square bg-elara-cream">
-                <img
+                <AssetImage
                   src={MEDIA_ASSETS.dining.cocktail}
                   alt="Conservatory botanical cocktail"
                   className="h-full w-full object-cover"
@@ -164,7 +165,7 @@ function DiningPage() {
                 className="flex flex-col sm:flex-row overflow-hidden rounded-sm border elara-hairline bg-white"
               >
                 <div className="sm:w-44 shrink-0 aspect-[16/10] sm:aspect-auto bg-elara-cream">
-                  <img
+                  <AssetImage
                     src={item.image}
                     alt={item.name}
                     loading="lazy"

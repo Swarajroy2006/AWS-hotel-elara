@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import AssetImage from './AssetImage.jsx';
 
 /**
  * Accessible high-resolution image lightbox modal with keyboard navigation.
@@ -57,7 +58,7 @@ export function LightboxModal({ images, activeIndex, onClose, onSelectIndex }) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="relative w-full overflow-hidden rounded-sm bg-elara-forest/30">
-          <img
+          <AssetImage
             src={src}
             alt={caption}
             className="max-h-[75vh] w-full object-contain"

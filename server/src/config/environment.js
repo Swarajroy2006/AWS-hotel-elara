@@ -117,9 +117,32 @@ export const environment = Object.freeze({
   },
   s3: {
     bucketName: process.env.S3_BUCKET_NAME || '',
-    uploadMaxBytes: Number(process.env.S3_UPLOAD_MAX_BYTES || 5242880),
+    uploadMaxBytes: positiveInteger(process.env.S3_UPLOAD_MAX_BYTES, 5242880, 'S3_UPLOAD_MAX_BYTES'),
+    publicAssetPrefix: process.env.S3_PUBLIC_ASSET_PREFIX || 'public',
+    publicAssetVersion: process.env.S3_PUBLIC_ASSET_VERSION || 'v1',
+    presignedUrlTtlSeconds: positiveInteger(
+      process.env.S3_PRESIGNED_URL_TTL_SECONDS,
+      900,
+      'S3_PRESIGNED_URL_TTL_SECONDS'
+    ),
   },
 });
+
+function validateS3AssetSettings(config) {
+  const invalid = [];
+  if (!/^[a-z0-9-]+$/.test(config.s3.publicAssetPrefix)) {
+    invalid.push('S3_PUBLIC_ASSET_PREFIX (a single lowercase path segment)');
+  }
+  if (!/^[A-Za-z0-9._-]+$/.test(config.s3.publicAssetVersion) || config.s3.publicAssetVersion.includes('..')) {
+    invalid.push('S3_PUBLIC_ASSET_VERSION (a single safe path segment)');
+  }
+  if (config.s3.presignedUrlTtlSeconds > 3600) {
+    invalid.push('S3_PRESIGNED_URL_TTL_SECONDS (must not exceed 3600)');
+  }
+  if (invalid.length) throw new Error(`Invalid S3 configuration: ${invalid.join(', ')}.`);
+}
+
+validateS3AssetSettings(environment);
 
 export function validateProductionEnvironment(config = environment) {
   if (config.nodeEnv !== 'production') return;
@@ -155,6 +178,7 @@ export function validateProductionEnvironment(config = environment) {
   if (invalid.length) {
     throw new Error(`Invalid production configuration: ${invalid.join(', ')}.`);
   }
+  validateS3AssetSettings(config);
 }
 
 export default environment;
