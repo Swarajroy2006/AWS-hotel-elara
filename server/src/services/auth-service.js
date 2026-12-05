@@ -11,15 +11,25 @@ import { hashPassword, validatePassword, verifyPassword } from './password-servi
 import { smsAdapter } from './sms-service.js';
 
 const genericRecoveryMessage =
-  'If the account can be recovered, instructions will be sent when email delivery is available.';
+  'If the account can be recovered, instructions will be sent when the selected contact is available.';
 const genericResendMessage =
   'If the account requires verification, a code will be delivered when the channel is available.';
 const deliveryFailureCodes = new Set([
+  'EMAIL_DELIVERY_DISABLED',
   'EMAIL_DELIVERY_UNAVAILABLE',
+  'SMS_DELIVERY_UNCONFIRMED',
   'SMS_DELIVERY_PENDING',
   'SMS_DELIVERY_FAILED',
   'SMS_DELIVERY_TIMEOUT',
   'SMS_PROVIDER_RATE_LIMITED',
+]);
+// These responses do not prove that the SMS was not sent. Keep the challenge
+// usable so a code that arrived late (or despite an incomplete provider
+// response) can still be verified.
+const uncertainSmsDeliveryCodes = new Set([
+  'SMS_DELIVERY_UNCONFIRMED',
+  'SMS_DELIVERY_PENDING',
+  'SMS_DELIVERY_TIMEOUT',
 ]);
 
 function nowValues() {
@@ -53,7 +63,7 @@ export function safeUser(user) {
     userId: user.userId,
     firstName: user.firstName,
     lastName: user.lastName,
-    email: user.email,
+    email: user.email || '',
     phoneNumber: user.phoneNumber || '',
     role: user.role,
     emailVerified: Boolean(user.emailVerified),
@@ -63,12 +73,27 @@ export function safeUser(user) {
 }
 
 function statusAfterVerification(user, emailVerified, phoneVerified) {
-  if (['DISABLED', 'PASSWORD_RESET_REQUIRED'].includes(user.accountStatus)) {
+  if (['DISABLED', 'SUSPENDED', 'PASSWORD_RESET_REQUIRED'].includes(user.accountStatus)) {
     return user.accountStatus;
   }
-  return emailVerified && (!environment.auth.requireMobileVerification || phoneVerified)
+  const primaryVerified = user.primaryChannel === 'sms' ? phoneVerified : emailVerified;
+  return primaryVerified && (!environment.auth.requireMobileVerification || phoneVerified)
     ? 'ACTIVE'
     : 'PENDING_VERIFICATION';
+}
+
+function contactChannelForIdentifier(identifier) {
+  return identifier.includes('@') ? 'email' : 'sms';
+}
+
+function isContactVerified(user, channel) {
+  return channel === 'email' ? Boolean(user.email && user.emailVerified) : Boolean(user.phoneNumber && user.phoneVerified);
+}
+
+function resendCooldownSeconds(channel) {
+  return channel === 'email'
+    ? environment.email.otpResendCooldownSeconds
+    : environment.auth.otpResendCooldownSeconds;
 }
 
 function secureTokenEqual(expected, supplied) {
@@ -154,12 +179,15 @@ async function sendChallenge({
       delivery = await smsSender.sendOtp({ destination, code, purpose });
     }
   } catch (error) {
-    await repository.discardOtpChallenge({
-      userId: user.userId,
-      purpose,
-      channel,
-      challengeId: challenge.challengeId,
-    });
+    const keepChallenge = channel === 'sms' && uncertainSmsDeliveryCodes.has(error.code);
+    if (!keepChallenge) {
+      await repository.discardOtpChallenge({
+        userId: user.userId,
+        purpose,
+        channel,
+        challengeId: challenge.challengeId,
+      });
+    }
     if (!(error instanceof AppError)) {
       console.warn('OTP delivery failed.', {
         channel,
@@ -316,8 +344,9 @@ export function createAuthService({
         'PASSWORD_POLICY'
       );
     }
-    const normalizedEmail = normalizeEmail(input.email);
-    const normalizedPhoneNumber = normalizePhone(input.phoneNumber);
+    const primaryChannel = input.primaryChannel || (input.email ? 'email' : 'sms');
+    const normalizedEmail = input.email ? normalizeEmail(input.email) : null;
+    const normalizedPhoneNumber = input.phoneNumber ? normalizePhone(input.phoneNumber) : null;
     const passwordHash = await hashPassword(input.password);
     const now = new Date().toISOString();
     const user = {
@@ -326,8 +355,9 @@ export function createAuthService({
       lastName: input.lastName.trim(),
       email: normalizedEmail,
       normalizedEmail,
-      phoneNumber: normalizedPhoneNumber,
+      phoneNumber: normalizedPhoneNumber || '',
       normalizedPhoneNumber,
+      primaryChannel,
       passwordHash,
       role: 'GUEST',
       emailVerified: false,
@@ -340,45 +370,91 @@ export function createAuthService({
       lastLoginAt: null,
     };
     await repository.createUser(user);
-    await sendChallenge({
+    let mobileDelivery = 'disabled';
+    let deliveryStatus = 'accepted';
+    const primaryContact = primaryChannel === 'email' ? normalizedEmail : normalizedPhoneNumber;
+    const primaryDelivery = async () => sendChallenge({
       repository,
       user,
-      purpose: 'verify-email',
-      channel: 'email',
-      destination: normalizedEmail,
+      purpose: primaryChannel === 'email' ? 'verify-email' : 'verify-phone',
+      channel: primaryChannel,
+      destination: primaryContact,
       emailSender,
       smsSender,
     });
 
-    let mobileDelivery = 'disabled';
-    let message = 'A verification code was accepted for delivery to your email address.';
-    if (environment.sms.enabled) {
+    if (primaryChannel === 'email') {
+      await primaryDelivery();
+    } else if (environment.sms.enabled) {
       try {
-        await sendChallenge({
-          repository,
-          user,
-          purpose: 'verify-phone',
-          channel: 'sms',
-          destination: normalizedPhoneNumber,
-          emailSender,
-          smsSender,
-        });
+        await primaryDelivery();
         mobileDelivery = 'accepted';
       } catch (error) {
         if (!deliveryFailureCodes.has(error.code)) throw error;
         mobileDelivery = 'pending';
-        message = 'Email verification was accepted for delivery. Mobile verification delivery is pending.';
+        deliveryStatus = 'pending';
       }
-    } else if (environment.auth.requireMobileVerification) {
+    } else {
       mobileDelivery = 'pending';
-      message = 'Email verification was accepted for delivery. Mobile verification is pending SMS provider setup.';
+      deliveryStatus = 'pending';
+    }
+
+    const secondaryChannel = primaryChannel === 'email' ? 'sms' : 'email';
+    const secondaryContact = secondaryChannel === 'email' ? normalizedEmail : normalizedPhoneNumber;
+    if (
+      secondaryContact &&
+      ((secondaryChannel === 'email' && environment.email.enabled) ||
+        (secondaryChannel === 'sms' && environment.sms.enabled))
+    ) {
+      try {
+        await sendChallenge({
+          repository,
+          user,
+          purpose: secondaryChannel === 'email' ? 'verify-email' : 'verify-phone',
+          channel: secondaryChannel,
+          destination: secondaryContact,
+          emailSender,
+          smsSender,
+        });
+        if (secondaryChannel === 'sms') mobileDelivery = 'accepted';
+      } catch (error) {
+        if (!deliveryFailureCodes.has(error.code) && error.code !== 'OTP_RESEND_COOLDOWN') throw error;
+        if (secondaryChannel === 'sms') mobileDelivery = 'pending';
+      }
     }
 
     return {
-      message,
+      message: deliveryStatus === 'pending'
+        ? 'Your account was created. Verification delivery is pending; request a new code when the provider is available.'
+        : primaryChannel === 'email' && mobileDelivery === 'pending'
+          ? 'Email verification was accepted for delivery. Mobile verification delivery is pending.'
+          : `A verification code was accepted for delivery to your ${primaryChannel === 'email' ? 'email address' : 'mobile number'}.`,
       userId: user.userId,
       mobileDelivery,
+      deliveryStatus,
+      resendAfterSeconds: resendCooldownSeconds(primaryChannel),
     };
+  }
+
+  async function verifyRegistration(repository, { channel, contact, code }) {
+    const user = channel === 'email'
+      ? await repository.getUserByEmail(normalizeEmail(contact))
+      : await repository.getUserByPhone(normalizePhone(contact));
+    if (!user) throw new AppError(400, 'The verification code is invalid or expired.', 'OTP_INVALID');
+    return checkAndConsumeOtp(repository, {
+      user,
+      purpose: channel === 'email' ? 'verify-email' : 'verify-phone',
+      channel,
+      code,
+      updates: {
+        ...(channel === 'email' ? { emailVerified: true } : { phoneVerified: true }),
+        accountStatus: statusAfterVerification(
+          user,
+          channel === 'email' || Boolean(user.emailVerified),
+          channel === 'sms' || Boolean(user.phoneVerified)
+        ),
+      },
+    }).then(safeUser);
   }
 
   async function verifyEmail(repository, { email, code }) {
@@ -398,8 +474,10 @@ export function createAuthService({
     }));
   }
 
-  async function verifyPhone(repository, { email, code }) {
-    const user = await repository.getUserByEmail(normalizeEmail(email));
+  async function verifyPhone(repository, { email, phoneNumber, code }) {
+    const user = email
+      ? await repository.getUserByEmail(normalizeEmail(email))
+      : await repository.getUserByPhone(normalizePhone(phoneNumber));
     if (!user) throw new AppError(400, 'The verification code is invalid or expired.', 'OTP_INVALID');
     const phoneVerified = true;
     return safeUser(await checkAndConsumeOtp(repository, {
@@ -414,7 +492,8 @@ export function createAuthService({
     }));
   }
 
-  async function requestPhoneChange(repository, user, phoneNumber) {
+  async function requestPhoneChange(repository, user, phoneNumber, currentPassword) {
+    await assertCurrentPassword(user, currentPassword);
     const normalizedPhoneNumber = normalizePhone(phoneNumber);
     if (normalizedPhoneNumber === user.normalizedPhoneNumber) {
       throw new AppError(400, 'Enter a different mobile number.', 'CONTACT_UNCHANGED');
@@ -436,7 +515,10 @@ export function createAuthService({
         normalizedPhoneNumber,
       },
     });
-    return { message: 'A verification code was accepted by the mobile delivery provider.' };
+    return {
+      message: 'A verification code was accepted by the mobile delivery provider.',
+      resendAfterSeconds: resendCooldownSeconds('sms'),
+    };
   }
 
   async function verifyPhoneChange(repository, user, code) {
@@ -446,10 +528,12 @@ export function createAuthService({
       channel: 'sms',
       code,
     });
+    await notifyContactChange(user, 'Your mobile number was changed');
     return safeUser(updatedUser);
   }
 
-  async function requestEmailChange(repository, user, email) {
+  async function requestEmailChange(repository, user, email, currentPassword) {
+    await assertCurrentPassword(user, currentPassword);
     const normalizedEmail = normalizeEmail(email);
     if (normalizedEmail === user.normalizedEmail) {
       throw new AppError(400, 'Enter a different email address.', 'CONTACT_UNCHANGED');
@@ -471,7 +555,10 @@ export function createAuthService({
         normalizedEmail,
       },
     });
-    return { message: 'A verification code was accepted for delivery to the new email address.' };
+    return {
+      message: 'A verification code was accepted for delivery to the new email address.',
+      resendAfterSeconds: resendCooldownSeconds('email'),
+    };
   }
 
   async function verifyEmailChange(repository, user, code) {
@@ -481,14 +568,25 @@ export function createAuthService({
       channel: 'email',
       code,
     });
+    await notifyContactChange(user, 'Your email address was changed');
     return safeUser(updatedUser);
   }
 
-  async function resendVerification(repository, { email, channel = 'email' }) {
+  async function resendVerification(repository, {
+    email,
+    phoneNumber,
+    contact,
+    channel = 'email',
+  }) {
     assertAuthHmacConfigured();
-    const user = await repository.getUserByEmail(normalizeEmail(email));
+    const lookup = contact || (channel === 'email' ? email : phoneNumber || email);
+    const user = channel === 'email'
+      ? await repository.getUserByEmail(normalizeEmail(lookup))
+      : (email && !contact && !phoneNumber
+        ? await repository.getUserByEmail(normalizeEmail(email))
+        : await repository.getUserByPhone(normalizePhone(lookup)));
     if (!user || (channel === 'email' && user.emailVerified) || (channel === 'sms' && user.phoneVerified)) {
-      return { message: genericResendMessage };
+      return { message: genericResendMessage, resendAfterSeconds: resendCooldownSeconds(channel) };
     }
     try {
       await sendChallenge({
@@ -496,25 +594,30 @@ export function createAuthService({
         user,
         purpose: channel === 'email' ? 'verify-email' : 'verify-phone',
         channel,
-        destination: channel === 'email' ? user.email : user.phoneNumber,
+        destination: channel === 'email' ? user.email : user.normalizedPhoneNumber,
         emailSender,
         smsSender,
       });
     } catch (error) {
       if (error.code === 'OTP_RESEND_COOLDOWN' || deliveryFailureCodes.has(error.code)) {
-        return { message: genericResendMessage };
+        return { message: genericResendMessage, resendAfterSeconds: resendCooldownSeconds(channel) };
       }
       throw error;
     }
-    return { message: genericResendMessage };
+    return { message: genericResendMessage, resendAfterSeconds: resendCooldownSeconds(channel) };
   }
 
   async function login(
     repository,
-    { email, password },
+    input,
     { admin = false, userAgent = '', priorToken = '' } = {}
   ) {
-    const user = await repository.getUserByEmail(normalizeEmail(email));
+    const identifier = input.identifier || input.email;
+    const channel = contactChannelForIdentifier(identifier);
+    const user = channel === 'email'
+      ? await repository.getUserByEmail(normalizeEmail(identifier))
+      : await repository.getUserByPhone(normalizePhone(identifier));
+    const { password } = input;
     const validPassword = await verifyPassword(user?.passwordHash, password);
     const nowEpoch = Math.floor(Date.now() / 1000);
     if (!user || !validPassword) {
@@ -525,18 +628,24 @@ export function createAuthService({
           nowEpoch,
         });
       }
-      throw new AppError(401, 'The email or password is incorrect.', 'INVALID_CREDENTIALS');
+      throw new AppError(401, 'The account identifier or password is incorrect.', 'INVALID_CREDENTIALS');
     }
     if (user.lockedUntilEpoch > nowEpoch) {
-      throw new AppError(401, 'The email or password is incorrect.', 'INVALID_CREDENTIALS');
+      throw new AppError(401, 'The account identifier or password is incorrect.', 'INVALID_CREDENTIALS');
     }
-    if (user.accountStatus === 'DISABLED') {
+    if (['DISABLED', 'SUSPENDED'].includes(user.accountStatus)) {
       throw new AppError(403, 'This account is disabled. Contact Hotel Elara support.', 'ACCOUNT_DISABLED');
     }
     if (user.accountStatus === 'PASSWORD_RESET_REQUIRED' || !user.passwordHash) {
       throw new AppError(403, 'Reset your password before signing in.', 'PASSWORD_RESET_REQUIRED');
     }
-    if (!user.emailVerified || (environment.auth.requireMobileVerification && !user.phoneVerified)) {
+    if (user.accountStatus !== 'ACTIVE') {
+      throw new AppError(403, 'Verify your account before signing in.', 'ACCOUNT_UNVERIFIED');
+    }
+    const primaryVerified = user.primaryChannel === 'sms'
+      ? Boolean(user.phoneVerified)
+      : Boolean(user.emailVerified);
+    if (!primaryVerified || (environment.auth.requireMobileVerification && !user.phoneVerified)) {
       throw new AppError(403, 'Verify your account before signing in.', 'ACCOUNT_UNVERIFIED');
     }
     if (admin !== (user.role === 'ADMIN')) {
@@ -556,6 +665,102 @@ export function createAuthService({
     return { ...session, role: updatedUser.role };
   }
 
+  async function sendLoginOtp(repository, { channel, contact }) {
+    assertAuthHmacConfigured();
+    const normalizedContact = channel === 'email'
+      ? normalizeEmail(contact)
+      : normalizePhone(contact);
+    const user = channel === 'email'
+      ? await repository.getUserByEmail(normalizedContact)
+      : await repository.getUserByPhone(normalizedContact);
+    if (
+      user &&
+      user.accountStatus === 'ACTIVE' &&
+      isContactVerified(user, channel) &&
+      (user.primaryChannel !== 'sms' || user.phoneVerified) &&
+      (!environment.auth.requireMobileVerification || user.phoneVerified)
+    ) {
+      try {
+        await sendChallenge({
+          repository,
+          user,
+          purpose: 'login-otp',
+          channel,
+          destination: normalizedContact,
+          emailSender,
+          smsSender,
+        });
+      } catch (error) {
+        if (error.code !== 'OTP_RESEND_COOLDOWN' && !deliveryFailureCodes.has(error.code)) {
+          throw error;
+        }
+      }
+    }
+    return {
+      message: 'If the account is eligible, a verification code will be sent to the registered contact.',
+      resendAfterSeconds: resendCooldownSeconds(channel),
+    };
+  }
+
+  async function verifyLoginOtp(
+    repository,
+    { channel, contact, code },
+    { userAgent = '', priorToken = '' } = {}
+  ) {
+    const normalizedContact = channel === 'email'
+      ? normalizeEmail(contact)
+      : normalizePhone(contact);
+    const user = channel === 'email'
+      ? await repository.getUserByEmail(normalizedContact)
+      : await repository.getUserByPhone(normalizedContact);
+    if (
+      !user ||
+      user.accountStatus !== 'ACTIVE' ||
+      !isContactVerified(user, channel) ||
+      (user.primaryChannel === 'sms' && !user.phoneVerified) ||
+      (environment.auth.requireMobileVerification && !user.phoneVerified)
+    ) {
+      throw new AppError(400, 'The verification code is invalid or expired.', 'OTP_INVALID');
+    }
+    await checkAndConsumeOtp(repository, {
+      user,
+      purpose: 'login-otp',
+      channel,
+      code,
+    });
+    await repository.clearFailedLogin(user.userId);
+    const updatedUser = await repository.updateUser(user.userId, {
+      lastLoginAt: new Date().toISOString(),
+    });
+    const session = await makeSession(repository, updatedUser, userAgent);
+    if (priorToken) {
+      await repository.revokeSession(createTokenHash(priorToken), new Date().toISOString());
+    }
+    return { ...session, role: updatedUser.role };
+  }
+
+  async function assertCurrentPassword(user, currentPassword) {
+    if (!await verifyPassword(user.passwordHash, currentPassword)) {
+      throw new AppError(401, 'The current password is incorrect.', 'INVALID_CREDENTIALS');
+    }
+  }
+
+  async function notifyContactChange(user, action) {
+    if (!user.email) return;
+    try {
+      await sendAccountSecurityNotification({
+        to: user.email,
+        firstName: user.firstName,
+        action,
+      });
+    } catch (error) {
+      console.warn('Contact change notification could not be delivered.', {
+        name: error.name,
+        code: error.code,
+      });
+    }
+  }
+
   async function getSession(repository, token) {
     if (!token) return null;
     return repository.getSession(createTokenHash(token));
@@ -572,17 +777,29 @@ export function createAuthService({
     return session;
   }
 
-  async function startPasswordReset(repository, email) {
+  async function startPasswordReset(repository, input) {
     assertAuthHmacConfigured();
-    const user = await repository.getUserByEmail(normalizeEmail(email));
-    if (user && user.accountStatus !== 'DISABLED') {
+    const request = typeof input === 'string' ? { email: input } : input;
+    const channel = request.channel || 'email';
+    const contact = request.contact || request.email;
+    const normalizedContact = channel === 'email'
+      ? normalizeEmail(contact)
+      : normalizePhone(contact);
+    const user = channel === 'email'
+      ? await repository.getUserByEmail(normalizedContact)
+      : await repository.getUserByPhone(normalizedContact);
+    if (
+      user &&
+      !['DISABLED', 'SUSPENDED'].includes(user.accountStatus) &&
+      (channel === 'email' || isContactVerified(user, channel))
+    ) {
       try {
         await sendChallenge({
           repository,
           user,
           purpose: 'password-reset',
-          channel: 'email',
-          destination: user.email,
+          channel,
+          destination: normalizedContact,
           emailSender,
           smsSender,
         });
@@ -592,10 +809,14 @@ export function createAuthService({
         }
       }
     }
-    return { message: genericRecoveryMessage };
+    return {
+      message: genericRecoveryMessage,
+      resendAfterSeconds: resendCooldownSeconds(channel),
+    };
   }
 
-  async function finishPasswordReset(repository, { email, code, newPassword }) {
+  async function finishPasswordReset(repository, input) {
+    const { code, newPassword } = input;
     if (!validatePassword(newPassword)) {
       throw new AppError(
         400,
@@ -603,33 +824,56 @@ export function createAuthService({
         'PASSWORD_POLICY'
       );
     }
-    const user = await repository.getUserByEmail(normalizeEmail(email));
-    if (!user || user.accountStatus === 'DISABLED') {
+    const channel = input.channel || 'email';
+    const contact = input.contact || input.email;
+    const normalizedContact = channel === 'email'
+      ? normalizeEmail(contact)
+      : normalizePhone(contact);
+    const user = channel === 'email'
+      ? await repository.getUserByEmail(normalizedContact)
+      : await repository.getUserByPhone(normalizedContact);
+    if (
+      !user ||
+      ['DISABLED', 'SUSPENDED'].includes(user.accountStatus) ||
+      (channel === 'sms' && !isContactVerified(user, channel))
+    ) {
       await verifyPassword(null, newPassword);
       throw new AppError(400, 'The verification code is invalid or expired.', 'OTP_INVALID');
     }
     const passwordHash = await hashPassword(newPassword);
-    const emailVerified = true;
+    const emailVerified = channel === 'email' || Boolean(user.emailVerified);
+    const phoneVerified = channel === 'sms' || Boolean(user.phoneVerified);
     const accountStatus = statusAfterVerification(
       { ...user, accountStatus: user.accountStatus === 'PASSWORD_RESET_REQUIRED' ? 'PENDING_VERIFICATION' : user.accountStatus },
       emailVerified,
-      Boolean(user.phoneVerified)
+      phoneVerified
     );
     await checkAndConsumeOtp(repository, {
       user,
       purpose: 'password-reset',
-      channel: 'email',
+      channel,
       code,
-      updates: { passwordHash, emailVerified, accountStatus, failedLoginAttempts: 0 },
+      updates: {
+        passwordHash,
+        emailVerified,
+        phoneVerified,
+        accountStatus,
+        failedLoginAttempts: 0,
+      },
       incrementAuthVersion: true,
     });
-    try {
-      await sendPasswordResetConfirmation({
-        to: user.email,
-        firstName: user.firstName,
-      });
-    } catch {
-      // A password reset remains successful even if confirmation email delivery fails.
+    if (user.email) {
+      try {
+        await sendPasswordResetConfirmation({
+          to: user.email,
+          firstName: user.firstName,
+        });
+      } catch (error) {
+        console.warn('Password reset confirmation could not be delivered.', {
+          name: error.name,
+          code: error.code,
+        });
+      }
     }
     return { message: 'Password updated. You can now sign in.' };
   }
@@ -707,6 +951,7 @@ export function createAuthService({
 
   return {
     register,
+    verifyRegistration,
     verifyEmail,
     verifyPhone,
     requestPhoneChange,
@@ -715,6 +960,8 @@ export function createAuthService({
     verifyEmailChange,
     resendVerification,
     login,
+    sendLoginOtp,
+    verifyLoginOtp,
     getSession,
     revokeSession,
     rotateSession,

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import { ROUTES } from '../../constants/routes.js';
@@ -6,14 +6,22 @@ import Button from '../../components/common/Button.jsx';
 import { requestPasswordReset, resetPassword } from '../../services/api/authService.js';
 
 function ForgotPasswordPage() {
-  const [email, setEmail] = useState('');
+  const [channel, setChannel] = useState('email');
+  const [contact, setContact] = useState('');
   const [code, setCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [codeSent, setCodeSent] = useState(false);
+  const [resendCountdown, setResendCountdown] = useState(0);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (resendCountdown <= 0) return undefined;
+    const timer = setTimeout(() => setResendCountdown((seconds) => seconds - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [resendCountdown]);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -21,17 +29,40 @@ function ForgotPasswordPage() {
     setSubmitting(true);
     try {
       if (!codeSent) {
-        const result = await requestPasswordReset(email.trim());
+        const result = await requestPasswordReset({ channel, contact: contact.trim() });
         setMessage(result.message);
         setCodeSent(true);
+        setResendCountdown(result.resendAfterSeconds || 0);
       } else {
-        await resetPassword({ email: email.trim(), code: code.trim(), newPassword });
+        await resetPassword({
+          channel,
+          contact: contact.trim(),
+          code: code.trim(),
+          newPassword,
+        });
         setMessage('Password updated. Return to sign in with your new password.');
       }
     } catch (requestError) {
       setError(
         requestError.response?.data?.error?.message ||
           'Password recovery could not be completed. Check the code and try again.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleResend = async () => {
+    setError('');
+    setSubmitting(true);
+    try {
+      const result = await requestPasswordReset({ channel, contact: contact.trim() });
+      setMessage(result.message);
+      setResendCountdown(result.resendAfterSeconds || 0);
+    } catch (requestError) {
+      setError(
+        requestError.response?.data?.error?.message ||
+          'A recovery code could not be requested.'
       );
     } finally {
       setSubmitting(false);
@@ -50,17 +81,28 @@ function ForgotPasswordPage() {
 
       <form onSubmit={handleSubmit} className="space-y-5">
         <div>
-          <label htmlFor="forgot-email" className="mb-1.5 block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted">
-            Email address
+          <label htmlFor="recovery-channel" className="mb-1.5 block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted">
+            Recovery contact
           </label>
+          <select
+            id="recovery-channel"
+            value={channel}
+            onChange={(event) => setChannel(event.target.value)}
+            disabled={codeSent}
+            className="mb-2 w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
+          >
+            <option value="email">Email</option>
+            <option value="sms">Mobile</option>
+          </select>
           <input
-            id="forgot-email"
-            name="email"
-            type="email"
-            autoComplete="email"
+            id="recovery-contact"
+            name="username"
+            type={channel === 'email' ? 'email' : 'tel'}
+            autoComplete={channel === 'email' ? 'email' : 'tel'}
             spellCheck={false}
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
+            value={contact}
+            onChange={(event) => setContact(event.target.value)}
+            placeholder={channel === 'email' ? 'guest@example.com' : '+91 98765 43210'}
             className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
             required
             disabled={codeSent}
@@ -70,6 +112,14 @@ function ForgotPasswordPage() {
         {codeSent && (
           <>
             <p className="text-sm text-elara-muted">{message}</p>
+            <button
+              type="button"
+              onClick={handleResend}
+              disabled={resendCountdown > 0 || submitting}
+              className="text-sm text-elara-forest underline disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {resendCountdown > 0 ? `Resend code in ${resendCountdown}s` : 'Resend recovery code'}
+            </button>
             <div>
               <label htmlFor="reset-code" className="mb-1.5 block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted">
                 Verification code

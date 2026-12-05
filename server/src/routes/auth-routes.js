@@ -8,9 +8,13 @@ import {
   emailPasswordSchema,
   emailChangeSchema,
   emailSchema,
+  loginOtpSendSchema,
+  loginOtpVerifySchema,
+  passwordResetStartSchema,
   phoneChangeSchema,
   profileSchema,
   registerSchema,
+  registrationOtpSchema,
   resetPasswordSchema,
   verifyCodeSchema,
   verifyCodeOnlySchema,
@@ -112,6 +116,30 @@ router.post('/verify-phone', otpLimiter, asyncHandler(verifyPhone));
 router.post('/verify-mobile', otpLimiter, asyncHandler(verifyPhone));
 
 router.post(
+  '/verify-registration',
+  otpLimiter,
+  asyncHandler(async (request, response) => {
+    const result = await authService(request).verifyRegistration(
+      authRepository(request),
+      registrationOtpSchema.parse(request.body)
+    );
+    response.json({ success: true, message: 'Your registration contact is verified.', profile: result });
+  })
+);
+
+router.post(
+  '/resend-registration-otp',
+  otpLimiter,
+  asyncHandler(async (request, response) => {
+    const result = await authService(request).resendVerification(
+      authRepository(request),
+      loginOtpSendSchema.parse(request.body)
+    );
+    response.json({ success: true, ...result });
+  })
+);
+
+router.post(
   '/resend-email-otp',
   otpLimiter,
   asyncHandler(async (request, response) => {
@@ -158,6 +186,40 @@ router.post('/login', authLimiter, asyncHandler((request, response) => signIn(re
 router.post('/admin-login', authLimiter, asyncHandler((request, response) => signIn(request, response, true)));
 
 router.post(
+  '/login/send-otp',
+  otpLimiter,
+  asyncHandler(async (request, response) => {
+    const result = await authService(request).sendLoginOtp(
+      authRepository(request),
+      loginOtpSendSchema.parse(request.body)
+    );
+    response.json({ success: true, ...result });
+  })
+);
+
+router.post(
+  '/login/verify-otp',
+  otpLimiter,
+  asyncHandler(async (request, response) => {
+    const session = await authService(request).verifyLoginOtp(
+      authRepository(request),
+      loginOtpVerifySchema.parse(request.body),
+      {
+        userAgent: userAgent(request),
+        priorToken: request.cookies?.elara_session || '',
+      }
+    );
+    setSessionCookies(response, session);
+    response.json({
+      success: true,
+      message: 'Signed in.',
+      profile: session.user,
+      isAdmin: session.role === 'ADMIN',
+    });
+  })
+);
+
+router.post(
   '/refresh',
   requireAuth,
   asyncHandler(async (request, response) => {
@@ -190,7 +252,7 @@ router.post(
   asyncHandler(async (request, response) => {
     const result = await authService(request).startPasswordReset(
       authRepository(request),
-      emailSchema.parse(request.body).email
+      passwordResetStartSchema.parse(request.body)
     );
     response.json({ success: true, ...result });
   })
@@ -268,11 +330,12 @@ router.post(
   '/me/change-phone',
   requireAuth,
   asyncHandler(async (request, response) => {
-    const { phoneNumber } = phoneChangeSchema.parse(request.body);
+    const { phoneNumber, currentPassword } = phoneChangeSchema.parse(request.body);
     const result = await authService(request).requestPhoneChange(
       authRepository(request),
       request.user,
-      phoneNumber
+      phoneNumber,
+      currentPassword
     );
     response.json({ success: true, ...result });
   })
@@ -296,11 +359,12 @@ router.post(
   '/me/change-email',
   requireAuth,
   asyncHandler(async (request, response) => {
-    const { email } = emailChangeSchema.parse(request.body);
+    const { email, currentPassword } = emailChangeSchema.parse(request.body);
     const result = await authService(request).requestEmailChange(
       authRepository(request),
       request.user,
-      email
+      email,
+      currentPassword
     );
     response.json({ success: true, ...result });
   })

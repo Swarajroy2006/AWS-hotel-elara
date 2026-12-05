@@ -10,8 +10,18 @@ export async function confirmGuestRegistration(payload) {
   return response.data;
 }
 
+export async function verifyRegistrationContact(payload) {
+  const response = await httpClient.post('/auth/verify-registration', payload);
+  return response.data;
+}
+
 export async function verifyGuestPhone(payload) {
   const response = await httpClient.post('/auth/verify-phone', payload);
+  return response.data;
+}
+
+export async function resendRegistrationOtp(payload) {
+  const response = await httpClient.post('/auth/resend-registration-otp', payload);
   return response.data;
 }
 
@@ -31,6 +41,16 @@ export async function signIn(payload, { admin = false } = {}) {
   return response.data;
 }
 
+export async function sendLoginOtp(payload) {
+  const response = await httpClient.post('/auth/login/send-otp', payload);
+  return response.data;
+}
+
+export async function verifyLoginOtp(payload) {
+  const response = await httpClient.post('/auth/login/verify-otp', payload);
+  return response.data;
+}
+
 export async function signOut() {
   await httpClient.post('/auth/logout');
 }
@@ -45,8 +65,9 @@ export async function updateCurrentProfile(payload) {
   return response.data;
 }
 
-export async function requestPasswordReset(email) {
-  const response = await httpClient.post('/auth/forgot-password', { email });
+export async function requestPasswordReset(payload) {
+  const body = typeof payload === 'string' ? { email: payload } : payload;
+  const response = await httpClient.post('/auth/forgot-password', body);
   return response.data;
 }
 
@@ -60,8 +81,8 @@ export async function changeCurrentPassword(payload) {
   return response.data;
 }
 
-export async function requestEmailChange(email) {
-  const response = await httpClient.post('/auth/me/change-email', { email });
+export async function requestEmailChange(email, currentPassword) {
+  const response = await httpClient.post('/auth/me/change-email', { email, currentPassword });
   return response.data;
 }
 
@@ -70,8 +91,8 @@ export async function verifyEmailChange(code) {
   return response.data;
 }
 
-export async function requestPhoneChange(phoneNumber) {
-  const response = await httpClient.post('/auth/me/change-phone', { phoneNumber });
+export async function requestPhoneChange(phoneNumber, currentPassword) {
+  const response = await httpClient.post('/auth/me/change-phone', { phoneNumber, currentPassword });
   return response.data;
 }
 

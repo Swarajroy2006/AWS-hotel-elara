@@ -9,22 +9,26 @@ Authentication uses opaque, HTTP-only same-site session cookies backed by Dynamo
 | Method / URL | Access | Request | Result |
 |---|---|---|---|
 | `GET /health` | Public | — | API liveness and configured data-store mode; does not assert cloud connectivity |
-| `POST /auth/register` | Public, rate-limited | `{ firstName, lastName, email, phoneNumber, password }` | Creates a GUEST account and sends verification challenges; returns delivery errors rather than claiming success |
+| `POST /auth/register` | Public, rate-limited | `{ firstName, lastName, email?, phoneNumber?, primaryChannel?, password }` | Requires at least one contact; the primary contact is verified before activation. If both contacts are provided, `primaryChannel` selects `email` or `sms` (defaults to email when present) |
+| `POST /auth/verify-registration` | Public, rate-limited | `{ channel: "email" \| "sms", contact, code }` | Verifies the selected registration contact and activates eligible accounts |
+| `POST /auth/resend-registration-otp` | Public, rate-limited | `{ channel: "email" \| "sms", contact }` | Resends a registration code with generic public messaging |
 | `POST /auth/verify-email` (`/auth/confirm` alias) | Public, rate-limited | `{ email, code }` | Verifies and consumes the email OTP |
 | `POST /auth/verify-phone` (`/auth/verify-mobile` alias) | Public, rate-limited | `{ email, code }` | Verifies and consumes the mobile OTP |
 | `POST /auth/resend-email-otp` | Public, rate-limited | `{ email }` | Resends an email verification challenge with a generic response |
 | `POST /auth/resend-mobile-otp` | Public, rate-limited | `{ email }` | Resends a mobile verification challenge with a generic response |
-| `POST /auth/login` | Public, rate-limited | `{ email, password }` | Verifies Argon2id password and account status, then sets HTTP-only session and CSRF cookies |
+| `POST /auth/login` | Public, rate-limited | `{ identifier, password }` or legacy `{ email, password }` | Accepts a registered email or mobile number, verifies Argon2id password and account status, then sets HTTP-only session and CSRF cookies |
 | `POST /auth/admin-login` | Public, rate-limited | `{ email, password }` | Same foundation; only a DynamoDB account with role `ADMIN` can sign in |
+| `POST /auth/login/send-otp` | Public, rate-limited | `{ channel: "email" \| "sms", contact }` | Sends a short-lived sign-in code only to an active account's verified contact; response does not reveal account existence |
+| `POST /auth/login/verify-otp` | Public, rate-limited | `{ channel: "email" \| "sms", contact, code }` | Consumes the single-use login OTP and sets the standard session and CSRF cookies |
 | `POST /auth/refresh` | Authenticated session + CSRF | — | Rotates the opaque session and revokes the prior session |
 | `POST /auth/logout` | Public, allowed Origin | — | Revokes the presented session and clears cookies |
-| `POST /auth/forgot-password` | Public, rate-limited | `{ email }` | Starts recovery without disclosing whether the account exists |
-| `POST /auth/reset-password` | Public, rate-limited | `{ email, code, newPassword }` | Consumes the recovery OTP, changes the password, and invalidates prior sessions |
+| `POST /auth/forgot-password` | Public, rate-limited | Legacy `{ email }` or `{ channel: "email" \| "sms", contact }` | Starts recovery without disclosing whether the account exists; SMS recovery requires a verified number |
+| `POST /auth/reset-password` | Public, rate-limited | Legacy `{ email, code, newPassword }` or `{ channel, contact, code, newPassword }` | Consumes the purpose-bound recovery OTP, changes the password, and invalidates prior sessions |
 | `POST /auth/change-password` | Guest + CSRF | `{ currentPassword, newPassword }` | Changes password and invalidates prior sessions |
 | `POST /auth/bootstrap-admin` | Public, one-time bootstrap token | `{ email, token }` | Promotes one verified active account to the initial ADMIN |
 | `GET /auth/me` | Optional session | — | `{ authenticated, profile, isAdmin }` |
 | `PATCH /auth/me` | Guest + CSRF | `{ firstName?, lastName? }` | Updates profile fields only; role and contacts cannot be changed here |
-| `POST /auth/me/change-email` / `POST /auth/me/change-phone` | Guest + CSRF | New `email` or `phoneNumber` | Sends a verification challenge to the new contact |
+| `POST /auth/me/change-email` / `POST /auth/me/change-phone` | Guest + CSRF | New `email` or `phoneNumber`, plus `currentPassword` | Reauthenticates with the current password and sends a verification challenge to the new contact; also supports adding a missing contact |
 | `POST /auth/me/verify-email-change` / `POST /auth/me/verify-phone-change` | Guest + CSRF | `{ code }` | Verifies the new contact and atomically swaps its unique-contact lock |
 
 ## SMS delivery test
