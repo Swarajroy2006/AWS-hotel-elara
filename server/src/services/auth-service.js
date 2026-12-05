@@ -352,7 +352,7 @@ export function createAuthService({
 
     let mobileDelivery = 'disabled';
     let message = 'A verification code was accepted for delivery to your email address.';
-    if (environment.sms.enabled) {
+    if (environment.auth.requireMobileVerification && environment.sms.enabled) {
       try {
         await sendChallenge({
           repository,
