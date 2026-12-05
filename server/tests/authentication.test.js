@@ -147,7 +147,7 @@ test('failed email delivery removes the unsent challenge so the user can retry i
   let shouldFail = true;
   const service = createAuthService({
     emailSender: async (message) => {
-      if (shouldFail) throw new AppError(503, 'SMTP unavailable.', 'EMAIL_DELIVERY_UNAVAILABLE');
+      if (shouldFail) throw new AppError(503, 'Email delivery could not be confirmed.', 'EMAIL_DELIVERY_FAILED');
       deliveries.push(message);
       return { messageId: 'accepted-message' };
     },
@@ -156,10 +156,17 @@ test('failed email delivery removes the unsent challenge so the user can retry i
   const input = registration();
   await assert.rejects(
     service.register(repository, input),
-    (error) => error.code === 'EMAIL_DELIVERY_UNAVAILABLE'
+    (error) => error.code === 'EMAIL_DELIVERY_FAILED'
   );
   const user = await repository.getUserByEmail(input.email.toLowerCase());
   assert.equal(repository.otpChallenges.size, 0);
+
+  const failedRetry = await service.resendVerification(repository, {
+    email: input.email,
+    channel: 'email',
+  });
+  assert.match(failedRetry.message, /If the account requires verification/i);
+  assert.equal(deliveries.length, 0);
 
   shouldFail = false;
   const resendResult = await service.resendVerification(repository, {
@@ -172,7 +179,80 @@ test('failed email delivery removes the unsent challenge so the user can retry i
   await service.verifyEmail(repository, { email: input.email, code: deliveries[0].code });
 });
 
-test('registration does not invoke SMS delivery when mobile verification is optional', async () => {
+test('SES delivery failures remain generic for login OTP and discard the unsent challenge', async () => {
+  const state = fixture();
+  const user = await createVerifiedUser(state);
+  const service = createAuthService({
+    emailSender: async () => {
+      throw new AppError(503, 'Email delivery could not be confirmed.', 'EMAIL_DELIVERY_FAILED');
+    },
+  });
+
+  const result = await service.sendLoginOtp(state.repository, {
+    channel: 'email',
+    contact: user.email,
+  });
+
+  assert.match(result.message, /If the account is eligible/i);
+  assert.equal(
+    await state.repository.getOtpChallenge(user.userId, 'login-otp', 'email'),
+    null
+  );
+});
+
+test('login OTP logs delivery outcomes without logging contact details', async () => {
+  const state = fixture();
+  const user = await createVerifiedUser(state);
+  const events = [];
+  const originalInfo = console.info;
+  console.info = (...args) => events.push(args);
+  try {
+    await state.service.sendLoginOtp(state.repository, {
+      channel: 'email',
+      contact: user.email,
+    });
+    await state.service.sendLoginOtp(state.repository, {
+      channel: 'email',
+      contact: 'unknown@example.test',
+    });
+  } finally {
+    console.info = originalInfo;
+  }
+
+  assert.deepEqual(events, [
+    ['OTP delivery accepted by provider.', { channel: 'email', purpose: 'login-otp' }],
+    ['Login OTP request skipped.', {
+      channel: 'email',
+      purpose: 'login-otp',
+      reason: 'account_not_eligible',
+    }],
+  ]);
+  assert.equal(JSON.stringify(events).includes(user.email), false);
+  assert.equal(JSON.stringify(events).includes('unknown@example.test'), false);
+});
+
+test('optional email delivery failure does not block mobile-first registration', async () => {
+  const repository = new MemoryRepository();
+  const service = createAuthService({
+    emailSender: async () => {
+      throw new AppError(503, 'SMTP configuration is incomplete.', 'EMAIL_CONFIGURATION_ERROR');
+    },
+    smsSender: {
+      async sendOtp() {
+        return { reference: 'accepted-mobile-otp' };
+      },
+    },
+  });
+
+  const result = await service.register(repository, registration({
+    primaryChannel: 'sms',
+  }));
+
+  assert.equal(result.deliveryStatus, 'accepted');
+  assert.equal(result.mobileDelivery, 'accepted');
+});
+
+test('mobile provider failure is reported as pending without blocking email verification', async () => {
   const repository = new MemoryRepository();
   let emailCode;
   let smsCalls = 0;
@@ -333,7 +413,9 @@ test('a failed mobile change OTP preserves the current number and its ownership'
     registration({ phoneNumber: '+919876543210' })
   );
   const previousPhone = user.phoneNumber;
-  const nextPhone = '+919876543211';
+  const nextPhone = previousPhone === '+919876543211'
+    ? '+919876543212'
+    : '+919876543211';
   await state.service.requestPhoneChange(
     state.repository,
     user,

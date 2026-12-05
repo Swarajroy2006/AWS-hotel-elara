@@ -19,11 +19,31 @@ function requireEmailConfiguration() {
   if (!environment.email.enabled) {
     throw new AppError(503, 'Email delivery is disabled.', 'EMAIL_DELIVERY_DISABLED');
   }
-  if (!host || !from || !user || !pass) {
-    throw new AppError(503, 'Email delivery is not configured.', 'EMAIL_DELIVERY_UNAVAILABLE');
+  const missing = [];
+  if (!host) missing.push('SMTP_HOST');
+  if (!from) missing.push('SMTP_FROM');
+  if (!user) missing.push('SMTP_USER');
+  if (!pass) missing.push('SMTP_PASS');
+  if (missing.length) {
+    throw new AppError(
+      503,
+      `SMTP configuration is incomplete: ${missing.join(', ')}.`,
+      'EMAIL_CONFIGURATION_ERROR'
+    );
   }
   if (port === 587 && secure) {
-    throw new AppError(503, 'SMTP secure mode must be false when using STARTTLS on port 587.', 'SMTP_CONFIGURATION_INVALID');
+    throw new AppError(
+      503,
+      'SMTP secure mode must be false when using STARTTLS on port 587.',
+      'EMAIL_CONFIGURATION_ERROR'
+    );
+  }
+  if (port === 465 && !secure) {
+    throw new AppError(
+      503,
+      'SMTP secure mode must be true when using implicit TLS on port 465.',
+      'EMAIL_CONFIGURATION_ERROR'
+    );
   }
   return { host, port, secure, user, pass, from };
 }
@@ -34,7 +54,11 @@ export function createSmtpTransporter(config = requireEmailConfiguration()) {
     port: config.port,
     secure: config.secure,
     requireTLS: config.port === 587,
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
     auth: { user: config.user, pass: config.pass },
+    tls: { rejectUnauthorized: true },
   });
 }
 
@@ -49,8 +73,25 @@ export function setSmtpTransporterForTests(value) {
 
 export async function verifySmtpConnection() {
   if (!environment.email.enabled) return { verified: false, reason: 'disabled' };
-  await getSmtpTransporter().verify();
-  return { verified: true };
+  try {
+    await getSmtpTransporter().verify();
+    return { verified: true };
+  } catch (error) {
+    throw smtpDeliveryError(error);
+  }
+}
+
+function smtpDeliveryError(error) {
+  if (error?.code === 'EAUTH') {
+    return new AppError(503, 'SMTP authentication failed.', 'SMTP_AUTHENTICATION_FAILED');
+  }
+  if (error?.code === 'ETIMEDOUT') {
+    return new AppError(503, 'The SMTP server timed out.', 'SMTP_CONNECTION_FAILED');
+  }
+  if (error?.code === 'ECONNECTION' || error?.code === 'ECONNREFUSED' || error?.code === 'ENOTFOUND') {
+    return new AppError(503, 'The SMTP server is unavailable.', 'SMTP_CONNECTION_FAILED');
+  }
+  return new AppError(503, 'Email delivery could not be confirmed.', 'EMAIL_DELIVERY_FAILED');
 }
 
 function wrapTemplate({ subject, title, intro, bodyRows = [], callout = '' }) {
@@ -102,13 +143,10 @@ export async function sendEmail({ to, subject, text, html, replyTo }) {
       html,
     });
   } catch (error) {
-    const code = error?.code === 'EAUTH'
-      ? 'SMTP_AUTHENTICATION_FAILED'
-      : 'SMTP_CONNECTION_FAILED';
-    throw new AppError(503, 'Email delivery could not be completed.', code);
+    throw smtpDeliveryError(error);
   }
   if (!Array.isArray(result?.accepted) || result.accepted.length === 0) {
-    throw new AppError(503, 'Email delivery could not be confirmed.', 'EMAIL_DELIVERY_UNAVAILABLE');
+    throw new AppError(503, 'Email delivery could not be confirmed.', 'EMAIL_DELIVERY_FAILED');
   }
   return { messageId: result.messageId, accepted: result.accepted };
 }
@@ -125,7 +163,17 @@ export async function sendRegistrationOtp({ to, firstName, code, purpose = 'veri
         ? { subject: 'Your Hotel Elara sign-in code', title: 'Sign-in verification', intro: `Dear ${firstName || 'Guest'}, use this code to sign in to your account.` }
         : { subject: 'Verify your Hotel Elara account', title: 'Welcome to Hotel Elara', intro: `Dear ${firstName || 'Guest'}, use this code to verify your email address.` };
   const template = wrapTemplate({ ...copy, callout: code });
-  return sendEmail({ to, subject: template.subject, text: `${template.text}\n\nThis code expires in five minutes.`, html: template.html });
+  const otpNotice = 'This code expires in five minutes. Never share it with anyone.';
+  const html = template.html.replace(
+    '<p style="font-size:13px;line-height:1.6;color:#68756d;margin-top:24px">',
+    `<p style="font-size:13px;line-height:1.6;color:#68756d;margin-top:24px">${otpNotice}</p><p style="font-size:13px;line-height:1.6;color:#68756d;margin-top:12px">`
+  );
+  return sendEmail({
+    to,
+    subject: template.subject,
+    text: `${template.text}\n\n${otpNotice}`,
+    html,
+  });
 }
 
 export const sendOtpEmail = sendRegistrationOtp;

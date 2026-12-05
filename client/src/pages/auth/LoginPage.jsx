@@ -20,7 +20,7 @@ function LoginPage({ adminMode = false }) {
   const { signIn, refreshUser } = useAuth();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
-  const [loginMethod, setLoginMethod] = useState('password');
+  const [loginMethod, setLoginMethod] = useState('otp');
   const [otpChannel, setOtpChannel] = useState('email');
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState('');
@@ -103,6 +103,10 @@ function LoginPage({ adminMode = false }) {
       });
       setVerificationMessage('Verification completed. Sign in again to continue.');
       setVerificationRequired(false);
+      setOtpSent(false);
+      setOtpCode('');
+      setOtpMessage('');
+      setResendCountdown(0);
       setServerError('');
     } catch (error) {
       setVerificationError(
@@ -130,6 +134,14 @@ function LoginPage({ adminMode = false }) {
     } finally {
       setVerificationSubmitting(false);
     }
+  };
+
+  const openRegistrationVerification = () => {
+    setVerificationChannel(otpChannel);
+    setVerificationCode('');
+    setVerificationMessage('');
+    setVerificationError('');
+    setVerificationRequired(true);
   };
 
   const requestLoginOtp = async () => {
@@ -371,6 +383,16 @@ function LoginPage({ adminMode = false }) {
         </Button>
       </form>
 
+      {loginMethod === 'otp' && !adminMode && !verificationRequired && (
+        <button
+          type="button"
+          className="mt-4 text-sm text-elara-forest underline"
+          onClick={openRegistrationVerification}
+        >
+          Need to verify your account?
+        </button>
+      )}
+
       {serverError && (
         <p role="alert" className="mt-4 rounded-sm border border-red-300 bg-red-50 p-3 text-sm text-red-900">
           {serverError}
@@ -380,7 +402,7 @@ function LoginPage({ adminMode = false }) {
       {verificationRequired && (
         <form onSubmit={handleVerification} className="mt-5 space-y-3 rounded-sm border border-elara-forest/20 p-4">
           <p className="text-sm text-elara-muted">
-            Verify your account with the code sent to your email or mobile number.
+            If your registration is not verified yet, request a verification code and enter it here.
           </p>
           <label htmlFor="login-verification-channel" className="block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted">
             Verification method

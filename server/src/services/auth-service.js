@@ -17,6 +17,10 @@ const genericResendMessage =
 const deliveryFailureCodes = new Set([
   'EMAIL_DELIVERY_DISABLED',
   'EMAIL_DELIVERY_UNAVAILABLE',
+  'EMAIL_CONFIGURATION_ERROR',
+  'EMAIL_DELIVERY_FAILED',
+  'SMTP_AUTHENTICATION_FAILED',
+  'SMTP_CONNECTION_FAILED',
   'SMS_DELIVERY_UNCONFIRMED',
   'SMS_DELIVERY_PENDING',
   'SMS_DELIVERY_FAILED',
@@ -188,12 +192,13 @@ async function sendChallenge({
         challengeId: challenge.challengeId,
       });
     }
+    console.warn('OTP delivery failed.', {
+      channel,
+      purpose,
+      name: error?.name,
+      code: error?.code,
+    });
     if (!(error instanceof AppError)) {
-      console.warn('OTP delivery failed.', {
-        channel,
-        purpose,
-        name: error.name,
-      });
       throw new AppError(
         503,
         channel === 'email' ? 'Email delivery could not be completed.' : 'Mobile delivery could not be completed.',
@@ -202,6 +207,8 @@ async function sendChallenge({
     }
     throw error;
   }
+
+  console.info('OTP delivery accepted by provider.', { channel, purpose });
 
   const reference = delivery?.reference || delivery?.messageId;
   if (reference) {
@@ -676,13 +683,14 @@ export function createAuthService({
     const user = channel === 'email'
       ? await repository.getUserByEmail(normalizedContact)
       : await repository.getUserByPhone(normalizedContact);
-    if (
+    const eligible = (
       user &&
       user.accountStatus === 'ACTIVE' &&
       isContactVerified(user, channel) &&
       (user.primaryChannel !== 'sms' || user.phoneVerified) &&
       (!environment.auth.requireMobileVerification || user.phoneVerified)
-    ) {
+    );
+    if (eligible) {
       try {
         await sendChallenge({
           repository,
@@ -698,6 +706,12 @@ export function createAuthService({
           throw error;
         }
       }
+    } else {
+      console.info('Login OTP request skipped.', {
+        channel,
+        purpose: 'login-otp',
+        reason: 'account_not_eligible',
+      });
     }
     return {
       message: 'If the account is eligible, a verification code will be sent to the registered contact.',
