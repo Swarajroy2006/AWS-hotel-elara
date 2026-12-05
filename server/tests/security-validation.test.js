@@ -15,7 +15,7 @@ test('production startup requires DynamoDB, secure origins, auth, SMTP, and S3 c
     dynamodb: { tableName: 'hotel-elara-main' },
     auth: { hmacSecret: 'a'.repeat(32) },
     smtp: { host: 'smtp.example.com', from: 'hotel@example.com', user: 'smtp-user', pass: 'smtp-pass' },
-    s3: { bucketName: 'hotel-elara-images' },
+    s3: { ...environment.s3, bucketName: 'hotel-elara-images' },
   };
   assert.doesNotThrow(() => validateProductionEnvironment(validConfig));
 
@@ -27,7 +27,7 @@ test('production startup requires DynamoDB, secure origins, auth, SMTP, and S3 c
     dynamodb: { tableName: '' },
     auth: { hmacSecret: '' },
     smtp: { host: '', from: '', user: 'mailer', pass: '' },
-    s3: { bucketName: '' },
+    s3: { ...environment.s3, bucketName: '' },
   };
   assert.throws(
     () => validateProductionEnvironment(invalidConfig),
@@ -104,7 +104,7 @@ test('room image validation checks MIME, size, and file signature', () => {
     (error) => error.code === 'INVALID_IMAGE_CONTENT'
   );
   assert.throws(
-    () => validateRoomImage({ ...jpeg, size: 5242881 }),
+    () => validateRoomImage({ ...jpeg, buffer: Buffer.alloc(5242881), size: 5242881 }),
     (error) => error.code === 'IMAGE_TOO_LARGE'
   );
 });

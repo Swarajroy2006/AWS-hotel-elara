@@ -3,6 +3,7 @@ import { BedDouble, Maximize2, Users } from 'lucide-react';
 import { ROUTES } from '../../constants/routes.js';
 import { formatCurrency, formatGuestCount } from '../../utils/formatters.js';
 import Button from '../common/Button.jsx';
+import AssetImage from '../common/AssetImage.jsx';
 
 /**
  * Editorial room card designed for both Homepage showcase and /rooms catalog.
@@ -16,7 +17,7 @@ export function RoomCard({ room }) {
         to={detailsUrl}
         className="relative block aspect-[4/3] overflow-hidden bg-elara-cream"
       >
-        <img
+        <AssetImage
           src={room.mainImage}
           alt={`${room.name} — ${room.category}`}
           loading="lazy"

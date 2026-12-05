@@ -332,7 +332,10 @@ test('a phone-only account can add an email after password reauthentication and 
 
 test('a failed mobile change OTP preserves the current number and its ownership', async () => {
   const state = fixture();
-  const user = await createVerifiedUser(state);
+  const user = await createVerifiedUser(
+    state,
+    registration({ phoneNumber: '+919876543210' })
+  );
   const previousPhone = user.phoneNumber;
   const nextPhone = '+919876543211';
   await state.service.requestPhoneChange(

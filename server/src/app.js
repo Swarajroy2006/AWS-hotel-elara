@@ -13,6 +13,7 @@ import testOtpRoutes from './routes/otp-test-routes.js';
 import roomRoutes from './routes/room-routes.js';
 import bookingRoutes from './routes/booking-routes.js';
 import adminRoutes from './routes/admin-routes.js';
+import assetRoutes from './routes/asset-routes.js';
 import { AppError } from './utils/app-error.js';
 
 export function createApp({
@@ -64,6 +65,7 @@ export function createApp({
   app.use('/api/test-otp', testOtpRoutes);
   app.use('/api/rooms', roomRoutes);
   app.use('/api/bookings', bookingRoutes);
+  app.use('/api/assets', assetRoutes);
   app.use('/api/admin', adminRoutes);
 
   app.use((_request, _response, next) => {
@@ -88,9 +90,10 @@ export function createApp({
     }
 
     if (error?.name === 'MulterError' && error.code === 'LIMIT_FILE_SIZE') {
+      const maximumMegabytes = Math.max(1, Math.ceil(environment.s3.uploadMaxBytes / 1048576));
       response.status(413).json({
         success: false,
-        error: { code: 'IMAGE_TOO_LARGE', message: 'Room images must be 5 MB or smaller.' },
+        error: { code: 'IMAGE_TOO_LARGE', message: `Room images must be ${maximumMegabytes} MB or smaller.` },
       });
       return;
     }
