@@ -1,11 +1,27 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: Hotel Elara single-table DynamoDB storage and private room-image bucket.
+Description: Hotel Elara single-table DynamoDB storage and private S3 asset bucket.
+
+Parameters:
+  DynamoTableName:
+    Type: String
+    Default: hotel-elara-main
+    Description: Existing Hotel Elara single-table name.
+  NoncurrentVersionRetentionDays:
+    Type: Number
+    Default: 30
+    MinValue: 1
+    Description: Days to retain noncurrent S3 object versions.
+  TemporaryUploadRetentionDays:
+    Type: Number
+    Default: 7
+    MinValue: 1
+    Description: Days before temporary upload objects expire.
 
 Resources:
   HotelElaraTable:
     Type: AWS::DynamoDB::Table
     Properties:
-      TableName: hotel-elara-main
+      TableName: !Ref DynamoTableName
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
         - AttributeName: PK
@@ -55,6 +71,8 @@ Resources:
 
   RoomImagesBucket:
     Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       PublicAccessBlockConfiguration:
         BlockPublicAcls: true
@@ -73,12 +91,64 @@ Resources:
           - Id: RemoveOldRoomImageVersions
             Status: Enabled
             NoncurrentVersionExpiration:
-              NoncurrentDays: 30
+              NoncurrentDays: !Ref NoncurrentVersionRetentionDays
+          - Id: ExpireTemporaryUploads
+            Status: Enabled
+            Prefix: temporary/uploads/
+            ExpirationInDays: !Ref TemporaryUploadRetentionDays
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 7
       VersioningConfiguration:
         Status: Enabled
+      Tags:
+        - Key: Application
+          Value: HotelElara
+
+  RoomImagesBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref RoomImagesBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: s3:*
+            Resource:
+              - !GetAtt RoomImagesBucket.Arn
+              - !Sub '${RoomImagesBucket.Arn}/*'
+            Condition:
+              Bool:
+                aws:SecureTransport: false
+
+  S3AssetAccessPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      Description: Least-privilege S3 object access for the Hotel Elara API runtime.
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: ManageRoomImages
+            Effect: Allow
+            Action:
+              - s3:PutObject
+              - s3:GetObject
+              - s3:DeleteObject
+            Resource:
+              - !Sub '${RoomImagesBucket.Arn}/room-images/*'
+          - Sid: ReadAndUploadPublicAssets
+            Effect: Allow
+            Action:
+              - s3:PutObject
+              - s3:GetObject
+            Resource:
+              - !Sub '${RoomImagesBucket.Arn}/public/*'
 
 Outputs:
   DynamoTableName:
     Value: !Ref HotelElaraTable
   RoomImagesBucketName:
     Value: !Ref RoomImagesBucket
+  S3AssetAccessPolicyArn:
+    Value: !Ref S3AssetAccessPolicy

@@ -28,10 +28,17 @@ const uploadLimiter = rateLimit({
 });
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: environment.s3.uploadMaxBytes, files: 1 },
+  limits: {
+    fileSize: environment.s3.uploadMaxBytes,
+    files: 1,
+    fields: 0,
+    parts: 1,
+    fieldNameSize: 100,
+    headerPairs: 100,
+  },
   fileFilter(_request, file, callback) {
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) {
-      callback(new AppError(400, 'Upload a JPEG, PNG, or WebP room image.', 'INVALID_IMAGE_TYPE'));
+    if (!['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(file.mimetype)) {
+      callback(new AppError(400, 'Upload a JPEG, PNG, WebP, or AVIF room image.', 'INVALID_IMAGE_TYPE'));
       return;
     }
     callback(null, true);
@@ -126,7 +133,8 @@ router.post(
     const room = await addRoomImage(
       request.app.locals.repository,
       request.params.roomId,
-      request.file
+      request.file,
+      request.user.userId
     );
     response.status(201).json({ success: true, room });
   })

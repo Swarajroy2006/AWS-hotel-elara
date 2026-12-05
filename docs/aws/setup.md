@@ -2,7 +2,7 @@
 
 ## DynamoDB and S3
 
-The repository includes [dynamodb-s3.yml](./dynamodb-s3.yml). It creates the existing single-table layout (`hotel-elara-main`, `PK`/`SK`, `GSI1`, `GSI2`), enables server-side encryption, point-in-time recovery, and TTL cleanup on the numeric `ttl` attribute, and creates a private S3 room-image bucket. Auth entities are additional item types in this same table; no new table, key schema, or index is required.
+The repository includes [dynamodb-s3.yml](./dynamodb-s3.yml). It creates the existing single-table layout (`hotel-elara-main`, `PK`/`SK`, `GSI1`, `GSI2`), enables server-side encryption, point-in-time recovery, and TTL cleanup on the numeric `ttl` attribute, and maintains the existing private S3 bucket for room and public website assets. The bucket has public access blocked, bucket-owner-enforced ownership, SSE-S3, versioning, HTTPS-only access, and retention protections. Auth entities are additional item types in this same table; no new table, key schema, or index is required.
 
 Deploy or update the data stack with the AWS CLI:
 
@@ -11,12 +11,12 @@ aws cloudformation deploy --template-file docs/aws/dynamodb-s3.yml --stack-name 
 aws cloudformation describe-stacks --stack-name hotel-elara-data --region $env:AWS_REGION --query "Stacks[0].Outputs"
 ```
 
-Set the returned bucket name in `S3_BUCKET_NAME`, plus `DYNAMODB_TABLE_NAME=hotel-elara-main`, `AWS_REGION`, and `DATA_STORE=dynamodb`. The template provisions data resources only, not a compute role or IAM identity.
+Set the returned bucket name in `S3_BUCKET_NAME`, plus `DYNAMODB_TABLE_NAME=hotel-elara-main`, `AWS_REGION`, and `DATA_STORE=dynamodb`. The template provisions data resources and outputs a scoped S3 managed policy ARN, but does not create or attach a compute role or IAM identity.
 
 Run the API on a least-privilege role:
 
 - DynamoDB table and indexes: `dynamodb:GetItem`, `PutItem`, `UpdateItem`, `DeleteItem`, `BatchGetItem`, `Query`, and `TransactWriteItems`.
-- `arn:aws:s3:::<bucket>/room-images/*`: `s3:PutObject`, `s3:GetObject`, and `s3:DeleteObject`.
+- Attach the stack's `S3AssetAccessPolicyArn` to the API runtime identity. It grants `s3:PutObject`, `s3:GetObject`, and `s3:DeleteObject` only for `room-images/*`, and `s3:PutObject`/`s3:GetObject` only for `public/*`. It does not grant bucket listing, ACLs, bucket-policy changes, or private-prefix access.
 
 Use AWS IAM roles in hosted environments and an AWS SSO/default credential chain locally. Never copy credentials into source or a Vite environment variable.
 
@@ -48,7 +48,7 @@ Export only permitted profile fields from the existing identity source into an o
 
 ## S3 image handling
 
-The API accepts one room image at a time through `POST /api/admin/rooms/:roomId/images` as multipart field `image`. Allowed MIME types are JPEG, PNG, and WebP; the server checks file signatures and enforces `S3_UPLOAD_MAX_BYTES` (default 5 MiB). The API stores only S3 keys and metadata in the room record, and returns short-lived presigned read URLs. It does not expose AWS credentials or public bucket access.
+The API accepts one room image at a time through `POST /api/admin/rooms/:roomId/images` as multipart field `image`. Allowed MIME types are JPEG, PNG, WebP, and AVIF; the server checks file signatures and enforces `S3_UPLOAD_MAX_BYTES` (default 5 MiB). The API stores canonical S3 keys and asset metadata in the room record, and returns short-lived presigned read URLs. Public website images can be synced from `client/public/images` with `npm run assets:sync --prefix server`; the Vite switch remains off until the corresponding S3 version is uploaded. See [S3 asset storage setup](./s3-asset-storage-setup.md) for rollout, IAM, migration, and rollback steps. The API does not expose AWS credentials or public bucket access.
 
 If an S3 upload succeeds but DynamoDB metadata fails, the API attempts to delete the orphaned object. If cleanup also fails, it reports an explicit error and logs safe metadata for operator cleanup.
 
