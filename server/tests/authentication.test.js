@@ -66,9 +66,7 @@ function registration(overrides = {}) {
 async function createVerifiedUser({ repository, service, deliveries }, input = registration()) {
   await service.register(repository, input);
   const emailCode = deliveries.email.at(-1).code;
-  const phoneCode = deliveries.sms.at(-1).code;
   await service.verifyEmail(repository, { email: input.email, code: emailCode });
-  await service.verifyPhone(repository, { email: input.email, code: phoneCode });
   return repository.getUserByEmail(input.email.toLowerCase());
 }
 
@@ -105,21 +103,14 @@ test('Argon2id hashes passwords and verifies them without storing plaintext', as
   assert.equal(validatePassword('short'), false);
 });
 
-test('guest registration delivers email and mobile OTPs and consumes each only once', async () => {
+test('guest registration sends email OTP only and consumes it once', async () => {
   const state = fixture();
   const input = registration();
-  const result = await state.service.register(state.repository, input);
+  await state.service.register(state.repository, input);
   const stored = await state.repository.getUserByEmail(input.email.toLowerCase());
 
-  assert.equal(result.mobileDelivery, 'accepted');
   assert.equal(state.deliveries.email.length, 1);
-  assert.equal(state.deliveries.sms.length, 1);
-  const phoneChallenge = await state.repository.getOtpChallenge(
-    stored.userId,
-    'verify-phone',
-    'sms'
-  );
-  assert.equal(phoneChallenge.providerReference, 'test-1');
+  assert.equal(state.deliveries.sms.length, 0);
   assert.equal(stored.role, 'GUEST');
   assert.equal(stored.emailVerified, false);
   assert.equal(stored.phoneVerified, false);
@@ -131,10 +122,6 @@ test('guest registration delivers email and mobile OTPs and consumes each only o
   await state.service.verifyEmail(state.repository, {
     email: input.email,
     code: state.deliveries.email[0].code,
-  });
-  await state.service.verifyPhone(state.repository, {
-    email: input.email,
-    code: state.deliveries.sms[0].code,
   });
   await assert.rejects(
     state.service.verifyEmail(state.repository, {
@@ -172,9 +159,10 @@ test('failed email delivery removes the unsent challenge so the user can retry i
   await service.verifyEmail(repository, { email: input.email, code: deliveries[0].code });
 });
 
-test('mobile provider failure is reported as pending without blocking email verification', async () => {
+test('registration does not invoke SMS delivery when mobile verification is optional', async () => {
   const repository = new MemoryRepository();
   let emailCode;
+  let smsCalls = 0;
   const service = createAuthService({
     emailSender: async ({ code }) => {
       emailCode = code;
@@ -182,6 +170,7 @@ test('mobile provider failure is reported as pending without blocking email veri
     },
     smsSender: {
       async sendOtp() {
+        smsCalls += 1;
         throw new AppError(503, 'Provider unavailable.', 'SMS_DELIVERY_FAILED');
       },
     },
@@ -190,8 +179,8 @@ test('mobile provider failure is reported as pending without blocking email veri
   const result = await service.register(repository, input);
   const user = await repository.getUserByEmail(input.email.toLowerCase());
 
-  assert.equal(result.mobileDelivery, 'pending');
-  assert.match(result.message, /mobile verification delivery is pending/i);
+  assert.equal(result.mobileDelivery, 'disabled');
+  assert.equal(smsCalls, 0);
   assert.equal(repository.otpChallenges.has(`${user.userId}#verify-phone#sms`), false);
   await service.verifyEmail(repository, { email: input.email, code: emailCode });
 });
@@ -357,8 +346,7 @@ test('an administrator can promote another verified guest and the role change in
     { email: firstAdmin.email, password: validPassword },
     { admin: true }
   );
-  const guestSession = await state.service.login(state.repository, {
-    email: guest.email,
+  const guestSession = await state.service.login(state.repository, {    email: guest.email,
     password: validPassword,
   });
   const { baseUrl } = await createApi(context, state);
@@ -537,8 +525,7 @@ test('IndiaHost provider sends encoded GET parameters over HTTPS and accepts onl
   );
 
   const rejectedProvider = createIndiaHostProvider({
-    apiUrl: 'https://otp.indiahost.org/send_otp.php',
-    username: 'hotel@example.test',
+    apiUrl: 'https://otp.indiahost.org/send_otp.php',    username: 'hotel@example.test',
     key: 'secret-test-key',
     fetchImpl: async () => ({ ok: true, status: 200, text: async () => 'LOW BALANCE' }),
   });
@@ -717,8 +704,7 @@ test('IndiaHost provider logs safe response diagnostics and handles HTTP and mal
   await assert.rejects(
     createSmsAdapter(non200Provider, { logger }).sendOtp({
       destination: '+919876543210',
-      code: '123456',
-      purpose: 'test',
+      code: '123456',      purpose: 'test',
     }),
     (error) => error.message === 'IndiaHost returned HTTP 201. Check provider status and endpoint.'
   );
