@@ -9,7 +9,7 @@ Authentication uses opaque, HTTP-only same-site session cookies backed by Dynamo
 | Method / URL | Access | Request | Result |
 |---|---|---|---|
 | `GET /health` | Public | — | API liveness and configured data-store mode; does not assert cloud connectivity |
-| `POST /auth/register` | Public, rate-limited | `{ firstName, lastName, email, phoneNumber, password }` | Creates a GUEST account and sends verification challenges; returns delivery errors rather than claiming success |
+| `POST /auth/register` | Public, rate-limited | `{ firstName, lastName, email, phoneNumber, password }` | Creates a GUEST account and sends an email OTP; sends an SMS OTP only when `AUTH_REQUIRE_MOBILE_VERIFICATION=true` |
 | `POST /auth/verify-email` (`/auth/confirm` alias) | Public, rate-limited | `{ email, code }` | Verifies and consumes the email OTP |
 | `POST /auth/verify-phone` (`/auth/verify-mobile` alias) | Public, rate-limited | `{ email, code }` | Verifies and consumes the mobile OTP |
 | `POST /auth/resend-email-otp` | Public, rate-limited | `{ email }` | Resends an email verification challenge with a generic response |
