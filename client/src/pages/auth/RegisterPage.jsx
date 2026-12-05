@@ -84,7 +84,9 @@ function RegisterPage() {
       const result = await confirmGuestRegistration({ email: form.email.trim(), code: code.trim() });
       setEmailVerified(true);
       if (mobileDelivery !== 'accepted') {
-        setMessage(`${result.message} Mobile verification is pending SMS provider setup.`);
+        if (mobileDelivery === 'pending') {
+          setMessage('Email verified. Mobile verification is pending SMS provider setup.');
+        }
         navigate(ROUTES.LOGIN, { replace: true, state: { message: 'Your email is verified. Sign in to continue.' } });
       } else {
         setMessage(result.message);
