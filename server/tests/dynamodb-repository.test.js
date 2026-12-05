@@ -93,6 +93,64 @@ test('createUser transactionally writes the profile and contact uniqueness locks
   assert.match(transaction[2].Put.Item.PK, /^UNIQUE#PHONE#/);
 });
 
+test('createUser supports a phone-only account without creating an email lock', async (context) => {
+  let transaction;
+  context.mock.method(dynamoDocumentClient, 'send', async (command) => {
+    if (command.constructor.name === 'TransactWriteCommand') {
+      transaction = command.input.TransactItems;
+    }
+    return { Item: undefined };
+  });
+
+  await new DynamoRepository().createUser({
+    userId: 'phone-only-user',
+    email: null,
+    normalizedEmail: null,
+    normalizedPhoneNumber: '+919876543210',
+    createdAt: '2026-01-01T00:00:00.000Z',
+  });
+
+  assert.equal(transaction.length, 2);
+  assert.equal(transaction[0].Put.Item.PK, 'USER#phone-only-user');
+  assert.match(transaction[1].Put.Item.PK, /^UNIQUE#PHONE#/);
+});
+
+test('adding an email to a phone-only DynamoDB user atomically creates the new contact lock', async (context) => {
+  let transaction;
+  const user = {
+    userId: 'phone-only-user',
+    email: null,
+    normalizedEmail: null,
+    phoneNumber: '+919876543210',
+    normalizedPhoneNumber: '+919876543210',
+    accountStatus: 'ACTIVE',
+  };
+  context.mock.method(dynamoDocumentClient, 'send', async (command) => {
+    if (command.constructor.name === 'TransactWriteCommand') {
+      transaction = command.input.TransactItems;
+      return {};
+    }
+    return { Item: user };
+  });
+
+  await new DynamoRepository().consumeContactChange({
+    userId: user.userId,
+    purpose: 'change-email',
+    channel: 'email',
+    challengeId: 'challenge-id',
+    otpHash: 'otp-hmac',
+    nowEpoch: 1_800_000_000,
+    maxAttempts: 5,
+    contactType: 'email',
+    value: 'guest@example.test',
+    normalizedValue: 'guest@example.test',
+    accountStatus: 'ACTIVE',
+  });
+
+  assert.deepEqual(transaction.map((item) => Object.keys(item)[0]), ['Put', 'Update', 'Update']);
+  assert.match(transaction[0].Put.Item.PK, /^UNIQUE#EMAIL#/);
+});
+
 test('createUser reports the winning unique contact after a concurrent transaction conflict', async (context) => {
   let transactionAttempted = false;
   context.mock.method(dynamoDocumentClient, 'send', async (command) => {

@@ -6,21 +6,57 @@ const password = z.string().max(128);
 export const registerSchema = z.object({
   firstName: z.string().trim().min(1).max(80),
   lastName: z.string().trim().min(1).max(80),
-  email,
-  phoneNumber: z.string().trim().min(8).max(30),
+  email: email.optional(),
+  phoneNumber: z.string().trim().min(8).max(30).optional(),
+  primaryChannel: z.enum(['email', 'sms']).optional(),
   password,
-}).strict();
+}).strict().refine(
+  (value) => Boolean(value.email || value.phoneNumber),
+  { message: 'Provide an email address or mobile number.', path: ['email'] }
+).refine(
+  (value) => !value.primaryChannel ||
+    (value.primaryChannel === 'email' ? Boolean(value.email) : Boolean(value.phoneNumber)),
+  { message: 'The primary contact must be provided.', path: ['primaryChannel'] }
+);
 
-export const emailPasswordSchema = z.object({ email, password });
+export const emailPasswordSchema = z.object({
+  email: email.optional(),
+  identifier: z.string().trim().min(1).max(254).optional(),
+  password,
+}).strict().refine(
+  (value) => Boolean(value.email || value.identifier),
+  { message: 'Provide an email address or mobile number.', path: ['identifier'] }
+);
+export const loginOtpSendSchema = z.object({
+  channel: z.enum(['email', 'sms']),
+  contact: z.string().trim().min(1).max(254),
+}).strict();
+export const loginOtpVerifySchema = loginOtpSendSchema.extend({
+  code: z.string().trim().regex(/^\d{6}$/),
+});
+export const registrationOtpSchema = loginOtpVerifySchema;
 export const verifyCodeSchema = z.object({
   email,
   code: z.string().trim().regex(/^\d{6}$/),
 }).strict();
 export const resetPasswordSchema = z.object({
-  email,
+  email: email.optional(),
+  channel: z.enum(['email', 'sms']).optional(),
+  contact: z.string().trim().min(1).max(254).optional(),
   code: z.string().trim().regex(/^\d{6}$/),
   newPassword: password,
-}).strict();
+}).strict().refine(
+  (value) => Boolean(value.email || (value.channel && value.contact)),
+  { message: 'Provide the recovery email or channel and contact.', path: ['contact'] }
+);
+export const passwordResetStartSchema = z.object({
+  email: email.optional(),
+  channel: z.enum(['email', 'sms']).optional(),
+  contact: z.string().trim().min(1).max(254).optional(),
+}).strict().refine(
+  (value) => Boolean(value.email || (value.channel && value.contact)),
+  { message: 'Provide the recovery email or channel and contact.', path: ['contact'] }
+);
 export const emailSchema = z.object({ email });
 export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1).max(128),
@@ -46,8 +82,12 @@ export const testOtpVerifySchema = z.object({
 }).strict();
 export const phoneChangeSchema = z.object({
   phoneNumber: z.string().trim().min(8).max(30),
+  currentPassword: z.string().min(1).max(128),
 }).strict();
-export const emailChangeSchema = z.object({ email }).strict();
+export const emailChangeSchema = z.object({
+  email,
+  currentPassword: z.string().min(1).max(128),
+}).strict();
 export const profileSchema = z
   .object({
     firstName: z.string().trim().min(1).max(80).optional(),

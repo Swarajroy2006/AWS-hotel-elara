@@ -1,9 +1,9 @@
 import axios from 'axios';
 
-const apiBaseUrl = import.meta.env.VITE_API_BASE_URL;
-if (!apiBaseUrl) {
-  throw new Error('VITE_API_BASE_URL must be configured.');
-}
+// Keep local development usable without requiring every developer to create an
+// env file. Vite proxies `/api` to the local Express server (see vite.config.js)
+// and production can still provide an explicit absolute or same-origin URL.
+const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || '/api';
 
 const httpClient = axios.create({
   baseURL: apiBaseUrl,

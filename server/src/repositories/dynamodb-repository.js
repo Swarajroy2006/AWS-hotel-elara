@@ -339,15 +339,19 @@ export class DynamoRepository {
   }
 
   async createUser(user) {
-    const emailKey = `UNIQUE#EMAIL#${contactHash(user.normalizedEmail)}`;
+    const emailKey = user.normalizedEmail
+      ? `UNIQUE#EMAIL#${contactHash(user.normalizedEmail)}`
+      : null;
     const phoneKey = user.normalizedPhoneNumber
       ? `UNIQUE#PHONE#${contactHash(user.normalizedPhoneNumber)}`
       : null;
-    const existingEmail = await dynamoDocumentClient.send(
-      new GetCommand({ TableName: tableName, Key: { PK: emailKey, SK: 'CONTACT' } })
-    );
-    if (existingEmail.Item) {
-      throw new AppError(409, 'An account already uses this email address.', 'EMAIL_ALREADY_REGISTERED');
+    if (emailKey) {
+      const existingEmail = await dynamoDocumentClient.send(
+        new GetCommand({ TableName: tableName, Key: { PK: emailKey, SK: 'CONTACT' } })
+      );
+      if (existingEmail.Item) {
+        throw new AppError(409, 'An account already uses this email address.', 'EMAIL_ALREADY_REGISTERED');
+      }
     }
     if (phoneKey) {
       const existingPhone = await dynamoDocumentClient.send(
@@ -367,13 +371,13 @@ export class DynamoRepository {
           ConditionExpression: 'attribute_not_exists(PK)',
         },
       },
-      {
+      ...(emailKey ? [{
         Put: {
           TableName: tableName,
           Item: { PK: emailKey, SK: 'CONTACT', userId: user.userId, createdAt: now },
           ConditionExpression: 'attribute_not_exists(PK)',
         },
-      },
+      }] : []),
       ...(phoneKey
         ? [{
             Put: {
@@ -390,7 +394,9 @@ export class DynamoRepository {
       return user;
     } catch (error) {
       if (!isConditionalFailure(error)) throw error;
-      const emailOwner = await this.getUserByEmail(user.normalizedEmail);
+      const emailOwner = user.normalizedEmail
+        ? await this.getUserByEmail(user.normalizedEmail)
+        : null;
       if (emailOwner) {
         throw new AppError(409, 'An account already uses this email address.', 'EMAIL_ALREADY_REGISTERED');
       }
@@ -812,7 +818,6 @@ export class DynamoRepository {
     const emailChange = contactType === 'email';
     const oldNormalized = emailChange ? user.normalizedEmail : user.normalizedPhoneNumber;
     const contactKey = `UNIQUE#${emailChange ? 'EMAIL' : 'PHONE'}#`;
-    const oldLockKey = `${contactKey}${contactHash(oldNormalized)}`;
     const newLockKey = `${contactKey}${contactHash(normalizedValue)}`;
     const nowIso = new Date(nowEpoch * 1000).toISOString();
     const TransactItems = [
@@ -828,14 +833,14 @@ export class DynamoRepository {
           ConditionExpression: 'attribute_not_exists(PK)',
         },
       },
-      {
+      ...(oldNormalized ? [{
         Delete: {
           TableName: tableName,
-          Key: { PK: oldLockKey, SK: 'CONTACT' },
+          Key: { PK: `${contactKey}${contactHash(oldNormalized)}`, SK: 'CONTACT' },
           ConditionExpression: 'userId = :userId',
           ExpressionAttributeValues: { ':userId': userId },
         },
-      },
+      }] : []),
       {
         Update: {
           TableName: tableName,

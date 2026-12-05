@@ -18,6 +18,14 @@ const formatDate = (value) =>
   new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' }).format(
     new Date(`${value}T00:00:00.000Z`)
   );
+const maskEmail = (value) => {
+  if (!value) return 'Not added';
+  const [name, domain] = value.split('@');
+  return `${name.slice(0, 1)}${'*'.repeat(Math.max(3, name.length - 1))}@${domain}`;
+};
+const maskPhone = (value) => value
+  ? `${'*'.repeat(Math.max(0, value.length - 4))}${value.slice(-4)}`
+  : 'Not added';
 
 function GuestAccountPage() {
   const { user, refreshUser } = useAuth();
@@ -31,11 +39,15 @@ function GuestAccountPage() {
   const [bookings, setBookings] = useState([]);
   const [loadingBookings, setLoadingBookings] = useState(true);
   const [savingProfile, setSavingProfile] = useState(false);
+  const [sendingContact, setSendingContact] = useState(false);
+  const [verifyingContact, setVerifyingContact] = useState(false);
   const [pendingContact, setPendingContact] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newPhoneNumber, setNewPhoneNumber] = useState('');
+  const [currentPassword, setCurrentPassword] = useState('');
   const [emailCode, setEmailCode] = useState('');
   const [phoneCode, setPhoneCode] = useState('');
+  const [resendCountdown, setResendCountdown] = useState(0);
   const [activeBooking, setActiveBooking] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -56,6 +68,12 @@ function GuestAccountPage() {
       phoneNumber: user.phoneNumber || '',
     });
   }, [user]);
+
+  useEffect(() => {
+    if (resendCountdown <= 0) return undefined;
+    const timer = setTimeout(() => setResendCountdown((seconds) => seconds - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [resendCountdown]);
 
   const upcoming = useMemo(
     () => bookings.filter((booking) => booking.checkOut >= today() && booking.status === 'CONFIRMED'),
@@ -89,14 +107,19 @@ function GuestAccountPage() {
     event.preventDefault();
     setError('');
     setNotice('');
+    setSendingContact(true);
     try {
       const result = type === 'email'
-        ? await requestEmailChange(newEmail.trim())
-        : await requestPhoneChange(newPhoneNumber.trim());
+        ? await requestEmailChange(newEmail.trim(), currentPassword)
+        : await requestPhoneChange(newPhoneNumber.trim(), currentPassword);
       setPendingContact(type);
+      setCurrentPassword('');
+      setResendCountdown(result.resendAfterSeconds || 0);
       setNotice(result.message);
     } catch (requestError) {
       setError(requestError.response?.data?.error?.message || 'A verification code could not be requested.');
+    } finally {
+      setSendingContact(false);
     }
   };
 
@@ -104,6 +127,7 @@ function GuestAccountPage() {
     event.preventDefault();
     setError('');
     setNotice('');
+    setVerifyingContact(true);
     try {
       if (type === 'email') await verifyEmailChange(emailCode.trim());
       else await verifyPhoneChange(phoneCode.trim());
@@ -113,9 +137,12 @@ function GuestAccountPage() {
       setPhoneCode('');
       setNewEmail('');
       setNewPhoneNumber('');
+      setResendCountdown(0);
       setNotice(type === 'email' ? 'Email address updated.' : 'Mobile number updated.');
     } catch (requestError) {
       setError(requestError.response?.data?.error?.message || 'The verification code could not be confirmed.');
+    } finally {
+      setVerifyingContact(false);
     }
   };
 
@@ -214,7 +241,8 @@ function GuestAccountPage() {
 
       {currentView === 'profile' ? (
         <section className="max-w-2xl rounded-sm border elara-hairline bg-white p-6 sm:p-8">
-          <h2 className="font-display text-2xl text-elara-dark">Personal details</h2>
+          <h2 className="font-display text-2xl text-elara-dark">Account Security &amp; Contact Information</h2>
+          <h3 className="mt-6 font-display text-xl text-elara-dark">Personal details</h3>
           <form onSubmit={saveProfile} className="mt-6 space-y-5">
             <div className="grid gap-4 sm:grid-cols-2">
               {[
@@ -232,17 +260,16 @@ function GuestAccountPage() {
                 </label>
               ))}
             </div>
-            <label className="block text-sm text-elara-muted">
-              Email address
-              <input
-                value={user.email || ''}
-                readOnly
-                className="mt-1.5 w-full rounded-sm border border-elara-forest/10 bg-elara-ivory px-3 py-2.5 text-elara-muted"
-              />
-            </label>
+            <div className="block text-sm text-elara-muted">
+              <span>Email address</span>
+              <p className="mt-1.5 rounded-sm border border-elara-forest/10 bg-elara-ivory px-3 py-2.5 text-elara-dark">
+                {maskEmail(user.email)}
+              </p>
+              <span className="mt-1 inline-block text-xs">{user.emailVerified ? 'Verified' : 'Not verified'}</span>
+            </div>
             <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
               <label className="block text-sm text-elara-muted">
-                New email address
+                {user.email ? 'New email address' : 'Add email address'}
                 <input
                   type="email"
                   autoComplete="email"
@@ -256,14 +283,14 @@ function GuestAccountPage() {
                 variant="outline"
                 size="sm"
                 className="self-end"
-                disabled={!newEmail.trim() || savingProfile}
+                disabled={!newEmail.trim() || !currentPassword || savingProfile || sendingContact || resendCountdown > 0}
                 onClick={(event) => sendContactCode(event, 'email')}
               >
-                Verify new email
+                {sendingContact ? 'Sending…' : user.email ? 'Change email' : 'Add email'}
               </Button>
             </div>
             {pendingContact === 'email' && (
-              <form onSubmit={(event) => verifyContactCode(event, 'email')} className="grid gap-3 sm:grid-cols-[1fr_auto]">
+              <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
                 <label className="block text-sm text-elara-muted">
                   Email verification code
                   <input
@@ -275,22 +302,20 @@ function GuestAccountPage() {
                     required
                   />
                 </label>
-                <Button type="submit" variant="outline" size="sm" className="self-end">
-                  Confirm email
+                <Button type="button" variant="outline" size="sm" className="self-end" onClick={(event) => verifyContactCode(event, 'email')} disabled={verifyingContact}>
+                  {verifyingContact ? 'Verifying…' : 'Confirm email'}
                 </Button>
-              </form>
+              </div>
             )}
-            <label className="block text-sm text-elara-muted">
-              Phone number
-              <input
-                type="tel"
-                value={profile.phoneNumber}
-                readOnly
-                className="mt-1.5 w-full rounded-sm border border-elara-forest/10 bg-elara-ivory px-3 py-2.5 text-elara-muted"
-              />
+            <div className="block text-sm text-elara-muted">
+              <span>Mobile number</span>
+              <p className="mt-1.5 rounded-sm border border-elara-forest/10 bg-elara-ivory px-3 py-2.5 text-elara-dark">
+                {maskPhone(user.phoneNumber)}
+              </p>
+              <span className="mt-1 inline-block text-xs">{user.phoneVerified ? 'Verified' : 'Not verified'}</span>
               <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
                 <label className="block text-sm text-elara-muted">
-                  New mobile number
+                  {user.phoneNumber ? 'New mobile number' : 'Add mobile number'}
                   <input
                     type="tel"
                     autoComplete="tel"
@@ -305,14 +330,14 @@ function GuestAccountPage() {
                   variant="outline"
                   size="sm"
                   className="self-end"
-                  disabled={!newPhoneNumber.trim() || savingProfile}
+                  disabled={!newPhoneNumber.trim() || !currentPassword || savingProfile || sendingContact || resendCountdown > 0}
                   onClick={(event) => sendContactCode(event, 'phone')}
                 >
-                  Verify new mobile
+                  {sendingContact ? 'Sending…' : user.phoneNumber ? 'Change mobile' : 'Add mobile'}
                 </Button>
               </div>
               {pendingContact === 'phone' && (
-                <form onSubmit={(event) => verifyContactCode(event, 'phone')} className="grid gap-3 sm:grid-cols-[1fr_auto]">
+                <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
                   <label className="block text-sm text-elara-muted">
                     Mobile verification code
                     <input
@@ -324,12 +349,27 @@ function GuestAccountPage() {
                       required
                     />
                   </label>
-                  <Button type="submit" variant="outline" size="sm" className="self-end">
-                    Confirm mobile
+                  <Button type="button" variant="outline" size="sm" className="self-end" onClick={(event) => verifyContactCode(event, 'phone')} disabled={verifyingContact}>
+                    {verifyingContact ? 'Verifying…' : 'Confirm mobile'}
                   </Button>
-                </form>
+                </div>
               )}
+            </div>
+            <label className="block text-sm text-elara-muted">
+              Current password (required to change contact information)
+              <input
+                type="password"
+                autoComplete="current-password"
+                value={currentPassword}
+                onChange={(event) => setCurrentPassword(event.target.value)}
+                className="mt-1.5 w-full rounded-sm border border-elara-forest/20 px-3 py-2.5 text-elara-dark"
+              />
             </label>
+            {resendCountdown > 0 && (
+              <p role="status" className="text-sm text-elara-muted">
+                You can request another verification code in {resendCountdown} seconds.
+              </p>
+            )}
             <Button type="submit" variant="primary" size="md" disabled={savingProfile}>
               {savingProfile ? 'Saving…' : 'Save profile'}
             </Button>
