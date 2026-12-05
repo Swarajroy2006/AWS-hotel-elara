@@ -7,7 +7,7 @@ Hotel Elara is a React/Vite hotel website and Express API. Room discovery, booki
 - The existing hotel pages, room discovery, availability, bookings, guest/admin dashboards, room management, and S3 image handling are preserved.
 - Local development can use a seeded in-memory repository. `DATA_STORE=memory` is for development/tests only and is rejected in production.
 - Production auth records, user profiles, OTP challenges, sessions, bookings, room inventory, and reservations use the existing DynamoDB single-table design.
-- SMTP email delivery is implemented through Nodemailer. Indian mobile OTP delivery uses IndiaHost's server-side form-POST API when its username and key are configured.
+- Registration verifies email with a six-digit OTP delivered through Nodemailer SMTP. Mobile OTP is sent during registration only when `AUTH_REQUIRE_MOBILE_VERIFICATION=true`; IndiaHost remains available for mobile verification and the SMS test flow.
 - The `/testotp` SMS test page is loopback-only in development and admin-only in production. Production sends can target any valid Indian mobile number and require `INDIAHOST_OTP_TEST_PAGE_ENABLED=true`.
 - No live AWS integration is claimed. AWS resources and credentials must be provisioned and tested separately.
 - The contact form validates fields but does not deliver messages. Payments and chatbot functionality are not implemented.
@@ -76,7 +76,7 @@ The server reads:
 | `DYNAMODB_ROOMS_INDEX`, `DYNAMODB_GUEST_BOOKINGS_INDEX`, `DYNAMODB_ADMIN_BOOKINGS_INDEX` | Index names; template creates `GSI1` and `GSI2` |
 | `AUTH_HMAC_SECRET` | Server-only secret used to HMAC OTP values; at least 32 bytes |
 | `AUTH_SESSION_TTL_SECONDS`, `AUTH_OTP_TTL_SECONDS`, `AUTH_OTP_MAX_ATTEMPTS`, `AUTH_OTP_RESEND_COOLDOWN_SECONDS` | Session and OTP limits; OTP expiry defaults to 300 seconds and resend cooldown to 180 seconds |
-| `AUTH_REQUIRE_MOBILE_VERIFICATION`, `AUTH_LOGIN_MAX_ATTEMPTS`, `AUTH_LOGIN_LOCKOUT_SECONDS` | Verification and progressive login lockout policy |
+| `AUTH_REQUIRE_MOBILE_VERIFICATION`, `AUTH_LOGIN_MAX_ATTEMPTS`, `AUTH_LOGIN_LOCKOUT_SECONDS` | Optional mobile verification requirement and progressive login lockout policy; registration always requires email OTP |
 | `ARGON2_MEMORY_COST_KIB`, `ARGON2_TIME_COST`, `ARGON2_PARALLELISM` | Argon2id parameters |
 | `ADMIN_BOOTSTRAP_TOKEN` | One-time, server-only token for initial admin provisioning |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `SMTP_FROM_NAME` | Nodemailer SMTP connection and sender configuration |
