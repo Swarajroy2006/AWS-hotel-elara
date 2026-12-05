@@ -1,14 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import { ROUTES } from '../../constants/routes.js';
 import Button from '../../components/common/Button.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import {
-  confirmGuestRegistration,
-  resendEmailOtp,
-  resendMobileOtp,
-  verifyGuestPhone,
+  resendRegistrationOtp,
+  sendLoginOtp,
+  verifyLoginOtp,
+  verifyRegistrationContact,
 } from '../../services/api/authService.js';
 
 /**
@@ -17,9 +17,15 @@ import {
 function LoginPage({ adminMode = false }) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { signIn } = useAuth();
-  const [email, setEmail] = useState('');
+  const { signIn, refreshUser } = useAuth();
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const [loginMethod, setLoginMethod] = useState('password');
+  const [otpChannel, setOtpChannel] = useState('email');
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
+  const [otpMessage, setOtpMessage] = useState('');
+  const [resendCountdown, setResendCountdown] = useState(0);
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState('');
@@ -31,11 +37,18 @@ function LoginPage({ adminMode = false }) {
   const [verificationError, setVerificationError] = useState('');
   const [verificationSubmitting, setVerificationSubmitting] = useState(false);
 
+  useEffect(() => {
+    if (resendCountdown <= 0) return undefined;
+    const timer = setTimeout(() => setResendCountdown((seconds) => seconds - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [resendCountdown]);
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     const next = {};
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      next.email = 'Enter a valid email address.';
+    if (!identifier.trim()) next.identifier = 'Enter your email address or mobile number.';
+    if (adminMode && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier.trim())) {
+      next.identifier = 'Enter a valid email address.';
     }
     setErrors(next);
     setServerError('');
@@ -43,7 +56,12 @@ function LoginPage({ adminMode = false }) {
 
     setSubmitting(true);
     try {
-      await signIn({ email: email.trim(), password }, { admin: adminMode });
+      await signIn(
+        adminMode
+          ? { email: identifier.trim(), password }
+          : { identifier: identifier.trim(), password },
+        { admin: adminMode }
+      );
       const requestedPath = searchParams.get('next');
       const requestedPathname = requestedPath?.split(/[?#]/, 1)[0];
       const isSafeGuestPath =
@@ -58,7 +76,11 @@ function LoginPage({ adminMode = false }) {
           : ROUTES.GUEST_ACCOUNT;
       navigate(destination, { replace: true });
     } catch (error) {
-      setVerificationRequired(!adminMode && error.response?.data?.error?.code === 'ACCOUNT_UNVERIFIED');
+      const needsVerification = !adminMode && error.response?.data?.error?.code === 'ACCOUNT_UNVERIFIED';
+      setVerificationRequired(needsVerification);
+      if (needsVerification) {
+        setVerificationChannel(identifier.includes('@') ? 'email' : 'sms');
+      }
       setServerError(
         error.response?.data?.error?.message ||
           'Sign-in failed. Check your details and try again.'
@@ -74,11 +96,11 @@ function LoginPage({ adminMode = false }) {
     setVerificationError('');
     setVerificationMessage('');
     try {
-      if (verificationChannel === 'email') {
-        await confirmGuestRegistration({ email: email.trim(), code: verificationCode.trim() });
-      } else {
-        await verifyGuestPhone({ email: email.trim(), code: verificationCode.trim() });
-      }
+      await verifyRegistrationContact({
+        channel: verificationChannel,
+        contact: identifier.trim(),
+        code: verificationCode.trim(),
+      });
       setVerificationMessage('Verification completed. Sign in again to continue.');
       setVerificationRequired(false);
       setServerError('');
@@ -96,8 +118,10 @@ function LoginPage({ adminMode = false }) {
     setVerificationError('');
     setVerificationMessage('');
     try {
-      const resend = verificationChannel === 'email' ? resendEmailOtp : resendMobileOtp;
-      const result = await resend(email.trim());
+      const result = await resendRegistrationOtp({
+        channel: verificationChannel,
+        contact: identifier.trim(),
+      });
       setVerificationMessage(result.message);
     } catch (error) {
       setVerificationError(
@@ -105,6 +129,60 @@ function LoginPage({ adminMode = false }) {
       );
     } finally {
       setVerificationSubmitting(false);
+    }
+  };
+
+  const requestLoginOtp = async () => {
+    setServerError('');
+    setOtpMessage('');
+    setSubmitting(true);
+    try {
+      const result = await sendLoginOtp({
+        channel: otpChannel,
+        contact: identifier.trim(),
+      });
+      setOtpSent(true);
+      setOtpMessage(result.message);
+      setResendCountdown(result.resendAfterSeconds || 0);
+    } catch (error) {
+      setServerError(
+        error.response?.data?.error?.message || 'A verification code could not be requested.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSendOtp = async (event) => {
+    event.preventDefault();
+    await requestLoginOtp();
+  };
+
+  const handleResendLoginOtp = async () => {
+    await requestLoginOtp();
+  };
+
+  const handleOtpSignIn = async (event) => {
+    event.preventDefault();
+    setServerError('');
+    setSubmitting(true);
+    try {
+      const result = await verifyLoginOtp({
+        channel: otpChannel,
+        contact: identifier.trim(),
+        code: otpCode.trim(),
+      });
+      await refreshUser();
+      navigate(
+        result.isAdmin ? ROUTES.ADMIN_DASHBOARD : ROUTES.GUEST_ACCOUNT,
+        { replace: true }
+      );
+    } catch (error) {
+      setServerError(
+        error.response?.data?.error?.message || 'The verification code could not be confirmed.'
+      );
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -122,31 +200,88 @@ function LoginPage({ adminMode = false }) {
         </p>
       </header>
 
-      <form onSubmit={handleSubmit} noValidate className="space-y-5">
+      {!adminMode && (
+        <div className="mb-5 flex gap-5 border-b elara-hairline" role="tablist" aria-label="Sign-in method">
+          {[
+            ['password', 'Password'],
+            ['otp', 'Login with OTP'],
+          ].map(([method, label]) => (
+            <button
+              key={method}
+              type="button"
+              role="tab"
+              aria-selected={loginMethod === method}
+              onClick={() => {
+                setLoginMethod(method);
+                setOtpSent(false);
+                setOtpCode('');
+                setResendCountdown(0);
+                setServerError('');
+              }}
+              className={`border-b-2 px-1 pb-3 text-sm ${
+                loginMethod === method
+                  ? 'border-elara-gold text-elara-forest'
+                  : 'border-transparent text-elara-muted hover:text-elara-dark'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <form
+        onSubmit={loginMethod === 'password' || adminMode
+          ? handleSubmit
+          : otpSent ? handleOtpSignIn : handleSendOtp}
+        noValidate
+        className="space-y-5"
+      >
         <div>
           <label
-            htmlFor="login-email"
+            htmlFor="login-identifier"
             className="mb-1.5 block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted"
           >
-            Email Address
+            {adminMode ? 'Email Address' : 'Email or mobile number'}
           </label>
           <input
-            id="login-email"
-            name="email"
-            type="email"
-            autoComplete="email"
+            id="login-identifier"
+            name="username"
+            type={adminMode ? 'email' : 'text'}
+            autoComplete="username"
             spellCheck={false}
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="guest@example.com"
-            aria-invalid={Boolean(errors.email)}
+            value={identifier}
+            onChange={(e) => setIdentifier(e.target.value)}
+            placeholder={adminMode ? 'admin@example.com' : 'Email or +91 mobile number'}
+            aria-invalid={Boolean(errors.identifier)}
+            disabled={loginMethod === 'otp' && otpSent}
             className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
             required
           />
-          {errors.email && <p className="mt-1 text-xs text-red-700">{errors.email}</p>}
+          {errors.identifier && <p className="mt-1 text-xs text-red-700">{errors.identifier}</p>}
         </div>
 
-        <div>
+        {loginMethod === 'otp' && !adminMode && (
+          <label className="block text-sm text-elara-muted">
+            Send code to
+            <select
+              value={otpChannel}
+              onChange={(event) => {
+                setOtpChannel(event.target.value);
+                setOtpSent(false);
+                setOtpCode('');
+                setResendCountdown(0);
+              }}
+              disabled={otpSent}
+              className="mt-1.5 w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
+            >
+              <option value="email">Email</option>
+              <option value="sms">Mobile</option>
+            </select>
+          </label>
+        )}
+
+        {(loginMethod === 'password' || adminMode) && <div>
           <div className="mb-1.5 flex items-center justify-between">
             <label
               htmlFor="login-password"
@@ -185,10 +320,54 @@ function LoginPage({ adminMode = false }) {
             </button>
           </div>
           {errors.password && <p className="mt-1 text-xs text-red-700">{errors.password}</p>}
-        </div>
+        </div>}
+
+        {loginMethod === 'otp' && !adminMode && otpSent && (
+          <>
+            <p role="status" className="text-sm text-elara-muted">{otpMessage}</p>
+            <label htmlFor="login-otp-code" className="block text-sm text-elara-muted">
+              Verification code
+              <input
+                id="login-otp-code"
+                name="one-time-code"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                value={otpCode}
+                onChange={(event) => setOtpCode(event.target.value)}
+                className="mt-1.5 w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
+                required
+              />
+            </label>
+            <button
+              type="button"
+              className="text-sm text-elara-forest underline"
+              onClick={() => {
+                setOtpSent(false);
+                setOtpCode('');
+                setResendCountdown(0);
+              }}
+            >
+              Change contact
+            </button>
+            <button
+              type="button"
+              className="ml-4 text-sm text-elara-forest underline disabled:cursor-not-allowed disabled:opacity-60"
+              onClick={handleResendLoginOtp}
+              disabled={resendCountdown > 0 || submitting}
+            >
+              {resendCountdown > 0 ? `Resend code in ${resendCountdown}s` : 'Resend code'}
+            </button>
+          </>
+        )}
 
         <Button type="submit" variant="primary" size="lg" className="w-full" disabled={submitting}>
-          {submitting ? 'Signing in…' : adminMode ? 'Sign in as admin' : 'Sign in as guest'}
+          {submitting
+            ? loginMethod === 'otp' && !adminMode && !otpSent ? 'Requesting code…' : 'Signing in…'
+            : adminMode
+              ? 'Sign in as admin'
+              : loginMethod === 'otp'
+                ? otpSent ? 'Verify and sign in' : 'Send sign-in code'
+                : 'Sign in as guest'}
         </Button>
       </form>
 
@@ -213,7 +392,7 @@ function LoginPage({ adminMode = false }) {
             className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
           >
             <option value="email">Email</option>
-            <option value="phone">Mobile</option>
+            <option value="sms">Mobile</option>
           </select>
           <label htmlFor="login-verification-code" className="block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted">
             Verification code

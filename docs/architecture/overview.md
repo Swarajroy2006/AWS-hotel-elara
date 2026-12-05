@@ -31,8 +31,9 @@ The server uses IAM role/default SDK credential-chain configuration. Static AWS 
 
 ## Authentication boundaries
 
-- Argon2id hashes passwords. The server stores only HMACs of short-lived OTPs and SHA-256 hashes of opaque session and CSRF tokens.
+- Argon2id hashes passwords. Accounts may use email, mobile, or both, with a recorded primary registration channel. The server stores only HMACs of short-lived OTPs and SHA-256 hashes of opaque session and CSRF tokens.
 - Users, contact uniqueness records, OTP challenges, and sessions use the existing DynamoDB single table. No new table or index is required.
+- OTP purposes are isolated within the existing challenge key pattern, including registration, passwordless login, contact changes, and password recovery. Contact changes require current-password reauthentication and do not claim the new unique-contact lock until OTP verification succeeds.
 - SMTP email is sent through Nodemailer. Mobile delivery is an adapter boundary; no provider request format is assumed without the vendor's DLT API documentation.
 - Session cookies are HTTP-only, SameSite Strict, scoped to `/api`, and Secure in production. Unsafe requests require an allowed `Origin` plus the session-bound CSRF double-submit token.
 - The backend loads the role from DynamoDB for every authenticated request. Frontend route guards are UX only.

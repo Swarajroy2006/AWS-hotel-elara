@@ -16,6 +16,7 @@ import BookingSearchBar from '../../components/booking/BookingSearchBar.jsx';
 import RoomCard from '../../components/rooms/RoomCard.jsx';
 import FacilityCard from '../../components/common/FacilityCard.jsx';
 import LightboxModal from '../../components/common/LightboxModal.jsx';
+import AssetImage from '../../components/common/AssetImage.jsx';
 
 /**
  * Public homepage with editorial hotel content and live room inventory.
@@ -67,7 +68,7 @@ function HomePage() {
         aria-label="Hotel Elara Introduction"
         className="relative flex min-h-[86vh] items-center bg-elara-dark pt-24 pb-28 sm:pb-36"
       >
-        <img
+        <AssetImage
           src={MEDIA_ASSETS.heroSanctuary}
           alt="Hotel Elara sanctuary reception lounge at twilight"
           className="absolute inset-0 h-full w-full object-cover"
@@ -144,7 +145,7 @@ function HomePage() {
 
           <div className="lg:col-span-6">
             <div className="relative overflow-hidden rounded-sm border elara-hairline bg-elara-cream aspect-[4/3]">
-              <img
+              <AssetImage
                 src={MEDIA_ASSETS.aboutArchitecture}
                 alt="Hotel Elara stone colonnade and arched entry"
                 loading="lazy"
@@ -215,7 +216,7 @@ function HomePage() {
           <div className="elara-container grid items-center gap-12 lg:grid-cols-12 lg:gap-16">
             <div className="lg:col-span-6 order-2 lg:order-1 grid grid-cols-2 gap-4">
               <div className="overflow-hidden rounded-sm aspect-[4/5] bg-elara-forest/30">
-                <img
+                <AssetImage
                   src={MEDIA_ASSETS.dining.interior}
                   alt="Veranda dining room at Hotel Elara"
                   loading="lazy"
@@ -223,7 +224,7 @@ function HomePage() {
                 />
               </div>
               <div className="mt-8 overflow-hidden rounded-sm aspect-[4/5] bg-elara-forest/30">
-                <img
+                <AssetImage
                   src={MEDIA_ASSETS.dining.cocktail}
                   alt="Botanical apéritif at the Conservatory Bar"
                   loading="lazy"
@@ -282,7 +283,7 @@ function HomePage() {
                 className="group relative overflow-hidden rounded-sm border elara-hairline bg-elara-cream aspect-[4/3] text-left"
                 aria-label={`Open ${item.title} in image viewer`}
               >
-                <img
+                <AssetImage
                   src={item.image}
                   alt={item.title}
                   loading="lazy"

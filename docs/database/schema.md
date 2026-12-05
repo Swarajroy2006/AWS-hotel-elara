@@ -12,12 +12,12 @@ The CloudFormation template defines one on-demand table (`hotel-elara-main`) wit
 
 | Entity | Keys | Index keys | Important attributes |
 |---|---|---|---|
-| Room | `PK=ROOM#<roomId>`, `SK=META` | `GSI1PK=ROOMS`, `GSI1SK=ACTIVE#<roomId>` or `ARCHIVED#<roomId>` | room fields, status, timestamps, S3 image keys/metadata |
+| Room | `PK=ROOM#<roomId>`, `SK=META` | `GSI1PK=ROOMS`, `GSI1SK=ACTIVE#<roomId>` or `ARCHIVED#<roomId>` | room fields, status, timestamps, S3 image keys/metadata (asset ID, category, MIME type, size, visibility, uploader, timestamps, optional ETag) |
 | Booking | `PK=BOOKING#<bookingId>`, `SK=META` | `GSI1PK=USER#<userId>`, `GSI1SK=<createdAt>#<bookingId>`; `GSI2PK=BOOKINGS`, `GSI2SK=<createdAt>#<bookingId>` | guest snapshot, room snapshot, dates, per-night historical price, total, status, occupied-night list |
 | Room-night reservation | `PK=ROOM#<roomId>`, `SK=NIGHT#YYYY-MM-DD` | none | bookingId, `status=ACTIVE` or `RELEASED`, update time |
-| User | `PK=USER#<userId>`, `SK=META` | none | profile, normalized contacts, Argon2id password hash, role, verification/account state, timestamps |
+| User | `PK=USER#<userId>`, `SK=META` | none | profile, optional normalized email/phone, primary registration channel, Argon2id password hash, role, separate contact verification/account state, timestamps |
 | Contact uniqueness lock | `PK=UNIQUE#EMAIL#<sha256>` or `UNIQUE#PHONE#<sha256>`, `SK=CONTACT` | none | userId, createdAt; transactionally created with the user and conditionally replaced on contact change |
-| OTP challenge | `PK=OTP#<userId>`, `SK=<purpose>#<channel>` | none | destination, HMAC OTP hash, expiry, attempt count, consumedAt, numeric TTL |
+| OTP challenge | `PK=OTP#<userId>`, `SK=<purpose>#<channel>` | none | challenge ID, destination, HMAC OTP hash, expiry, attempt count, consumedAt, numeric TTL; purposes separate registration, login, contact-change, and password-recovery challenges |
 | SMS test OTP | `PK=TESTOTP#<sha256(phone)>`, `SK=CHALLENGE` | none | challenge ID, HMAC OTP hash, encrypted resend copy, issue/resend/expiry times, attempts, numeric TTL |
 | Session | `PK=SESSION#<sha256(sessionToken)>`, `SK=META` | none | sessionId, userId, token hash, CSRF hash, expiry/activity/revocation metadata, numeric TTL |
 | Admin bootstrap marker | `PK=SYSTEM#AUTH`, `SK=ADMIN_BOOTSTRAP` | none | completion timestamp; conditional write makes initial role promotion one-time |
@@ -34,7 +34,7 @@ Passwords are stored only as Argon2id hashes. Account OTP challenges store only 
 - Booking detail: consistent base-table `GetItem`.
 - Dashboard metrics: query room and booking indexes and aggregate current service data.
 - User by ID: consistent base-table `GetItem`; user by email/phone: consistent lookup of the corresponding hashed uniqueness item, then user `GetItem`.
-- Registration: transactionally insert the user and email/phone locks with `attribute_not_exists` conditions to prevent duplicate identities under concurrent requests.
+- Registration: transactionally insert the user and locks for supplied email/phone contacts with `attribute_not_exists` conditions to prevent duplicate identities under concurrent requests. Every account has a primary email or SMS contact; its verification controls activation.
 - OTP verification: transactionally condition on challenge ID, HMAC, expiry, remaining attempts, and unconsumed status while applying the user verification/password update.
 - SMS test OTP: conditional writes enforce resend cooldowns and rotation; verification consumes the challenge and its encrypted resend copy. Development use is loopback-only; production use requires an authenticated administrator, while valid Indian mobile numbers are not required to be pre-verified on the admin account.
 - Session lookup/revocation: consistent `GetItem`/conditional `UpdateItem` by the session token hash. Code checks `expiresAtEpoch`; TTL cleanup is not an authorization check.

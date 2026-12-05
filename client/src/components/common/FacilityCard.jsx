@@ -9,6 +9,7 @@ import {
   Waves,
   Wifi,
 } from 'lucide-react';
+import AssetImage from './AssetImage.jsx';
 
 const ICON_MAP = {
   Waves,
@@ -30,7 +31,7 @@ export function FacilityCard({ facility, compact = false }) {
   return (
     <article className="group flex flex-col overflow-hidden rounded-sm border elara-hairline bg-white">
       <div className="relative aspect-[16/10] overflow-hidden bg-elara-cream">
-        <img
+        <AssetImage
           src={facility.image}
           alt={facility.name}
           loading="lazy"

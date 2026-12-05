@@ -1,14 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import { ROUTES } from '../../constants/routes.js';
 import Button from '../../components/common/Button.jsx';
 import {
-  confirmGuestRegistration,
   registerGuest,
-  resendEmailOtp,
-  resendMobileOtp,
-  verifyGuestPhone,
+  resendRegistrationOtp,
+  verifyRegistrationContact,
 } from '../../services/api/authService.js';
 
 function RegisterPage() {
@@ -21,30 +19,37 @@ function RegisterPage() {
     password: '',
     confirmPassword: '',
   });
+  const [primaryChannel, setPrimaryChannel] = useState('email');
   const [errors, setErrors] = useState({});
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [awaitingCode, setAwaitingCode] = useState(false);
   const [code, setCode] = useState('');
-  const [phoneCode, setPhoneCode] = useState('');
-  const [mobileDelivery, setMobileDelivery] = useState('disabled');
-  const [emailVerified, setEmailVerified] = useState(false);
   const [serverError, setServerError] = useState('');
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [resendCountdown, setResendCountdown] = useState(0);
+
+  useEffect(() => {
+    if (resendCountdown <= 0) return undefined;
+    const timer = setTimeout(() => setResendCountdown((seconds) => seconds - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [resendCountdown]);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     const next = {};
     if (!form.firstName.trim()) next.firstName = 'First name is required.';
     if (!form.lastName.trim()) next.lastName = 'Last name is required.';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+    if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
       next.email = 'Enter a valid email address.';
     }
     const phoneDigits = form.phoneNumber.replace(/\D/g, '');
-    if (![10, 12].includes(phoneDigits.length)) {
+    if (form.phoneNumber.trim() && ![10, 12].includes(phoneDigits.length)) {
       next.phoneNumber = 'Enter a valid Indian mobile number.';
     }
+    if (primaryChannel === 'email' && !form.email.trim()) next.email = 'Email is required.';
+    if (primaryChannel === 'sms' && !form.phoneNumber.trim()) next.phoneNumber = 'Mobile number is required.';
     if (form.confirmPassword !== form.password) {
       next.confirmPassword = 'Passwords do not match.';
     }
@@ -54,16 +59,18 @@ function RegisterPage() {
     setSubmitting(true);
     setServerError('');
     try {
-      const result = await registerGuest({
+      const payload = {
         firstName: form.firstName.trim(),
         lastName: form.lastName.trim(),
-        email: form.email.trim(),
-        phoneNumber: form.phoneNumber.trim(),
         password: form.password,
-      });
+        primaryChannel,
+      };
+      if (form.email.trim()) payload.email = form.email.trim();
+      if (form.phoneNumber.trim()) payload.phoneNumber = form.phoneNumber.trim();
+      const result = await registerGuest(payload);
       setAwaitingCode(true);
-      setMobileDelivery(result.mobileDelivery || 'disabled');
       setMessage(result.message);
+      setResendCountdown(result.resendAfterSeconds || 0);
     } catch (error) {
       const code = error.response?.data?.error?.code;
       setServerError(
@@ -91,6 +98,16 @@ function RegisterPage() {
       } else {
         setMessage(result.message);
       }
+      const contact = primaryChannel === 'email' ? form.email.trim() : form.phoneNumber.trim();
+      await verifyRegistrationContact({
+        channel: primaryChannel,
+        contact,
+        code: code.trim(),
+      });
+      navigate(ROUTES.LOGIN, {
+        replace: true,
+        state: { message: 'Your registration contact is verified. Sign in to continue.' },
+      });
     } catch (error) {
       setServerError(
         error.response?.data?.error?.message || 'The verification code could not be confirmed.'
@@ -100,27 +117,13 @@ function RegisterPage() {
     }
   };
 
-  const handleVerifyPhone = async (event) => {
-    event.preventDefault();
-    setSubmitting(true);
+  const handleResend = async () => {
     setServerError('');
     try {
-      await verifyGuestPhone({ email: form.email.trim(), code: phoneCode.trim() });
-      navigate(ROUTES.LOGIN, { replace: true, state: { message: 'Your email and phone are verified.' } });
-    } catch (error) {
-      setServerError(
-        error.response?.data?.error?.message || 'The mobile verification code could not be confirmed.'
-      );
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleResend = async (resend) => {
-    setServerError('');
-    try {
-      const result = await resend(form.email.trim());
+      const contact = primaryChannel === 'email' ? form.email.trim() : form.phoneNumber.trim();
+      const result = await resendRegistrationOtp({ channel: primaryChannel, contact });
       setMessage(result.message);
+      setResendCountdown(result.resendAfterSeconds || 0);
     } catch (error) {
       setServerError(
         error.response?.data?.error?.message || 'A verification code could not be requested.'
@@ -140,32 +143,7 @@ function RegisterPage() {
         </p>
       </header>
 
-      {awaitingCode && emailVerified && mobileDelivery === 'accepted' ? (
-        <form onSubmit={handleVerifyPhone} className="space-y-4">
-          <p className="text-sm leading-relaxed text-elara-muted">
-            Verify the mobile number for your account.
-          </p>
-          <label htmlFor="reg-phone-code" className="block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted">
-            Mobile verification code
-          </label>
-          <input
-            id="reg-phone-code"
-            name="phone-code"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            value={phoneCode}
-            onChange={(event) => setPhoneCode(event.target.value)}
-            className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
-            required
-          />
-          <Button type="submit" variant="primary" size="lg" className="w-full" disabled={submitting}>
-            {submitting ? 'Verifying…' : 'Verify mobile number'}
-          </Button>
-          <button type="button" className="text-sm text-elara-forest underline" onClick={() => handleResend(resendMobileOtp)}>
-            Resend mobile code
-          </button>
-        </form>
-      ) : awaitingCode ? (
+      {awaitingCode ? (
         <form onSubmit={handleConfirm} className="space-y-4">
           <p className="text-sm leading-relaxed text-elara-muted">{message}</p>
           <label htmlFor="reg-code" className="block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted">
@@ -183,21 +161,48 @@ function RegisterPage() {
             required
           />
           <Button type="submit" variant="primary" size="lg" className="w-full" disabled={submitting}>
-            {submitting ? 'Verifying…' : 'Verify account'}
+            {submitting ? 'Verifying…' : 'Verify registration'}
           </Button>
-          <button type="button" className="text-sm text-elara-forest underline" onClick={() => handleResend(resendEmailOtp)}>
-            Resend email code
+          <button
+            type="button"
+            className="text-sm text-elara-forest underline disabled:cursor-not-allowed disabled:opacity-60"
+            onClick={handleResend}
+            disabled={resendCountdown > 0}
+          >
+            {resendCountdown > 0 ? `Resend code in ${resendCountdown}s` : 'Resend code'}
           </button>
         </form>
       ) : (
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        <fieldset>
+          <legend className="mb-2 block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted">
+            Register with
+          </legend>
+          <div className="flex gap-5">
+            {[
+              ['email', 'Email'],
+              ['sms', 'Mobile'],
+            ].map(([channel, label]) => (
+              <label key={channel} className="flex items-center gap-2 text-sm text-elara-dark">
+                <input
+                  type="radio"
+                  name="primaryChannel"
+                  value={channel}
+                  checked={primaryChannel === channel}
+                  onChange={() => setPrimaryChannel(channel)}
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label
               htmlFor="reg-phone"
               className="mb-1.5 block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted"
             >
-              Indian mobile number
+              Mobile number {primaryChannel === 'sms' ? '' : '(optional)'}
             </label>
             <input
               id="reg-phone"
@@ -208,7 +213,7 @@ function RegisterPage() {
               onChange={(event) => setForm({ ...form, phoneNumber: event.target.value })}
               placeholder="+91 98765 43210"
               className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
-              required
+              required={primaryChannel === 'sms'}
             />
             {errors.phoneNumber && <p className="mt-1 text-xs text-red-700">{errors.phoneNumber}</p>}
           </div>
@@ -259,7 +264,7 @@ function RegisterPage() {
             htmlFor="reg-email"
             className="mb-1.5 block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted"
           >
-            Email Address
+            Email Address {primaryChannel === 'email' ? '' : '(optional)'}
           </label>
           <input
             id="reg-email"
@@ -270,7 +275,7 @@ function RegisterPage() {
             value={form.email}
             onChange={(e) => setForm({ ...form, email: e.target.value })}
             className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
-            required
+            required={primaryChannel === 'email'}
           />
           {errors.email && <p className="mt-1 text-xs text-red-700">{errors.email}</p>}
         </div>

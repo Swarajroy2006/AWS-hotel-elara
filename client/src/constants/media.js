@@ -3,32 +3,40 @@
  * short-lived URLs returned by the Express API.
  */
 const IMAGE_BASE = import.meta.env.VITE_ASSET_BASE_URL || '/images';
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
+const USE_S3_ASSETS = import.meta.env.VITE_USE_S3_ASSETS === 'true';
+const ASSET_VERSION = import.meta.env.VITE_S3_PUBLIC_ASSET_VERSION || 'v1';
+
+function image(category, filename) {
+  if (!USE_S3_ASSETS) return `${IMAGE_BASE}/${filename}`;
+  return `${API_BASE}/assets/public/${category}/${encodeURIComponent(ASSET_VERSION)}/${encodeURIComponent(filename)}`;
+}
 
 export const MEDIA_ASSETS = {
-  heroSanctuary: `${IMAGE_BASE}/hero-sanctuary.jpg`,
-  aboutArchitecture: `${IMAGE_BASE}/about-architecture.jpg`,
+  heroSanctuary: image('hotel', 'hero-sanctuary.jpg'),
+  aboutArchitecture: image('hotel', 'about-architecture.jpg'),
   rooms: {
-    elaraSuite: `${IMAGE_BASE}/room-elara-suite.jpg`,
-    elaraSuiteBath: `${IMAGE_BASE}/room-elara-suite-2.jpg`,
-    elaraSuiteTerrace: `${IMAGE_BASE}/room-elara-suite-3.jpg`,
-    forestTerrace: `${IMAGE_BASE}/room-forest-terrace.jpg`,
-    botanicalKing: `${IMAGE_BASE}/room-botanical-king.jpg`,
-    gardenPavilion: `${IMAGE_BASE}/room-garden-pavilion.jpg`,
-    skylinePenthouse: `${IMAGE_BASE}/room-skyline-penthouse.jpg`,
-    courtyardDouble: `${IMAGE_BASE}/room-courtyard-double.jpg`,
+    elaraSuite: image('rooms', 'room-elara-suite.jpg'),
+    elaraSuiteBath: image('rooms', 'room-elara-suite-2.jpg'),
+    elaraSuiteTerrace: image('rooms', 'room-elara-suite-3.jpg'),
+    forestTerrace: image('rooms', 'room-forest-terrace.jpg'),
+    botanicalKing: image('rooms', 'room-botanical-king.jpg'),
+    gardenPavilion: image('rooms', 'room-garden-pavilion.jpg'),
+    skylinePenthouse: image('rooms', 'room-skyline-penthouse.jpg'),
+    courtyardDouble: image('rooms', 'room-courtyard-double.jpg'),
   },
   facilities: {
-    pool: `${IMAGE_BASE}/facility-pool.jpg`,
-    spa: `${IMAGE_BASE}/facility-spa.jpg`,
-    garden: `${IMAGE_BASE}/facility-garden.jpg`,
-    fitness: `${IMAGE_BASE}/facility-fitness.jpg`,
-    conference: `${IMAGE_BASE}/facility-conference.jpg`,
+    pool: image('facilities', 'facility-pool.jpg'),
+    spa: image('facilities', 'facility-spa.jpg'),
+    garden: image('facilities', 'facility-garden.jpg'),
+    fitness: image('facilities', 'facility-fitness.jpg'),
+    conference: image('facilities', 'facility-conference.jpg'),
   },
   dining: {
-    interior: `${IMAGE_BASE}/dining-interior.jpg`,
-    dishOne: `${IMAGE_BASE}/dining-dish-1.jpg`,
-    dishTwo: `${IMAGE_BASE}/dining-dish-2.jpg`,
-    cocktail: `${IMAGE_BASE}/dining-cocktail.jpg`,
+    interior: image('restaurant', 'dining-interior.jpg'),
+    dishOne: image('restaurant', 'dining-dish-1.jpg'),
+    dishTwo: image('restaurant', 'dining-dish-2.jpg'),
+    cocktail: image('restaurant', 'dining-cocktail.jpg'),
   },
 };
 

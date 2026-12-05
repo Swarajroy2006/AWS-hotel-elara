@@ -116,11 +116,14 @@ export async function sendEmail({ to, subject, text, html, replyTo }) {
 export async function sendRegistrationOtp({ to, firstName, code, purpose = 'verify-email' }) {
   const isReset = purpose === 'password-reset';
   const isChange = purpose === 'change-email';
+  const isLogin = purpose === 'login-otp';
   const copy = isReset
     ? { subject: 'Reset your Hotel Elara password', title: 'Password reset request', intro: `Dear ${firstName || 'Guest'}, use this code to reset your password.` }
     : isChange
       ? { subject: 'Verify your Hotel Elara email change', title: 'Confirm your new email address', intro: `Dear ${firstName || 'Guest'}, use this code to verify the new email address.` }
-      : { subject: 'Verify your Hotel Elara account', title: 'Welcome to Hotel Elara', intro: `Dear ${firstName || 'Guest'}, use this code to verify your email address.` };
+      : isLogin
+        ? { subject: 'Your Hotel Elara sign-in code', title: 'Sign-in verification', intro: `Dear ${firstName || 'Guest'}, use this code to sign in to your account.` }
+        : { subject: 'Verify your Hotel Elara account', title: 'Welcome to Hotel Elara', intro: `Dear ${firstName || 'Guest'}, use this code to verify your email address.` };
   const template = wrapTemplate({ ...copy, callout: code });
   return sendEmail({ to, subject: template.subject, text: `${template.text}\n\nThis code expires in five minutes.`, html: template.html });
 }

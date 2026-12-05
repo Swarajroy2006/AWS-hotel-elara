@@ -111,6 +111,15 @@ test('guest registration sends email OTP only and consumes it once', async () =>
 
   assert.equal(state.deliveries.email.length, 1);
   assert.equal(state.deliveries.sms.length, 0);
+  assert.equal(state.deliveries.sms.length, 1);
+  const phoneChallenge = await state.repository.getOtpChallenge(
+    stored.userId,
+    'verify-phone',
+    'sms'
+  );
+  assert.equal(phoneChallenge.providerReference, 'test-1');
+  assert.notEqual(phoneChallenge.otpHash, state.deliveries.sms[0].code);
+  assert.equal('encryptedOtp' in phoneChallenge, false);
   assert.equal(stored.role, 'GUEST');
   assert.equal(stored.emailVerified, false);
   assert.equal(stored.phoneVerified, false);
@@ -153,7 +162,11 @@ test('failed email delivery removes the unsent challenge so the user can retry i
   assert.equal(repository.otpChallenges.size, 0);
 
   shouldFail = false;
-  await service.resendVerification(repository, { email: input.email, channel: 'email' });
+  const resendResult = await service.resendVerification(repository, {
+    email: input.email,
+    channel: 'email',
+  });
+  assert.ok(resendResult.resendAfterSeconds > 0);
   const challenge = repository.otpChallenges.get(`${user.userId}#verify-email#email`);
   assert.equal(challenge.providerReference, 'accepted-message');
   await service.verifyEmail(repository, { email: input.email, code: deliveries[0].code });
@@ -185,6 +198,26 @@ test('registration does not invoke SMS delivery when mobile verification is opti
   await service.verifyEmail(repository, { email: input.email, code: emailCode });
 });
 
+test('uncertain mobile delivery keeps the challenge available for verification', async () => {
+  const repository = new MemoryRepository();
+  let smsCode;
+  const service = createAuthService({
+    emailSender: async () => ({ messageId: 'email-accepted' }),
+    smsSender: {
+      async sendOtp({ code }) {
+        smsCode = code;
+        throw new AppError(503, 'Provider response was incomplete.', 'SMS_DELIVERY_UNCONFIRMED');
+      },
+    },
+  });
+  const input = registration();
+  await service.register(repository, input);
+  const user = await repository.getUserByEmail(input.email.toLowerCase());
+
+  assert.ok(repository.otpChallenges.has(`${user.userId}#verify-phone#sms`));
+  await service.verifyPhone(repository, { email: input.email, code: smsCode });
+});
+
 test('registration rejects duplicate normalized email addresses and mobile numbers', async () => {
   const state = fixture();
   const original = registration({ email: ' Guest@Example.test ', phoneNumber: '+919876543210' });
@@ -204,6 +237,198 @@ test('registration rejects duplicate normalized email addresses and mobile numbe
     })),
     (error) => error.code === 'PHONE_ALREADY_REGISTERED'
   );
+});
+
+test('mobile-first registration verifies the primary phone and supports password login without an email', async () => {
+  const state = fixture();
+  const input = registration({
+    email: undefined,
+    phoneNumber: '+919876543210',
+    primaryChannel: 'sms',
+  });
+  await state.service.register(state.repository, input);
+  const user = await state.repository.getUserByPhone(input.phoneNumber);
+
+  assert.equal(user.email, null);
+  assert.equal(user.primaryChannel, 'sms');
+  assert.equal(user.accountStatus, 'PENDING_VERIFICATION');
+  assert.equal(state.deliveries.sms.length, 1);
+  await state.service.verifyRegistration(state.repository, {
+    channel: 'sms',
+    contact: input.phoneNumber,
+    code: state.deliveries.sms[0].code,
+  });
+
+  const verified = await state.repository.getUserByPhone(input.phoneNumber);
+  assert.equal(verified.accountStatus, 'ACTIVE');
+  assert.equal(verified.phoneVerified, true);
+  const session = await state.service.login(state.repository, {
+    identifier: input.phoneNumber,
+    password: validPassword,
+  });
+  assert.equal(session.user.userId, user.userId);
+});
+
+test('email and mobile OTP login issue single-use challenges and create regular sessions', async () => {
+  const state = fixture();
+  const user = await createVerifiedUser(state);
+
+  for (const [channel, contact] of [
+    ['email', user.email],
+    ['sms', user.phoneNumber],
+  ]) {
+    await state.service.sendLoginOtp(state.repository, { channel, contact });
+    const code = state.deliveries[channel === 'email' ? 'email' : 'sms'].at(-1).code;
+    const session = await state.service.verifyLoginOtp(
+      state.repository,
+      { channel, contact, code }
+    );
+    assert.equal(session.user.userId, user.userId);
+    assert.equal(session.role, 'GUEST');
+    await assert.rejects(
+      state.service.verifyLoginOtp(state.repository, { channel, contact, code }),
+      (error) => error.code === 'OTP_INVALID'
+    );
+  }
+});
+
+test('a phone-only account can add an email after password reauthentication and OTP verification', async () => {
+  const state = fixture();
+  const input = registration({
+    email: undefined,
+    phoneNumber: '+919876543210',
+    primaryChannel: 'sms',
+  });
+  await state.service.register(state.repository, input);
+  await state.service.verifyRegistration(state.repository, {
+    channel: 'sms',
+    contact: input.phoneNumber,
+    code: state.deliveries.sms[0].code,
+  });
+  const user = await state.repository.getUserByPhone(input.phoneNumber);
+
+  await assert.rejects(
+    state.service.requestEmailChange(state.repository, user, 'new@example.test', 'WrongPassword1!'),
+    (error) => error.code === 'INVALID_CREDENTIALS'
+  );
+  await state.service.requestEmailChange(
+    state.repository,
+    user,
+    'new@example.test',
+    validPassword
+  );
+  const code = state.deliveries.email.at(-1).code;
+  const updated = await state.service.verifyEmailChange(state.repository, user, code);
+
+  assert.equal(updated.email, 'new@example.test');
+  assert.equal(updated.emailVerified, true);
+  assert.equal(updated.phoneVerified, true);
+  assert.equal((await state.repository.getUserByEmail('new@example.test')).userId, user.userId);
+});
+
+test('a failed mobile change OTP preserves the current number and its ownership', async () => {
+  const state = fixture();
+  const user = await createVerifiedUser(
+    state,
+    registration({ phoneNumber: '+919876543210' })
+  );
+  const previousPhone = user.phoneNumber;
+  const nextPhone = '+919876543211';
+  await state.service.requestPhoneChange(
+    state.repository,
+    user,
+    nextPhone,
+    validPassword
+  );
+
+  await assert.rejects(
+    state.service.verifyPhoneChange(state.repository, user, '000000'),
+    (error) => error.code === 'OTP_INVALID'
+  );
+  assert.equal((await state.repository.getUserByPhone(previousPhone)).userId, user.userId);
+  assert.equal(await state.repository.getUserByPhone(nextPhone), null);
+
+  const updated = await state.service.verifyPhoneChange(
+    state.repository,
+    user,
+    state.deliveries.sms.at(-1).code
+  );
+  assert.equal(updated.phoneNumber, nextPhone);
+  assert.equal(await state.repository.getUserByPhone(previousPhone), null);
+  assert.equal((await state.repository.getUserByPhone(nextPhone)).userId, user.userId);
+});
+
+test('phone-only accounts can recover passwords through a verified mobile OTP', async () => {
+  const state = fixture();
+  const input = registration({
+    email: undefined,
+    phoneNumber: '+919876543210',
+    primaryChannel: 'sms',
+  });
+  await state.service.register(state.repository, input);
+  await state.service.verifyRegistration(state.repository, {
+    channel: 'sms',
+    contact: input.phoneNumber,
+    code: state.deliveries.sms[0].code,
+  });
+  const user = await state.repository.getUserByPhone(input.phoneNumber);
+  const session = await state.service.login(state.repository, {
+    identifier: input.phoneNumber,
+    password: validPassword,
+  });
+
+  const response = await state.service.startPasswordReset(state.repository, {
+    channel: 'sms',
+    contact: input.phoneNumber,
+  });
+  assert.equal(response.message, 'If the account can be recovered, instructions will be sent when the selected contact is available.');
+  await state.service.finishPasswordReset(state.repository, {
+    channel: 'sms',
+    contact: input.phoneNumber,
+    code: state.deliveries.sms.at(-1).code,
+    newPassword: 'AnotherStrongPassword2!',
+  });
+  assert.equal((await state.service.getSession(state.repository, session.token)).authVersion, 0);
+  const replacement = await state.service.login(state.repository, {
+    identifier: input.phoneNumber,
+    password: 'AnotherStrongPassword2!',
+  });
+  assert.equal(replacement.role, 'GUEST');
+});
+
+test('phone registration and OTP login routes set the standard authenticated session cookies', async (context) => {
+  const state = fixture();
+  const { baseUrl } = await createApi(context, state);
+  const contact = '+919876543210';
+  const registrationResponse = await fetch(`${baseUrl}/auth/register`, requestOptions('POST', {
+    firstName: 'Elara',
+    lastName: 'Guest',
+    phoneNumber: contact,
+    primaryChannel: 'sms',
+    password: validPassword,
+  }));
+  assert.equal(registrationResponse.status, 201);
+
+  const registrationCode = state.deliveries.sms.at(-1).code;
+  const verificationResponse = await fetch(
+    `${baseUrl}/auth/verify-registration`,
+    requestOptions('POST', { channel: 'sms', contact, code: registrationCode })
+  );
+  assert.equal(verificationResponse.status, 200);
+
+  const sendResponse = await fetch(
+    `${baseUrl}/auth/login/send-otp`,
+    requestOptions('POST', { channel: 'sms', contact })
+  );
+  assert.equal(sendResponse.status, 200);
+  const loginCode = state.deliveries.sms.at(-1).code;
+  const loginResponse = await fetch(
+    `${baseUrl}/auth/login/verify-otp`,
+    requestOptions('POST', { channel: 'sms', contact, code: loginCode })
+  );
+  assert.equal(loginResponse.status, 200);
+  assert.match(loginResponse.headers.get('set-cookie'), /elara_session=/);
+  assert.equal((await loginResponse.json()).profile.phoneNumber, contact);
 });
 
 test('OTP expiry and five-attempt brute-force limit are enforced', async () => {
@@ -421,6 +646,7 @@ test('password recovery uses a generic response and invalidates prior sessions',
   const unknown = await state.service.startPasswordReset(state.repository, 'missing@example.test');
   const known = await state.service.startPasswordReset(state.repository, user.email);
   assert.deepEqual(unknown, known);
+  assert.ok(known.resendAfterSeconds > 0);
 
   const recoveryCode = state.deliveries.email.at(-1).code;
   await state.service.finishPasswordReset(state.repository, {

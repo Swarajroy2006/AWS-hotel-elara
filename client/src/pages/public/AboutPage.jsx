@@ -2,6 +2,7 @@ import { MEDIA_ASSETS } from '../../constants/media.js';
 import { ROUTES } from '../../constants/routes.js';
 import SectionHeader from '../../components/common/SectionHeader.jsx';
 import Button from '../../components/common/Button.jsx';
+import AssetImage from '../../components/common/AssetImage.jsx';
 
 const PILLARS = [
   {
@@ -38,7 +39,7 @@ function AboutPage() {
             </p>
           </div>
           <div className="lg:col-span-6 overflow-hidden rounded-sm border elara-hairline aspect-[4/3] bg-elara-cream">
-            <img
+            <AssetImage
               src={MEDIA_ASSETS.heroSanctuary}
               alt="Hotel Elara warm limestone sanctuary"
               className="h-full w-full object-cover"
@@ -74,7 +75,7 @@ function AboutPage() {
       <section className="elara-section">
         <div className="elara-container grid items-center gap-12 lg:grid-cols-12">
           <div className="lg:col-span-6 overflow-hidden rounded-sm border elara-hairline aspect-[4/3] bg-elara-cream">
-            <img
+            <AssetImage
               src={MEDIA_ASSETS.facilities.garden}
               alt="Hotel Elara courtyard gardens and terrace"
               loading="lazy"

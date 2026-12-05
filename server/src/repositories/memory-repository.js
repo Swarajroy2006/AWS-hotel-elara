@@ -99,14 +99,14 @@ export class MemoryRepository {
     if (this.users.has(user.userId)) {
       throw new AppError(409, 'An account with this identifier already exists.', 'USER_ALREADY_REGISTERED');
     }
-    if (this.emailOwners.has(user.normalizedEmail)) {
+    if (user.normalizedEmail && this.emailOwners.has(user.normalizedEmail)) {
       throw new AppError(409, 'An account already uses this email address.', 'EMAIL_ALREADY_REGISTERED');
     }
     if (user.normalizedPhoneNumber && this.phoneOwners.has(user.normalizedPhoneNumber)) {
       throw new AppError(409, 'An account already uses this phone number.', 'PHONE_ALREADY_REGISTERED');
     }
     this.users.set(user.userId, structuredClone(user));
-    this.emailOwners.set(user.normalizedEmail, user.userId);
+    if (user.normalizedEmail) this.emailOwners.set(user.normalizedEmail, user.userId);
     if (user.normalizedPhoneNumber) {
       this.phoneOwners.set(user.normalizedPhoneNumber, user.userId);
     }
@@ -324,7 +324,7 @@ export class MemoryRepository {
     if (owner && owner !== userId) {
       throw new AppError(409, 'That contact detail is already in use.', 'CONTACT_ALREADY_REGISTERED');
     }
-    owners.delete(oldNormalized);
+    if (oldNormalized) owners.delete(oldNormalized);
     owners.set(normalizedValue, userId);
     if (contactType === 'email') {
       user.email = value;

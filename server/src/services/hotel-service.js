@@ -1,7 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { AppError } from '../utils/app-error.js';
 import { getNights } from '../utils/dates.js';
-import { getRoomImageUrl, uploadRoomImage, deleteRoomImage } from './s3-service.js';
+import {
+  assertS3Configured,
+  deleteRoomImage,
+  getPublicAssetUrl,
+  getRoomImageUrl,
+  publicAssetCategoryForFilename,
+  uploadRoomImage,
+} from './s3-service.js';
+import { environment } from '../config/environment.js';
 import {
   sendBookingCancellation,
   sendBookingConfirmation,
@@ -50,6 +58,17 @@ function roomInput(data) {
   };
 }
 
+async function presentLegacyRoomImage(imageUrl) {
+  const match = typeof imageUrl === 'string' && imageUrl.match(/^\/images\/([^/]+)$/);
+  if (!match || !environment.aws.region || !environment.s3.bucketName) return imageUrl || null;
+  const filename = match[1];
+  return getPublicAssetUrl({
+    category: publicAssetCategoryForFilename(filename),
+    version: environment.s3.publicAssetVersion,
+    filename,
+  });
+}
+
 async function presentRoom(room, { admin = false } = {}) {
   const cloudImages = await Promise.all(
     (room.images || []).map(async (image) => ({
@@ -57,12 +76,16 @@ async function presentRoom(room, { admin = false } = {}) {
       url: await getRoomImageUrl(image),
     }))
   );
+  const [mainImage, legacyGallery] = await Promise.all([
+    presentLegacyRoomImage(room.mainImage),
+    Promise.all((room.gallery || []).map(presentLegacyRoomImage)),
+  ]);
   const gallery = cloudImages.length
-    ? [...(room.gallery || []), ...cloudImages.map((image) => image.url)]
-    : room.gallery || [];
+    ? [...legacyGallery, ...cloudImages.map((image) => image.url)]
+    : legacyGallery;
   return {
     ...room,
-    mainImage: cloudImages[0]?.url || room.mainImage || null,
+    mainImage: cloudImages[0]?.url || mainImage,
     gallery,
     ...(admin ? { images: cloudImages } : { images: undefined }),
   };
@@ -182,10 +205,10 @@ export async function setRoomStatus(repository, roomId, status) {
   );
 }
 
-export async function addRoomImage(repository, roomId, file) {
+export async function addRoomImage(repository, roomId, file, uploadedBy) {
   const room = await repository.getRoom(roomId);
   if (!room || room.status !== 'ACTIVE') throw new AppError(404, 'Active room not found.', 'ROOM_NOT_FOUND');
-  const image = await uploadRoomImage(roomId, file);
+  const image = await uploadRoomImage(roomId, file, uploadedBy);
   try {
     return presentRoom(await repository.addRoomImage(roomId, image), { admin: true });
   } catch (metadataError) {
@@ -210,11 +233,28 @@ export async function addRoomImage(repository, roomId, file) {
 export async function removeRoomImage(repository, roomId, key) {
   const room = await repository.getRoom(roomId);
   if (!room) throw new AppError(404, 'Room not found.', 'ROOM_NOT_FOUND');
-  if (!(room.images || []).some((image) => image.key === key)) {
+  const image = (room.images || []).find((item) => item.key === key);
+  if (!image) {
     throw new AppError(404, 'Room image not found.', 'ROOM_IMAGE_NOT_FOUND');
   }
-  await deleteRoomImage(key);
+  assertS3Configured();
+  const references = (await repository.listRooms())
+    .flatMap((listedRoom) => listedRoom.images || [])
+    .filter((listedImage) => listedImage.key === key);
+  if (references.length > 1) {
+    throw new AppError(409, 'This image is shared by multiple rooms and cannot be deleted here.', 'SHARED_ASSET');
+  }
   await repository.removeRoomImage(roomId, key);
+  try {
+    await deleteRoomImage(key);
+  } catch (error) {
+    console.error('Room image reference was removed, but the S3 object could not be deleted.', {
+      key,
+      code: error?.code,
+      name: error?.name,
+    });
+    throw error;
+  }
   return { deleted: true };
 }
 

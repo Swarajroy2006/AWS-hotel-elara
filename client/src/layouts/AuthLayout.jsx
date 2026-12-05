@@ -3,6 +3,7 @@ import { ArrowLeft } from 'lucide-react';
 import { HOTEL_INFO } from '../constants/hotelInfo.js';
 import { MEDIA_ASSETS } from '../constants/media.js';
 import { ROUTES } from '../constants/routes.js';
+import AssetImage from '../components/common/AssetImage.jsx';
 
 /**
  * Split layout for sign-in, registration, and account-recovery pages.
@@ -14,7 +15,7 @@ export function AuthLayout({ children }) {
   return (
     <div className="grid min-h-screen lg:grid-cols-12 bg-elara-ivory">
       <aside className="relative hidden lg:col-span-5 lg:flex flex-col justify-between overflow-hidden bg-elara-dark p-12 text-elara-ivory">
-        <img
+        <AssetImage
           src={MEDIA_ASSETS.aboutArchitecture}
           alt="Hotel Elara sanctuary entrance"
           className="absolute inset-0 h-full w-full object-cover opacity-35"
