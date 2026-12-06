@@ -7,17 +7,17 @@ export const HOTEL_INFO = {
   heroSubcopy:
     'Discover exceptional comfort, thoughtful hospitality and unforgettable moments.',
   address: {
-    street: '48 Cypress Ridge Promenade',
-    city: 'Carmel-by-the-Sea',
-    region: 'CA 93921',
-    country: 'United States',
-    full: '48 Cypress Ridge Promenade, Carmel-by-the-Sea, CA 93921',
+    street: 'EM-4/1, Sector-V',
+    city: 'Salt Lake, Kolkata',
+    postalCode: '700091',
+    region: 'West Bengal, India',
+    full: 'EM-4/1, Sector-V, Salt Lake, Kolkata-700091, West Bengal, India',
   },
   contact: {
-    phone: '+1 (831) 555-0194',
-    conciergeEmail: 'concierge@hotelelara.com',
-    reservationsEmail: 'reservations@hotelelara.com',
-    eventsEmail: 'gatherings@hotelelara.com',
+    phone: '+91 8697459659',
+    conciergeEmail: 'info@hotelelara.xyz',
+    reservationsEmail: 'info@hotelelara.xyz',
+    eventsEmail: 'info@hotelelara.xyz',
   },
   hours: {
     checkIn: '3:00 PM',

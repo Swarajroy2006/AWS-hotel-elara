@@ -217,17 +217,28 @@ function ContactPage() {
                     <p className="font-medium text-elara-dark">{HOTEL_INFO.name}</p>
                     <p className="text-elara-muted">{HOTEL_INFO.address.street}</p>
                     <p className="text-elara-muted">
-                      {HOTEL_INFO.address.city}, {HOTEL_INFO.address.region}
+                      {HOTEL_INFO.address.city}-{HOTEL_INFO.address.postalCode},{' '}
+                      {HOTEL_INFO.address.region}
                     </p>
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
                   <Phone className="h-4 w-4 shrink-0 text-elara-gold" aria-hidden="true" />
-                  <span>{HOTEL_INFO.contact.phone}</span>
+                  <a
+                    href={`tel:${HOTEL_INFO.contact.phone.replace(/[^\d+]/g, '')}`}
+                    className="transition-colors hover:text-elara-forest focus-visible:outline focus-visible:outline-2 focus-visible:outline-elara-gold"
+                  >
+                    {HOTEL_INFO.contact.phone}
+                  </a>
                 </div>
                 <div className="flex items-center gap-3">
                   <Mail className="h-4 w-4 shrink-0 text-elara-gold" aria-hidden="true" />
-                  <span>{HOTEL_INFO.contact.conciergeEmail}</span>
+                  <a
+                    href={`mailto:${HOTEL_INFO.contact.conciergeEmail}`}
+                    className="transition-colors hover:text-elara-forest focus-visible:outline focus-visible:outline-2 focus-visible:outline-elara-gold"
+                  >
+                    {HOTEL_INFO.contact.conciergeEmail}
+                  </a>
                 </div>
                 <div className="flex items-center gap-3">
                   <Clock className="h-4 w-4 shrink-0 text-elara-gold" aria-hidden="true" />

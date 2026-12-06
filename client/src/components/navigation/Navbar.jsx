@@ -312,7 +312,7 @@ export function Navbar() {
           </p>
           <p>{HOTEL_INFO.address.full}</p>
           <a
-            href={`tel:${HOTEL_INFO.contact.phone}`}
+            href={`tel:${HOTEL_INFO.contact.phone.replace(/[^\d+]/g, '')}`}
             className="mt-3 inline-flex min-h-11 items-center font-medium text-elara-forest hover:text-elara-dark"
           >
             {HOTEL_INFO.contact.phone}
