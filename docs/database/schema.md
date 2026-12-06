@@ -27,6 +27,9 @@ The CloudFormation template defines one on-demand table (`hotel-elara-main`) wit
 | Session | `PK=SESSION#<sha256(sessionToken)>`, `SK=META` | none | sessionId, userId, token hash, CSRF hash, expiry/activity/revocation metadata, numeric TTL |
 | Admin bootstrap marker | `PK=SYSTEM#AUTH`, `SK=ADMIN_BOOTSTRAP` | none | completion timestamp; conditional write makes initial role promotion one-time |
 | Audit log | `PK=AUDIT#<entityType>#<entityId>`, `SK=<createdAt>#<auditId>` | `GSI2PK=AUDIT_LOGS`, `GSI2SK=<createdAt>#<auditId>`; `GSI3PK=AUDIT_ACTOR#<actorUserId>`, `GSI3SK=<createdAt>#<auditId>` | actorUserId, actorEmail, actorRole, action, entityType, entityId, sanitized before/after summaries, reason, requestId, createdAt |
+| Editorial content | `PK=CONTENT#<contentType>#<contentId>`, `SK=META` | `GSI1PK=CONTENT#<contentType>`, `GSI1SK=<status>#<paddedSortOrder>#<contentId>` | contentType (`FACILITY`, `DINING_OVERVIEW`, `DINING_ITEM`, `GALLERY`, `TESTIMONIAL`, `SETTINGS`), slug, status (`DRAFT`, `PUBLISHED`, `ARCHIVED`), sortOrder, version, publishedAt, createdBy/updatedBy, image asset references |
+| Editorial slug lock | `PK=UNIQUE#CONTENT_SLUG#<contentType>#<slug>`, `SK=LOCK` | none | contentType, contentId, slug, createdAt; transactionally created on create and swapped on slug change |
+| Editorial asset metadata | `PK=CONTENT_ASSET#<assetId>`, `SK=META` | `GSI1PK=CONTENT_ASSET#<ownerContentType>#<ownerContentId>`, `GSI1SK=<createdAt>#<assetId>` | assetId, key (`public/content/...`), mimeType, size, altText, visibility, uploadedBy, timestamps |
 
 Passwords are stored only as Argon2id hashes. Account OTP challenges store only an HMAC. The SMS test page stores an HMAC for verification and an AES-GCM-encrypted OTP copy for same-code resends; successful verification removes the encrypted copy and expires the record. Production access is administrator-only and restricted to the administrator's verified number. Session and CSRF tokens are stored only as SHA-256 hashes. Contact uniqueness locks store hashes of normalized email/phone values rather than duplicating raw contact data.
 
@@ -71,3 +74,10 @@ Payment status is stored separately: `CREATED`, `FAILED`, `CAPTURED`, or `EXPIRE
 ## Existing-account migration
 
 The profile importer preserves the former subject as `userId`, imports only profile fields, assigns `GUEST`, clears verification, and sets `PASSWORD_RESET_REQUIRED`. It never imports a password. Users must complete the normal email reset and fresh verification flow; optional phone values must be valid Indian mobile numbers. The importer is safe to rerun for records already imported in this state and stops on conflicting identity data. It does not update or delete bookings.
+
+## Editorial content lifecycle, caching, and migration
+
+- **Access patterns**: Public content endpoints query `GSI1` with `GSI1PK=CONTENT#<contentType>` and `begins_with(GSI1SK, "PUBLISHED#")`, never a table `Scan`. Slug lookups read `PK=UNIQUE#CONTENT_SLUG#<contentType>#<slug>`, `SK=LOCK` and then `GetItem` on the content item. Admin lists support `type`, `status`, `limit`, and cursor pagination.
+- **Lifecycle**: `DRAFT -> PUBLISHED` (requires valid required fields and image assets), `PUBLISHED -> DRAFT` (unpublish), `DRAFT/PUBLISHED -> ARCHIVED` (soft delete), `ARCHIVED -> DRAFT` (restore). Updates and transitions enforce optimistic concurrency (`version` / `updatedAt`) and return `409 CONTENT_CONFLICT` on stale writes.
+- **Caching**: Public endpoints use a bounded in-process cache (`publicContentCache`) with `Cache-Control: public, max-age=60, stale-while-revalidate=300`, `ETag`, `Last-Modified`, and `304 Not Modified` support. Mutations immediately invalidate the cache in the same process. Multi-instance deployments require a shared cache/invalidation backend (e.g. Redis) or rely on the short 60s TTL.
+- **Migration**: `npm run content:migrate --prefix server` idempotently seeds fixture content into `DRAFT` (or `PUBLISHED` with `--publish`), supports `--dry-run` and `--overwrite`, and skips existing items by default. `MemoryRepository` seeds the same editorial items in development when `seedContent=true`.

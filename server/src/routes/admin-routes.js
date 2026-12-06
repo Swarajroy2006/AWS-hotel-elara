@@ -71,6 +71,7 @@ import {
   createAdminTestPaymentOrder,
   verifyAdminTestPayment,
 } from '../services/booking-payment-service.js';
+import adminContentRoutes from './admin-content-routes.js';
 
 const router = Router();
 const uploadLimiter = createRateLimiter({
@@ -113,6 +114,7 @@ const upload = multer({
 });
 
 router.use(requireAuth, requireAdmin);
+router.use("/content", adminContentRoutes);
 
 router.post(
   '/test-payments/order',

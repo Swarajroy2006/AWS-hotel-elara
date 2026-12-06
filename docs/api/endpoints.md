@@ -167,6 +167,20 @@ Both OTP test pages are enabled by default; set `INDIAHOST_OTP_TEST_PAGE_ENABLED
 
 Dates must be valid UTC `YYYY-MM-DD`; check-in must be in the future, checkout later than check-in, and stay length is at most 98 nights.
 
+## Public editorial content
+
+Public editorial endpoints return only `PUBLISHED` items, strip admin/audit metadata, emit `Cache-Control: public, max-age=60, stale-while-revalidate=300`, `ETag`, and `Last-Modified`, and respond with `304 Not Modified` when `If-None-Match` matches.
+
+| Method / URL | Access | Result |
+|---|---|---|
+| `GET /content/facilities` | Public | Published facilities sorted by `sortOrder` |
+| `GET /content/facilities/:slug` | Public | Single published facility by slug |
+| `GET /content/dining` | Public | Published dining overview with published menu items and categories |
+| `GET /content/dining/:slug` | Public | Specific published dining venue and its published menu items |
+| `GET /content/gallery` | Public | Published gallery items sorted by `sortOrder` |
+| `GET /content/testimonials` | Public | Published guest testimonials sorted by `sortOrder` |
+| `GET /content/settings/public` | Public | Published site/editorial settings (tagline, hero subcopy, contact, address, hours, socials, hero/about copy & imagery) |
+
 ## Guest bookings
 
 All booking endpoints require a guest session. Booking requests accept either legacy `{ roomId, checkIn, checkOut, guests }` or multi-room `{ checkIn, checkOut, rooms: [{ roomId, adults?, children?, guests? }], adults?, children?, promoCode? }`. Client-supplied prices, taxes, discounts, and totals are ignored/rejected.
@@ -226,6 +240,18 @@ All admin endpoints require an unexpired, non-revoked session and the account's 
 | `GET /admin/operations/health`            | Optional `refresh=true\|false`             | Operational health snapshot: uptime, request/latency/error summary, DynamoDB timing, cached provider status, alert config   |
 | `GET /admin/operations/errors`            | `windowMinutes`, `errorCode`, `route`, `severity`, `limit`, `offset` | Bounded grouped error summary with recent safe `requestId` samples (no PII or stack traces) |
 | `GET /admin/operations/failed-payments`   | `from`, `to`, `paymentStatus`, `failureCode`, `bookingStatus`, `limit`, `offset` | Safe failed-payment monitor (explicitly labels `SIMULATED` vs `RAZORPAY_TEST`; audited) |
+| `GET /admin/content`                      | `type?`, `status?`, `limit?`, `cursor?`   | Paginated editorial content list across all lifecycle states (`DRAFT`, `PUBLISHED`, `ARCHIVED`)                           |
+| `POST /admin/content/:type`               | Validated editorial payload               | Creates a new editorial item (defaults to `DRAFT`) with unique slug lock and audit event                                   |
+| `GET /admin/content/:type/:id`            | —                                         | Single editorial item with admin metadata, version, and resolved asset URLs                                               |
+| `PUT /admin/content/:type/:id`            | Partial/full validated fields + `expectedVersion?` | Updates editorial item with optimistic concurrency (`409` on stale version) and cache invalidation              |
+| `PATCH /admin/content/:type/:id/publish`  | `{ expectedVersion?, expectedUpdatedAt? }` | Validates required fields/assets (`422` if incomplete), sets `PUBLISHED`, invalidates public cache                         |
+| `PATCH /admin/content/:type/:id/unpublish`| `{ expectedVersion?, expectedUpdatedAt? }` | Transitions `PUBLISHED -> DRAFT`, invalidates public cache                                                                 |
+| `PATCH /admin/content/:type/:id/archive`  | `{ expectedVersion?, expectedUpdatedAt? }` | Soft-archives item (`ARCHIVED`), removes from public endpoints, invalidates public cache                                  |
+| `PATCH /admin/content/:type/:id/restore`  | `{ expectedVersion?, expectedUpdatedAt? }` | Restores `ARCHIVED -> DRAFT`                                                                                              |
+| `PATCH /admin/content/:type/reorder`      | `{ items: [{ id, sortOrder, expectedVersion? }] }` | Bulk updates display order (rejects duplicate IDs/sortOrders)                                                     |
+| `DELETE /admin/content/:type/:id`         | —                                         | Soft-archives item (`ARCHIVED`)                                                                                           |
+| `POST /admin/content/:type/:id/assets`    | Multipart `image` + `altText?` + `field?` | Validates MIME/magic-bytes/size, uploads to S3 `public/content/...`, attaches metadata                                   |
+| `DELETE /admin/content/:type/:id/assets/:assetId` | —                                 | Detaches and deletes asset (`409 ASSET_IN_USE` if referenced by published content)                                        |
 
 The admin payment endpoints require CSRF verification and are limited to 20 requests per IP every 15 minutes. The test-payment panel uses Razorpay Standard Checkout in Test Mode; it does not create a hotel booking. Administrators may cancel pending-payment bookings but cannot confirm them or mark them paid. Only server-verified captured Test Mode payments can confirm a booking. Admin transitions and booking rules are described in [the database schema](../database/schema.md).
 

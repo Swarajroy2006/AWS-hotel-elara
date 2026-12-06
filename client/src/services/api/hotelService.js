@@ -2,35 +2,55 @@ import { DATA_SOURCES, configuredDataSource } from './dataSource.js';
 import { mockHotelContentApi } from './mockApi.js';
 import httpClient from './httpClient.js';
 
-// Editorial content has no server route yet. Keeping this choice explicit makes
-// the eventual content API a drop-in replacement for the mock adapter.
-const contentApi = configuredDataSource('VITE_HOTEL_CONTENT_SOURCE', DATA_SOURCES.FIXTURES) === DATA_SOURCES.FIXTURES
-  ? mockHotelContentApi
-  : null;
+const contentDataSource = import.meta.env.DEV
+  ? configuredDataSource('VITE_HOTEL_CONTENT_SOURCE', DATA_SOURCES.API)
+  : DATA_SOURCES.API;
 
-function getContentApi() {
-  if (!contentApi) throw new Error('Hotel content API is not configured.');
-  return contentApi;
-}
+const useFixtures = contentDataSource === DATA_SOURCES.FIXTURES;
 
 export async function getFacilities() {
-  return getContentApi().facilities();
+  if (useFixtures) return mockHotelContentApi.facilities();
+  const { data } = await httpClient.get('/content/facilities');
+  return data;
+}
+
+export async function getFacilityBySlug(slug) {
+  if (useFixtures) {
+    const { facilities } = await mockHotelContentApi.facilities();
+    return { facility: facilities.find((f) => f.id === slug || f.slug === slug) || null };
+  }
+  const { data } = await httpClient.get(`/content/facilities/${encodeURIComponent(slug)}`);
+  return data;
 }
 
 export async function getDiningOverview() {
-  return getContentApi().dining();
+  if (useFixtures) return mockHotelContentApi.dining();
+  const { data } = await httpClient.get('/content/dining');
+  return data;
 }
 
 export async function getGalleryImages() {
-  return getContentApi().gallery();
+  if (useFixtures) return mockHotelContentApi.gallery();
+  const { data } = await httpClient.get('/content/gallery');
+  return data;
 }
 
 export async function getTestimonials() {
-  return getContentApi().testimonials();
+  if (useFixtures) return mockHotelContentApi.testimonials();
+  const { data } = await httpClient.get('/content/testimonials');
+  return data;
+}
+
+export async function getPublicSettings() {
+  if (useFixtures) {
+    const { HOTEL_INFO } = await import('../../constants/hotelInfo.js');
+    return { settings: HOTEL_INFO };
+  }
+  const { data } = await httpClient.get('/content/settings/public');
+  return data;
 }
 
 export async function submitContactInquiry(payload) {
   const { data } = await httpClient.post('/contact', payload);
   return data;
 }
-

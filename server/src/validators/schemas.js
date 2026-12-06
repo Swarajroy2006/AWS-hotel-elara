@@ -443,3 +443,5 @@ export const adminBookingListQuerySchema = z
     cursor: z.string().trim().min(1).max(1024).optional(),
   })
   .strict();
+
+export * from './content-schemas.js';

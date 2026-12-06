@@ -8,6 +8,7 @@ import {
   CalendarDays,
   CircleDollarSign,
   FileClock,
+  FileText,
   Globe,
   LayoutDashboard,
   LogOut,
@@ -27,6 +28,7 @@ import { useDialog } from '../hooks/useDialog.js';
 const ADMIN_NAV_ITEMS = [
   { label: 'Overview', icon: LayoutDashboard, to: ROUTES.ADMIN_DASHBOARD, view: 'overview' },
   { label: 'Rooms & suites', icon: BedDouble, to: `${ROUTES.ADMIN_DASHBOARD}?view=rooms`, view: 'rooms' },
+  { label: 'Editorial CMS', icon: FileText, to: ROUTES.ADMIN_CONTENT },
   { label: 'Bookings', icon: CalendarCheck, to: ROUTES.ADMIN_BOOKINGS },
   { label: 'Availability', icon: CalendarDays, to: ROUTES.ADMIN_AVAILABILITY },
   { label: 'Reports', icon: BarChart3, to: ROUTES.ADMIN_REPORTS },

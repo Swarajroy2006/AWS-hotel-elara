@@ -16,7 +16,7 @@ Express API (/api)
                                                     +-- production: DynamoDB single table
 ```
 
-The browser never accesses DynamoDB or receives AWS credentials. Hotel pages, room availability, bookings, profile changes, dashboard statistics, and inventory operations go through Express. Hotel editorial content and shipped photography remain static client assets.
+The browser never accesses DynamoDB or receives AWS credentials. Hotel pages, editorial CMS content (facilities, dining, gallery, testimonials, public site settings), room availability, bookings, profile changes, dashboard statistics, and inventory operations go through Express.
 
 ## Backend boundaries
 

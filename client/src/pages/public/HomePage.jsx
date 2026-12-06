@@ -9,6 +9,7 @@ import {
   getDiningOverview,
   getFacilities,
   getGalleryImages,
+  getPublicSettings,
 } from '../../services/api/hotelService.js';
 import Button from '../../components/common/Button.jsx';
 import SectionHeader from '../../components/common/SectionHeader.jsx';
@@ -28,6 +29,7 @@ function HomePage() {
   const [facilities, setFacilities] = useState([]);
   const [dining, setDining] = useState(null);
   const [gallery, setGallery] = useState([]);
+  const [settings, setSettings] = useState(null);
   const [roomsLoading, setRoomsLoading] = useState(true);
   const [roomsError, setRoomsError] = useState('');
   const [contentError, setContentError] = useState('');
@@ -53,12 +55,14 @@ function HomePage() {
       getFacilities(),
       getDiningOverview(),
       getGalleryImages(),
-    ]).then(([facRes, diningRes, galRes]) => {
-      setFacilities(facRes.facilities.slice(0, 4));
-      setDining(diningRes.dining);
-      setGallery(galRes.images);
+      getPublicSettings(),
+    ]).then(([facRes, diningRes, galRes, settingsRes]) => {
+      setFacilities((facRes.facilities || []).slice(0, 4));
+      setDining(diningRes.dining || null);
+      setGallery(galRes.images || []);
+      setSettings(settingsRes.settings || null);
     }).catch(() => {
-      setContentError('Hotel information could not be loaded. Please try again.');
+      setContentError('Hotel editorial content could not be loaded. Please try again.');
     });
   };
 
@@ -74,7 +78,7 @@ function HomePage() {
         className="relative flex min-h-[86vh] items-center bg-elara-dark pt-24 pb-28 sm:pb-36"
       >
         <AssetImage
-          src={MEDIA_ASSETS.homepageBackground}
+          src={settings?.heroImage || MEDIA_ASSETS.homepageBackground}
           alt=""
           loading="eager"
           fetchPriority="high"
@@ -99,10 +103,10 @@ function HomePage() {
             />
           </h1>
           <p className="mt-4 font-editorial italic text-2xl text-elara-gold-light sm:text-3xl">
-            {HOTEL_INFO.tagline}
+            {settings?.tagline || HOTEL_INFO.tagline}
           </p>
           <p className="mx-auto mt-5 max-w-xl text-base leading-relaxed text-elara-ivory/90 sm:text-lg">
-            &ldquo;{HOTEL_INFO.heroSubcopy}&rdquo;
+            &ldquo;{settings?.heroSubcopy || HOTEL_INFO.heroSubcopy}&rdquo;
           </p>
 
           <div className="mt-9 flex flex-col items-center justify-center gap-4 sm:flex-row">
@@ -128,9 +132,9 @@ function HomePage() {
         </div>
       </section>
       {contentError && (
-        <p role="alert" className="elara-container mt-6 text-sm text-red-800">
-          {contentError}
-        </p>
+        <div className="elara-container mt-6">
+          <ErrorState message={contentError} onRetry={loadHomeData} />
+        </div>
       )}
 
       {/* 4. Hotel Introduction */}
@@ -138,12 +142,12 @@ function HomePage() {
         <div className="elara-container grid items-center gap-12 lg:grid-cols-12 lg:gap-16">
           <div className="lg:col-span-6 space-y-6">
             <SectionHeader
-              eyebrow="The Sanctuary"
-              title="Architecture shaped by stillness, light, and coastal timber."
-              description="Tucked along a quiet cypress ridge above the Pacific mist, Hotel Elara brings thoughtfully proportioned suites together with a saltwater courtyard pool and seasonal hearth dining."
+              eyebrow={settings?.aboutContent?.eyebrow || 'The Sanctuary'}
+              title={settings?.aboutContent?.title || 'Architecture shaped by stillness, light, and coastal timber.'}
+              description={settings?.aboutContent?.description || 'Tucked along a quiet cypress ridge above the Pacific mist, Hotel Elara brings thoughtfully proportioned suites together with a saltwater courtyard pool and seasonal hearth dining.'}
             />
             <p className="max-w-xl text-base leading-relaxed text-elara-muted">
-              Rather than spectacle, we build for quiet permanence—hand-troweled lime plaster, smoked white oak, organic Belgian linen, and warm unhurried hospitality from the moment you cross our threshold.
+              {settings?.aboutContent?.body || 'Rather than spectacle, we build for quiet permanence—hand-troweled lime plaster, smoked white oak, organic Belgian linen, and warm unhurried hospitality from the moment you cross our threshold.'}
             </p>
             <div className="pt-2">
               <Link
@@ -159,8 +163,8 @@ function HomePage() {
           <div className="lg:col-span-6">
             <div className="relative overflow-hidden rounded-sm border elara-hairline bg-elara-cream aspect-[4/3]">
               <AssetImage
-                src={MEDIA_ASSETS.aboutArchitecture}
-                alt="Hotel Elara stone colonnade and arched entry"
+                src={settings?.aboutImage || MEDIA_ASSETS.aboutArchitecture}
+                alt={settings?.aboutImageAsset?.altText || 'Hotel Elara stone colonnade and arched entry'}
                 loading="lazy"
                 className="h-full w-full object-cover"
               />
@@ -234,16 +238,16 @@ function HomePage() {
             <div className="lg:col-span-6 order-2 lg:order-1 grid grid-cols-2 gap-4">
               <div className="overflow-hidden rounded-sm aspect-[4/5] bg-elara-forest/30">
                 <AssetImage
-                  src={MEDIA_ASSETS.dining.interior}
-                  alt="Veranda dining room at Hotel Elara"
+                  src={dining.heroImage || MEDIA_ASSETS.dining.interior}
+                  alt={dining.heroImageAsset?.altText || `${dining.restaurantName} dining room at Hotel Elara`}
                   loading="lazy"
                   className="h-full w-full object-cover"
                 />
               </div>
               <div className="mt-8 overflow-hidden rounded-sm aspect-[4/5] bg-elara-forest/30">
                 <AssetImage
-                  src={MEDIA_ASSETS.dining.cocktail}
-                  alt="Botanical apéritif at the Conservatory Bar"
+                  src={dining.secondaryImages?.[1] || MEDIA_ASSETS.dining.cocktail}
+                  alt={dining.secondaryImageAssets?.[1]?.altText || 'Botanical apéritif at the Conservatory Bar'}
                   loading="lazy"
                   className="h-full w-full object-cover"
                 />

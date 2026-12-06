@@ -81,8 +81,8 @@ function DiningPage() {
           <div className="lg:col-span-6 grid grid-cols-12 gap-4">
             <div className="col-span-7 overflow-hidden rounded-sm border elara-hairline aspect-[4/5] bg-elara-cream">
               <AssetImage
-                src={MEDIA_ASSETS.dining.interior}
-                alt="Sunlit dining salon at Veranda"
+                src={dining.heroImage || MEDIA_ASSETS.dining.interior}
+                alt={dining.heroImageAsset?.altText || `Sunlit dining salon at ${dining.restaurantName}`}
                 loading="eager"
                 fetchPriority="high"
                 className="h-full w-full object-cover"
@@ -91,15 +91,15 @@ function DiningPage() {
             <div className="col-span-5 flex flex-col gap-4">
               <div className="overflow-hidden rounded-sm border elara-hairline aspect-square bg-elara-cream">
                 <AssetImage
-                  src={MEDIA_ASSETS.dining.dishOne}
-                  alt="Artisanal plated course at Veranda"
+                  src={dining.secondaryImages?.[0] || MEDIA_ASSETS.dining.dishOne}
+                  alt={dining.secondaryImageAssets?.[0]?.altText || `Artisanal plated course at ${dining.restaurantName}`}
                   className="h-full w-full object-cover"
                 />
               </div>
               <div className="overflow-hidden rounded-sm border elara-hairline aspect-square bg-elara-cream">
                 <AssetImage
-                  src={MEDIA_ASSETS.dining.cocktail}
-                  alt="Conservatory botanical cocktail"
+                  src={dining.secondaryImages?.[1] || MEDIA_ASSETS.dining.cocktail}
+                  alt={dining.secondaryImageAssets?.[1]?.altText || 'Conservatory botanical cocktail'}
                   className="h-full w-full object-cover"
                 />
               </div>

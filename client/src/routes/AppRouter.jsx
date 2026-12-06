@@ -31,6 +31,7 @@ import AdminGuestsPage from '../pages/admin/AdminGuestsPage.jsx';
 import AdminGuestDetailPage from '../pages/admin/AdminGuestDetailPage.jsx';
 import AdminAuditLogsPage from '../pages/admin/AdminAuditLogsPage.jsx';
 import AdminOperationsPage from '../pages/admin/AdminOperationsPage.jsx';
+import AdminContentPage from '../pages/admin/AdminContentPage.jsx';
 import GuestAccountPage from '../pages/booking/GuestAccountPage.jsx';
 
 function GuestLoginRoute() {
@@ -156,6 +157,12 @@ export function AppRouter() {
           <Route path={ROUTES.ADMIN_GUEST_DETAIL} element={<AdminGuestDetailPage />} />
           <Route path={ROUTES.ADMIN_AUDIT_LOGS} element={<AdminAuditLogsPage />} />
           <Route path={ROUTES.ADMIN_OPERATIONS} element={<AdminOperationsPage />} />
+          <Route path={ROUTES.ADMIN_CONTENT} element={<AdminContentPage section="facilities" />} />
+          <Route path={ROUTES.ADMIN_CONTENT_FACILITIES} element={<AdminContentPage section="facilities" />} />
+          <Route path={ROUTES.ADMIN_CONTENT_DINING} element={<AdminContentPage section="dining" />} />
+          <Route path={ROUTES.ADMIN_CONTENT_GALLERY} element={<AdminContentPage section="gallery" />} />
+          <Route path={ROUTES.ADMIN_CONTENT_TESTIMONIALS} element={<AdminContentPage section="testimonials" />} />
+          <Route path={ROUTES.ADMIN_CONTENT_SETTINGS} element={<AdminContentPage section="settings" />} />
         </Route>
       </Route>
 
