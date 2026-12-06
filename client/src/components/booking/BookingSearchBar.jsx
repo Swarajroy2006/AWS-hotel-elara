@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Calendar, Users, Sparkles } from 'lucide-react';
 import { useBookingSearch } from '../../context/BookingSearchContext.jsx';
-import { ROOM_CATEGORIES } from '../../constants/temporaryFixtures.js';
+import { ROOM_CATEGORIES } from '../../constants/roomCatalog.js';
 import { ROUTES } from '../../constants/routes.js';
 import { calculateNights, formatCurrency } from '../../utils/formatters.js';
 import Button from '../common/Button.jsx';
 import { getRoomAvailability, createBooking } from '../../services/api/bookingsService.js';
+import { getApiErrorMessage } from '../../services/api/request.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 
 /**
@@ -54,7 +55,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
       .then(setAvailability)
       .catch((error) => {
         setRequestError(
-          error.response?.data?.error?.message || 'Availability could not be checked. Try again.'
+          getApiErrorMessage(error, 'Availability could not be checked. Try again.')
         );
       })
       .finally(() => setAvailabilityLoading(false));
@@ -77,7 +78,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
       setBookingComplete(true);
     } catch (error) {
       setRequestError(
-        error.response?.data?.error?.message || 'Your booking could not be completed. Try again.'
+        getApiErrorMessage(error, 'Your booking could not be completed. Try again.')
       );
       setAvailability(null);
     } finally {

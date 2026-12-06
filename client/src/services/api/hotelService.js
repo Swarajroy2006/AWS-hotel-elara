@@ -1,24 +1,31 @@
-import {
-  DINING_FIXTURE,
-  FACILITIES_FIXTURE,
-  GALLERY_FIXTURE,
-  TESTIMONIALS_FIXTURE,
-} from '../../constants/temporaryFixtures.js';
+import { DATA_SOURCES, configuredDataSource } from './dataSource.js';
+import { mockHotelContentApi } from './mockApi.js';
+
+// Editorial content has no server route yet. Keeping this choice explicit makes
+// the eventual content API a drop-in replacement for the mock adapter.
+const contentApi = configuredDataSource('VITE_HOTEL_CONTENT_SOURCE', DATA_SOURCES.FIXTURES) === DATA_SOURCES.FIXTURES
+  ? mockHotelContentApi
+  : null;
+
+function getContentApi() {
+  if (!contentApi) throw new Error('Hotel content API is not configured.');
+  return contentApi;
+}
 
 export async function getFacilities() {
-  return { facilities: FACILITIES_FIXTURE, source: 'hotel-content' };
+  return getContentApi().facilities();
 }
 
 export async function getDiningOverview() {
-  return { dining: DINING_FIXTURE, source: 'hotel-content' };
+  return getContentApi().dining();
 }
 
 export async function getGalleryImages() {
-  return { images: GALLERY_FIXTURE, source: 'hotel-content' };
+  return getContentApi().gallery();
 }
 
 export async function getTestimonials() {
-  return { testimonials: TESTIMONIALS_FIXTURE, source: 'hotel-content' };
+  return getContentApi().testimonials();
 }
 
 export async function submitContactInquiry(_payload) {
