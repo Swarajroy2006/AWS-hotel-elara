@@ -290,8 +290,8 @@ function AdminDashboardPage() {
             <Stat
               icon={CircleDollarSign}
               label="Payments"
-              value={stats?.paymentSimulationEnabled ? 'Demo mode' : 'Unavailable'}
-              note="No money is collected"
+              value={stats?.paymentConfigured ? 'Test mode' : 'Setup required'}
+              note="Test-only · no real charges"
             />
           </div>
 
@@ -491,14 +491,14 @@ function AdminDashboardPage() {
           )}
         </section>
       ) : view === 'payments' ? (
-        <AdminTestPaymentPanel
-        />
+        <AdminTestPaymentPanel />
       ) : (
         <section className="space-y-5">
           <div>
             <h2 className="font-display text-3xl text-elara-dark">Booking management</h2>
             <p className="mt-1 text-sm text-elara-muted">
-              Guest payments are simulated. No real funds are collected.
+              Razorpay Standard Checkout is restricted to Test Mode. No real charges can be made.
+              {!stats?.paymentConfigured && ' Add test credentials on the server to enable checkout.'}
             </p>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

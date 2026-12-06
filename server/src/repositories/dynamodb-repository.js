@@ -29,6 +29,7 @@ const tableName = environment.dynamodb.tableName;
 const roomsIndex = environment.dynamodb.roomsIndex;
 const guestBookingsIndex = environment.dynamodb.guestBookingsIndex;
 const adminBookingsIndex = environment.dynamodb.adminBookingsIndex;
+const paymentOrdersIndex = environment.dynamodb.paymentOrdersIndex;
 const pageSize = 100;
 const maxBatchGetAttempts = 5;
 const baseBatchGetRetryDelayMs = 25;
@@ -282,6 +283,8 @@ export class DynamoRepository {
             GSI1SK: `${booking.createdAt}#${booking.bookingId}`,
             GSI2PK: 'BOOKINGS',
             GSI2SK: `${booking.createdAt}#${booking.bookingId}`,
+            GSI3PK: `PAYMENT_ORDER#${booking.razorpayOrderId}`,
+            GSI3SK: `BOOKING#${booking.bookingId}`,
           },
           ConditionExpression: 'attribute_not_exists(PK)',
         },
@@ -325,7 +328,22 @@ export class DynamoRepository {
     }
   }
 
+<<<<<<< HEAD
   async updatePaymentAttempt(bookingId, attemptId, nowEpoch, expectedAttemptId, { timelineEvent } = {}) {
+=======
+  async findBookingByOrderId(orderId) {
+    const items = await queryAll({
+      TableName: tableName,
+      IndexName: paymentOrdersIndex,
+      KeyConditionExpression: 'GSI3PK = :order',
+      ExpressionAttributeValues: { ':order': `PAYMENT_ORDER#${orderId}` },
+      Limit: 2,
+    });
+    return items[0]?.bookingId ? this.getBooking(items[0].bookingId) : null;
+  }
+
+  async updatePaymentOrder(bookingId, orderId, nowEpoch, expectedOrderId) {
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
     const current = await this.getBooking(bookingId);
     if (
       !current ||
@@ -334,8 +352,9 @@ export class DynamoRepository {
     ) {
       throw new AppError(409, 'The payment hold is no longer active.', 'PAYMENT_HOLD_EXPIRED');
     }
-    if (current.paymentAttemptId !== expectedAttemptId) return current;
+    if (current.razorpayOrderId !== expectedOrderId) return current;
     const now = new Date(nowEpoch * 1000).toISOString();
+<<<<<<< HEAD
     const attemptCondition = expectedAttemptId
       ? 'paymentAttemptId = :previousAttempt'
       : 'attribute_not_exists(paymentAttemptId)';
@@ -361,18 +380,61 @@ export class DynamoRepository {
             ...(nextTimeline ? { ':timeline': nextTimeline } : {}),
             ':now': now,
             ':nowEpoch': nowEpoch,
+=======
+    const TransactItems = [];
+    if (current.razorpayOrderId) {
+      TransactItems.push({
+        Put: {
+          TableName: tableName,
+          Item: {
+            PK: `PAYMENT_ORDER#${current.razorpayOrderId}`,
+            SK: `BOOKING#${bookingId}`,
+            GSI3PK: `PAYMENT_ORDER#${current.razorpayOrderId}`,
+            GSI3SK: `BOOKING#${bookingId}`,
+            entityType: 'PAYMENT_ORDER',
+            bookingId,
+            orderId: current.razorpayOrderId,
+            createdAt: now,
+            ttl: nowEpoch + 90 * 24 * 60 * 60,
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
           },
-          ReturnValues: 'ALL_NEW',
-        })
-      );
-      return result.Attributes;
+          ConditionExpression: 'attribute_not_exists(PK)',
+        },
+      });
+    }
+    TransactItems.push({
+      Update: {
+        TableName: tableName,
+        Key: { PK: `BOOKING#${bookingId}`, SK: 'META' },
+        UpdateExpression:
+          'SET razorpayOrderId = :orderId, razorpayOrderIds = list_append(if_not_exists(razorpayOrderIds, :empty), :orders), paymentStatus = :created, GSI3PK = :orderPk, GSI3SK = :bookingSk, updatedAt = :now',
+        ConditionExpression:
+          '#status = :pending AND holdExpiresAtEpoch > :nowEpoch AND razorpayOrderId = :previousOrder',
+        ExpressionAttributeNames: { '#status': 'status' },
+        ExpressionAttributeValues: {
+          ':orderId': orderId,
+          ':empty': [],
+          ':orders': [orderId],
+          ':created': 'CREATED',
+          ':orderPk': `PAYMENT_ORDER#${orderId}`,
+          ':bookingSk': `BOOKING#${bookingId}`,
+          ':pending': 'PENDING_PAYMENT',
+          ':previousOrder': expectedOrderId,
+          ':now': now,
+          ':nowEpoch': nowEpoch,
+        },
+      },
+    });
+    try {
+      await dynamoDocumentClient.send(new TransactWriteCommand({ TransactItems }));
+      return this.getBooking(bookingId);
     } catch (error) {
       if (isConditionalFailure(error)) {
         const latest = await this.getBooking(bookingId);
         if (
           latest?.status === 'PENDING_PAYMENT' &&
           latest.holdExpiresAtEpoch > nowEpoch &&
-          latest.paymentAttemptId !== expectedAttemptId
+          latest.razorpayOrderId !== expectedOrderId
         ) {
           return latest;
         }
@@ -382,16 +444,16 @@ export class DynamoRepository {
     }
   }
 
+<<<<<<< HEAD
   async confirmPendingBooking(
     bookingId,
     { attemptId, nowEpoch, simulatedAt, timelineEvent, invoiceId, confirmationEmailStatus }
   ) {
+=======
+  async confirmPendingBooking(bookingId, { orderId, paymentId, nowEpoch, capturedAt }) {
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
     const current = await this.getBooking(bookingId);
-    if (
-      current?.status === 'CONFIRMED' &&
-      current.paymentStatus === 'SIMULATED' &&
-      current.paymentAttemptId === attemptId
-    ) {
+    if (current?.status === 'CONFIRMED' && current.razorpayPaymentId === paymentId) {
       return { booking: current, transitioned: false };
     }
     if (!current || current.status !== 'PENDING_PAYMENT') {
@@ -412,17 +474,21 @@ export class DynamoRepository {
           TableName: tableName,
           Key: { PK: `BOOKING#${bookingId}`, SK: 'META' },
           UpdateExpression:
+<<<<<<< HEAD
             `SET #status = :confirmed, paymentStatus = :simulated, simulatedAt = :simulatedAt, updatedAt = :simulatedAt${extraSetClauses.length ? `, ${extraSetClauses.join(', ')}` : ''} REMOVE paymentFailureCode`,
+=======
+            'SET #status = :confirmed, paymentStatus = :captured, razorpayPaymentId = :paymentId, paymentCapturedAt = :capturedAt, updatedAt = :capturedAt',
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
           ConditionExpression:
-            '#status = :pending AND paymentAttemptId = :attemptId AND paymentStatus = :created AND holdExpiresAtEpoch > :nowEpoch',
+            '#status = :pending AND razorpayOrderId = :orderId AND paymentStatus <> :captured AND holdExpiresAtEpoch > :nowEpoch',
           ExpressionAttributeNames: { '#status': 'status' },
           ExpressionAttributeValues: {
             ':confirmed': 'CONFIRMED',
-            ':simulated': 'SIMULATED',
-            ':simulatedAt': simulatedAt,
-            ':attemptId': attemptId,
-            ':created': 'CREATED',
+            ':captured': 'CAPTURED',
+            ':paymentId': paymentId,
+            ':capturedAt': capturedAt,
             ':pending': 'PENDING_PAYMENT',
+            ':orderId': orderId,
             ':nowEpoch': nowEpoch,
             ...(invoiceId ? { ':invoiceId': invoiceId } : {}),
             ...(confirmationEmailStatus ? { ':confirmationEmailStatus': confirmationEmailStatus } : {}),
@@ -435,7 +501,7 @@ export class DynamoRepository {
           TableName: tableName,
           Key: { PK: `ROOM#${night.roomId}`, SK: `NIGHT#${night.date}` },
           UpdateExpression:
-            'SET #status = :active, updatedAt = :simulatedAt REMOVE holdExpiresAtEpoch, ttl',
+            'SET #status = :active, updatedAt = :capturedAt REMOVE holdExpiresAtEpoch, ttl',
           ConditionExpression:
             '#status = :held AND bookingId = :bookingId AND holdExpiresAtEpoch > :nowEpoch',
           ExpressionAttributeNames: { '#status': 'status' },
@@ -443,7 +509,7 @@ export class DynamoRepository {
             ':active': 'ACTIVE',
             ':held': 'HELD',
             ':bookingId': bookingId,
-            ':simulatedAt': simulatedAt,
+            ':capturedAt': capturedAt,
             ':nowEpoch': nowEpoch,
           },
         },
@@ -456,11 +522,7 @@ export class DynamoRepository {
     } catch (error) {
       if (isConditionalFailure(error)) {
         const latest = await this.getBooking(bookingId);
-        if (
-          latest?.status === 'CONFIRMED' &&
-          latest.paymentStatus === 'SIMULATED' &&
-          latest.paymentAttemptId === attemptId
-        ) {
+        if (latest?.status === 'CONFIRMED' && latest.razorpayPaymentId === paymentId) {
           return { booking: latest, transitioned: false };
         }
         throw new AppError(409, 'The booking is no longer eligible for payment confirmation.', 'BOOKING_CONFLICT');
@@ -536,6 +598,7 @@ export class DynamoRepository {
     }
   }
 
+<<<<<<< HEAD
   async markPaymentFailed(bookingId, { attemptId, failureCode, nowEpoch, timelineEvent }) {
     const current = await this.getBooking(bookingId);
     if (
@@ -548,25 +611,36 @@ export class DynamoRepository {
     const nextTimeline = timelineEvent
       ? [...(Array.isArray(current?.timeline) ? current.timeline : []), timelineEvent]
       : undefined;
+=======
+  async markPaymentFailed(bookingId, { orderId, paymentId, failureCode, nowEpoch }) {
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
     try {
       const result = await dynamoDocumentClient.send(
         new UpdateCommand({
           TableName: tableName,
           Key: { PK: `BOOKING#${bookingId}`, SK: 'META' },
           UpdateExpression:
+<<<<<<< HEAD
             `SET paymentStatus = :failed, paymentFailureCode = :failureCode, updatedAt = :now${nextTimeline ? ', timeline = :timeline' : ''}`,
+=======
+            'SET paymentStatus = :failed, razorpayPaymentId = :paymentId, paymentFailureCode = :failureCode, updatedAt = :now',
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
           ConditionExpression:
-            '#status = :pending AND paymentAttemptId = :attemptId AND holdExpiresAtEpoch > :nowEpoch AND paymentStatus = :created',
+            '#status = :pending AND razorpayOrderId = :orderId AND holdExpiresAtEpoch > :nowEpoch AND paymentStatus <> :captured',
           ExpressionAttributeNames: { '#status': 'status' },
           ExpressionAttributeValues: {
             ':failed': 'FAILED',
+            ':paymentId': paymentId,
             ':failureCode': failureCode || 'PAYMENT_FAILED',
             ':now': new Date(nowEpoch * 1000).toISOString(),
             ':pending': 'PENDING_PAYMENT',
-            ':attemptId': attemptId,
-            ':created': 'CREATED',
+            ':orderId': orderId,
             ':nowEpoch': nowEpoch,
+<<<<<<< HEAD
             ...(nextTimeline ? { ':timeline': nextTimeline } : {}),
+=======
+            ':captured': 'CAPTURED',
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
           },
           ReturnValues: 'ALL_NEW',
         })
@@ -576,6 +650,67 @@ export class DynamoRepository {
       if (isConditionalFailure(error)) {
         throw new AppError(409, 'The payment failure does not match an active booking.', 'BOOKING_CONFLICT');
       }
+      throw error;
+    }
+  }
+
+  async recordLatePaymentCapture(bookingId, { orderId, paymentId, capturedAt }) {
+    try {
+      await dynamoDocumentClient.send(
+        new UpdateCommand({
+          TableName: tableName,
+          Key: { PK: `BOOKING#${bookingId}`, SK: 'META' },
+          UpdateExpression:
+            'SET paymentStatus = :captured, razorpayPaymentId = :paymentId, paymentCapturedAt = :capturedAt, updatedAt = :capturedAt',
+          ConditionExpression:
+            '((#status = :expired OR #status = :cancelled) AND razorpayOrderId = :orderId) OR (paymentStatus = :captured AND razorpayPaymentId = :paymentId)',
+          ExpressionAttributeNames: { '#status': 'status' },
+          ExpressionAttributeValues: {
+            ':captured': 'CAPTURED',
+            ':paymentId': paymentId,
+            ':capturedAt': capturedAt,
+            ':expired': 'EXPIRED',
+            ':cancelled': 'CANCELLED',
+            ':orderId': orderId,
+          },
+        })
+      );
+      return true;
+    } catch (error) {
+      if (isConditionalFailure(error)) return false;
+      throw error;
+    }
+  }
+
+  async hasWebhookEvent(eventId) {
+    const result = await dynamoDocumentClient.send(
+      new GetCommand({
+        TableName: tableName,
+        Key: { PK: `RAZORPAY_EVENT#${eventId}`, SK: 'META' },
+        ConsistentRead: true,
+      })
+    );
+    return Boolean(result.Item);
+  }
+
+  async recordWebhookEvent(eventId, details) {
+    const nowEpoch = Math.floor(Date.now() / 1000);
+    try {
+      await dynamoDocumentClient.send(
+        new PutCommand({
+          TableName: tableName,
+          Item: {
+            ...details,
+            PK: `RAZORPAY_EVENT#${eventId}`,
+            SK: 'META',
+            ttl: nowEpoch + 90 * 24 * 60 * 60,
+          },
+          ConditionExpression: 'attribute_not_exists(PK)',
+        })
+      );
+      return true;
+    } catch (error) {
+      if (isConditionalFailure(error)) return false;
       throw error;
     }
   }

@@ -1329,7 +1329,7 @@
                 "tags": [
                     "Bookings"
                 ],
-                "summary": "Create a pending booking for demo payment",
+                "summary": "Create a pending booking for Razorpay Test Mode payment",
                 "description": "Requires an explicitly stored INR room price. The server calculates the amount and atomically holds the room nights for a limited time. The booking remains pending until the owning guest selects a demo outcome. No payment provider is contacted and no money is collected. Rate-limited to 20 requests per IP per hour.",
                 "security": [
                     {
@@ -1481,8 +1481,8 @@
                 "tags": [
                     "Bookings"
                 ],
-                "summary": "Retry a demo payment for a pending booking",
-                "description": "Starts a new demo attempt after a failed outcome while the original room hold is active. No payment provider is contacted.",
+                "summary": "Retry payment for a pending booking",
+                "description": "Reuses the current Razorpay Test Mode order or creates a new order after a failed attempt while the original room hold is active.",
                 "security": [
                     {
                         "sessionCookie": [],
@@ -1491,7 +1491,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Current pending booking and demo checkout details.",
+                        "description": "Current pending booking and Razorpay Checkout details.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -1537,7 +1537,7 @@
                 }
             }
         },
-        "/bookings/{bookingId}/simulate-payment": {
+        "/bookings/{bookingId}/verify-payment": {
             "parameters": [
                 {
                     "$ref": "#/components/parameters/BookingId"
@@ -1547,8 +1547,8 @@
                 "tags": [
                     "Bookings"
                 ],
-                "summary": "Record a simulated payment outcome",
-                "description": "Accepts a demo success or failure outcome from the owning guest. Success atomically confirms the booking and activates held nights; failure leaves the booking pending. Both outcomes are simulations and do not move money.",
+                "summary": "Verify a Razorpay payment",
+                "description": "Verifies the Checkout signature and fetches the payment from Razorpay. The booking is confirmed only when order, amount, currency, and captured status match.",
                 "security": [
                     {
                         "sessionCookie": [],
@@ -1560,14 +1560,34 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/SimulatedPaymentRequest"
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                    "razorpay_order_id",
+                                    "razorpay_payment_id",
+                                    "razorpay_signature"
+                                ],
+                                "properties": {
+                                    "razorpay_order_id": {
+                                        "type": "string",
+                                        "pattern": "^order_[A-Za-z0-9]+$"
+                                    },
+                                    "razorpay_payment_id": {
+                                        "type": "string",
+                                        "pattern": "^pay_[A-Za-z0-9]+$"
+                                    },
+                                    "razorpay_signature": {
+                                        "type": "string",
+                                        "pattern": "^[A-Fa-f0-9]{64}$"
+                                    }
+                                }
                             }
                         }
                     }
                 },
                 "responses": {
                     "200": {
-                        "description": "Booking state after the simulated outcome.",
+                        "description": "Booking state after server-side payment verification.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -1604,6 +1624,9 @@
                         "$ref": "#/components/responses/Error"
                     },
                     "429": {
+                        "$ref": "#/components/responses/Error"
+                    },
+                    "502": {
                         "$ref": "#/components/responses/Error"
                     },
                     "default": {
@@ -2692,6 +2715,249 @@
                 }
             }
         },
+        "/admin/test-payments/order": {
+            "post": {
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Create an admin Test Mode payment order",
+                "description": "Creates a Razorpay Test Mode order for the requested whole INR amount. This endpoint does not create a hotel booking.",
+                "security": [
+                    {
+                        "sessionCookie": [],
+                        "csrfHeader": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                    "amount"
+                                ],
+                                "properties": {
+                                    "amount": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 90071992547409,
+                                        "description": "Whole INR rupees."
+                                    }
+                                }
+                            },
+                            "example": {
+                                "amount": 4500
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Razorpay Checkout details for the Test Mode order.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "success",
+                                        "checkout"
+                                    ],
+                                    "properties": {
+                                        "success": {
+                                            "const": true
+                                        },
+                                        "checkout": {
+                                            "type": "object",
+                                            "required": [
+                                                "keyId",
+                                                "orderId",
+                                                "amount",
+                                                "currency",
+                                                "name",
+                                                "description",
+                                                "prefill"
+                                            ],
+                                            "properties": {
+                                                "keyId": {
+                                                    "type": "string",
+                                                    "pattern": "^rzp_test_"
+                                                },
+                                                "orderId": {
+                                                    "type": "string"
+                                                },
+                                                "amount": {
+                                                    "type": "integer",
+                                                    "minimum": 1,
+                                                    "description": "Amount in INR paise."
+                                                },
+                                                "currency": {
+                                                    "type": "string",
+                                                    "const": "INR"
+                                                },
+                                                "name": {
+                                                    "type": "string"
+                                                },
+                                                "description": {
+                                                    "type": "string"
+                                                },
+                                                "prefill": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "name": {
+                                                            "type": "string"
+                                                        },
+                                                        "email": {
+                                                            "type": "string"
+                                                        },
+                                                        "contact": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Error"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Error"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Error"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/Error"
+                    },
+                    "502": {
+                        "$ref": "#/components/responses/Error"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                }
+            }
+        },
+        "/admin/test-payments/verify": {
+            "post": {
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Verify an admin Test Mode payment",
+                "description": "Validates the Checkout signature and checks that the Razorpay order is tagged for admin testing and its payment is captured. Does not create a booking.",
+                "security": [
+                    {
+                        "sessionCookie": [],
+                        "csrfHeader": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                    "razorpay_order_id",
+                                    "razorpay_payment_id",
+                                    "razorpay_signature"
+                                ],
+                                "properties": {
+                                    "razorpay_order_id": {
+                                        "type": "string",
+                                        "pattern": "^order_[A-Za-z0-9]+$"
+                                    },
+                                    "razorpay_payment_id": {
+                                        "type": "string",
+                                        "pattern": "^pay_[A-Za-z0-9]+$"
+                                    },
+                                    "razorpay_signature": {
+                                        "type": "string",
+                                        "pattern": "^[A-Fa-f0-9]{64}$"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Verified captured payment.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "success",
+                                        "payment"
+                                    ],
+                                    "properties": {
+                                        "success": {
+                                            "const": true
+                                        },
+                                        "payment": {
+                                            "type": "object",
+                                            "required": [
+                                                "paymentId",
+                                                "amount",
+                                                "currency",
+                                                "status"
+                                            ],
+                                            "properties": {
+                                                "paymentId": {
+                                                    "type": "string"
+                                                },
+                                                "amount": {
+                                                    "type": "integer",
+                                                    "minimum": 1,
+                                                    "description": "Amount in INR paise."
+                                                },
+                                                "currency": {
+                                                    "type": "string",
+                                                    "const": "INR"
+                                                },
+                                                "status": {
+                                                    "type": "string",
+                                                    "const": "CAPTURED"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Error"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Error"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Error"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Error"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/Error"
+                    },
+                    "502": {
+                        "$ref": "#/components/responses/Error"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                }
+            }
+        },
         "/admin/bookings/{bookingId}/status": {
             "parameters": [
                 {
@@ -3565,14 +3831,20 @@
                         "type": "integer",
                         "description": "Amount in the smallest currency unit; INR paise for room price snapshots."
                     },
-                    "paymentAttemptId": {
+                    "razorpayOrderId": {
                         "type": "string",
-                        "description": "Current server-managed demo attempt identifier."
+                        "description": "Current server-managed Razorpay Test Mode order ID."
                     },
-                    "simulatedAt": {
+                    "razorpayPaymentId": {
+                        "type": "string"
+                    },
+                    "paymentCapturedAt": {
                         "type": "string",
                         "format": "date-time",
-                        "description": "Time the demo outcome was recorded."
+                        "description": "Time the server verified the captured payment."
+                    },
+                    "paymentFailureCode": {
+                        "type": "string"
                     },
                     "holdExpiresAtEpoch": {
                         "type": "integer",
@@ -3592,26 +3864,54 @@
                 "type": "object",
                 "required": [
                     "bookingId",
+                    "keyId",
+                    "orderId",
                     "amount",
                     "currency",
-                    "roomName",
+                    "name",
+                    "description",
+                    "prefill",
                     "holdExpiresAt"
                 ],
                 "properties": {
                     "bookingId": {
                         "type": "string"
                     },
+                    "keyId": {
+                        "type": "string",
+                        "pattern": "^rzp_test_"
+                    },
+                    "orderId": {
+                        "type": "string"
+                    },
                     "amount": {
                         "type": "integer",
                         "minimum": 1,
-                        "description": "Amount in INR paise for display in demo checkout."
+                        "description": "Amount in INR paise for Razorpay Checkout."
                     },
                     "currency": {
                         "type": "string",
                         "const": "INR"
                     },
-                    "roomName": {
+                    "name": {
                         "type": "string"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "prefill": {
+                        "type": "object",
+                        "properties": {
+                            "name": {
+                                "type": "string"
+                            },
+                            "email": {
+                                "type": "string"
+                            },
+                            "contact": {
+                                "type": "string"
+                            }
+                        }
                     },
                     "holdExpiresAt": {
                         "type": "string",
@@ -3619,6 +3919,7 @@
                     }
                 }
             },
+<<<<<<< HEAD
             "SimulatedPaymentRequest": {
                 "type": "object",
                 "additionalProperties": false,
@@ -3635,6 +3936,8 @@
                     }
                 }
             },
+=======
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
             "ProfilePatchRequest": {
                 "type": "object",
                 "additionalProperties": false,

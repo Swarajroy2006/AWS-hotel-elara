@@ -6,16 +6,16 @@ import { ROOM_CATEGORIES } from '../../constants/roomCatalog.js';
 import { ROUTES } from '../../constants/routes.js';
 import { calculateNights, formatCurrency } from '../../utils/formatters.js';
 import Button from '../common/Button.jsx';
-import DemoPaymentDialog from './DemoPaymentDialog.jsx';
 import {
   createBooking,
   quoteBooking,
   retryBookingPayment,
-  simulateBookingPayment,
+  verifyBookingPayment,
 } from '../../services/api/bookingsService.js';
 import { getRooms } from '../../services/api/roomsService.js';
 import { getApiErrorMessage } from '../../services/api/request.js';
 import { useAuth } from '../../context/AuthContext.jsx';
+import { openRazorpayCheckout } from '../../services/payments/razorpayCheckout.js';
 
 const formatStayDate = (value) =>
   new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' }).format(
@@ -50,7 +50,6 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
   const [bookingComplete, setBookingComplete] = useState(false);
   const [pendingBooking, setPendingBooking] = useState(null);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
-  const [demoCheckout, setDemoCheckout] = useState(null);
 
   useEffect(() => {
     if (mode !== 'detail') return;
@@ -127,17 +126,11 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
     fetchServerQuote();
   };
 
-  const openCheckout = (checkout) => {
+  const openCheckout = async (bookingId, checkout) => {
     setRequestError('');
-    setDemoCheckout(checkout);
     setCheckoutOpen(true);
-  };
-
-  const handleDemoOutcome = async (outcome) => {
-    if (!pendingBooking) return;
-    setBookingLoading(true);
-    setRequestError('');
     try {
+<<<<<<< HEAD
       const booking = await simulateBookingPayment(pendingBooking.bookingId, outcome);
       setPendingBooking(booking);
       setCheckoutOpen(false);
@@ -148,12 +141,34 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
       } else {
         setRequestError('The demo payment failed. No money moved; your room hold remains active while you retry.');
       }
+=======
+      await openRazorpayCheckout(checkout, {
+        onSuccess: async (result) => {
+          const booking = await verifyBookingPayment(bookingId, result);
+          if (booking.status !== 'CONFIRMED' || booking.paymentStatus !== 'CAPTURED') {
+            throw new Error('Payment could not be verified. The booking remains unconfirmed.');
+          }
+          setPendingBooking(booking);
+          setBookingComplete(true);
+          setCheckoutOpen(false);
+        },
+        onFailure: () => {
+          setCheckoutOpen(false);
+          setRequestError('Payment was not completed. Your booking is still unconfirmed.');
+        },
+        onDismiss: () => {
+          setCheckoutOpen(false);
+          setRequestError('Payment window closed. Your room is held for a limited time.');
+        },
+      });
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
     } catch (error) {
-      setRequestError(getApiErrorMessage(error, 'The demo payment could not be recorded.'));
       setCheckoutOpen(false);
-      setDemoCheckout(null);
-    } finally {
-      setBookingLoading(false);
+      setRequestError(
+        error.response?.data?.error?.message ||
+          error.message ||
+          'Razorpay Checkout could not be opened. Your booking is not confirmed.'
+      );
     }
   };
 
@@ -175,7 +190,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
         ...(activePromo ? { promoCode: activePromo } : {}),
       });
       setPendingBooking(booking);
-      openCheckout(checkout);
+      await openCheckout(booking.bookingId, checkout);
     } catch (error) {
       setRequestError(
         getApiErrorMessage(error, 'Your booking could not be completed. Try again.')
@@ -191,9 +206,8 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
     setBookingLoading(true);
     setRequestError('');
     try {
-      const { booking, checkout } = await retryBookingPayment(pendingBooking.bookingId);
-      setPendingBooking(booking);
-      openCheckout(checkout);
+      const { checkout } = await retryBookingPayment(pendingBooking.bookingId);
+      await openCheckout(pendingBooking.bookingId, checkout);
     } catch (error) {
       setRequestError(
         getApiErrorMessage(error, 'Demo payment could not be restarted.')
@@ -493,9 +507,9 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
               className="w-full"
               disabled={bookingLoading}
             >
-              {bookingLoading ? 'Preparing demo checkout…' : user ? 'Continue to demo payment' : 'Sign in to reserve'}
+              {bookingLoading ? 'Preparing Razorpay checkout…' : user ? 'Continue to payment' : 'Sign in to reserve'}
             </Button>
-            <p className="text-center text-xs text-green-900">Demo payment only · no money moves</p>
+            <p className="text-center text-xs text-green-900">Razorpay Test Mode · no real charge</p>
           </div>
         )}
 
@@ -506,10 +520,14 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
               {new Date(pendingBooking.holdExpiresAt).toLocaleTimeString([], {
                 hour: 'numeric',
                 minute: '2-digit',
+<<<<<<< HEAD
               })}
               . {pendingBooking.paymentStatus === 'FAILED'
                 ? 'Your previous demo payment attempt failed. Retry below while the hold is active.'
                 : 'The booking is not confirmed until a successful demo outcome is selected.'}
+=======
+              })}. The booking is not confirmed until Razorpay verifies a captured payment.
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
             </p>
             <Button
               type="button"
@@ -519,11 +537,15 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
               className="w-full"
               disabled={bookingLoading || checkoutOpen}
             >
+<<<<<<< HEAD
               {bookingLoading || checkoutOpen
                 ? 'Demo payment is open…'
                 : pendingBooking.paymentStatus === 'FAILED'
                   ? 'Retry demo payment'
                   : 'Continue to demo payment'}
+=======
+              {bookingLoading || checkoutOpen ? 'Checkout is open…' : 'Continue to Test Mode payment'}
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
             </Button>
             <Link to={`${ROUTES.GUEST_ACCOUNT}?view=bookings`} className="block text-center font-medium underline">
               View your bookings
@@ -543,9 +565,9 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
         )}
         {bookingComplete && (
           <div role="status" aria-labelledby="booking-confirmation-title" className="mt-4 rounded-sm border border-green-300 bg-green-50 p-4 text-sm text-green-950">
-            <p className="font-medium">Hotel Elara · Demo payment</p>
+            <p className="font-medium">Hotel Elara · Razorpay Test Mode</p>
             <h3 id="booking-confirmation-title" className="mt-1 font-display text-xl">
-              Demo payment complete. Stay confirmed.
+              Payment captured. Stay confirmed.
             </h3>
             <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 border-t border-green-300 pt-3">
               <dt>Room(s)</dt>
@@ -572,11 +594,17 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
                 </>
               )}
               <dt>Payment status</dt>
-              <dd className="text-right font-medium">Simulated · no money charged</dd>
+              <dd className="text-right font-medium">Successful · Test Mode</dd>
             </dl>
             <p className="mt-3 break-all text-xs">Booking reference: {pendingBooking.bookingId}</p>
+<<<<<<< HEAD
             <Link to={`${ROUTES.GUEST_ACCOUNT}?view=bookings`} className="mt-3 block font-medium text-elara-forest underline">
               Manage booking &amp; view invoice
+=======
+            <p className="mt-2 text-xs">This simulated payment does not charge real money.</p>
+            <Link to={ROUTES.GUEST_ACCOUNT} className="mt-3 block font-medium text-elara-forest underline">
+              View your bookings
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
             </Link>
           </div>
         )}
@@ -584,18 +612,6 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
         <p className="mt-4 text-center text-xs text-elara-muted">
           Complimentary morning Veranda service &amp; valet parking included.
         </p>
-        {checkoutOpen && demoCheckout && (
-          <DemoPaymentDialog
-            checkout={demoCheckout}
-            busy={bookingLoading}
-            onOutcome={handleDemoOutcome}
-            onClose={() => {
-              setCheckoutOpen(false);
-              setDemoCheckout(null);
-              setRequestError('Demo payment closed. Your room hold remains active until it expires.');
-            }}
-          />
-        )}
       </aside>
     );
   }

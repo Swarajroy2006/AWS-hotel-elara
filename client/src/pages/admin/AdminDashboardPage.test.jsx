@@ -17,17 +17,18 @@ vi.mock('../../services/api/adminService.js', () => ({
   uploadAdminRoomImage: vi.fn(),
 }));
 
-describe('AdminDashboardPage demo payments', () => {
+describe('AdminDashboardPage payment readiness', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     adminService.getAdminDashboard.mockResolvedValue({
-      paymentSimulationEnabled: true,
+      paymentMode: 'test',
+      paymentConfigured: true,
     });
     adminService.getAdminRooms.mockResolvedValue([]);
     adminService.getAdminBookings.mockResolvedValue([]);
   });
 
-  it('opens the demo payments information view from admin navigation', async () => {
+  it('opens the read-only Test payments view from admin navigation', async () => {
     const user = userEvent.setup();
     renderWithProviders(
       <AdminLayout>

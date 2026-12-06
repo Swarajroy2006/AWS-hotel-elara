@@ -409,6 +409,10 @@ export async function getDashboardStats(repository) {
     pendingBookings: byStatus('PENDING_PAYMENT'),
     expiredBookings: byStatus('EXPIRED'),
     recentBookings: bookings.slice(0, 8),
-    paymentSimulationEnabled: true,
+    paymentMode: environment.payment.mode,
+    paymentConfigured: Boolean(
+      environment.payment.razorpayKeyId.startsWith('rzp_test_') &&
+      environment.payment.razorpayKeySecret
+    ),
   };
 }
