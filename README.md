@@ -41,13 +41,19 @@ Useful commands:
 ```powershell
 npm run test
 npm run build
+npm run lint
+npm run format:check
 npm run dev:server
 npm run dev:client
 npm start
 npm run preview
 ```
 
-Backend tests use Node's built-in test runner. There is no configured lint script.
+Backend tests use Node's built-in test runner; client tests use Vitest. ESLint checks both
+the client and server, and Prettier defines the formatting standard. Run `npm run format`
+to format supported files before committing. Pull requests are validated by the GitHub
+Actions `CI` status check, which installs dependencies, runs tests, builds the client,
+and lints both packages.
 
 ### Amazon SES email delivery
 
@@ -88,7 +94,7 @@ The server reads:
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS` | Amazon SES SMTP settings |
 | `BREVO_SMTP_HOST`, `BREVO_SMTP_PORT`, `BREVO_SMTP_SECURE`, `BREVO_SMTP_USER`, `BREVO_SMTP_KEY` | Brevo SMTP settings for `EMAIL_PROVIDER=brevo-smtp`; use the SMTP key |
 | `BREVO_API_KEY` | Brevo transactional email API key for `EMAIL_PROVIDER=brevo-api` |
-| `SMTP_FROM`, `SMTP_FROM_NAME`, `EMAIL_ENABLED` | Shared sender identity and email-delivery switch |
+| `SMTP_FROM`, `SMTP_FROM_NAME`, `CONTACT_EMAIL`, `EMAIL_ENABLED` | Shared sender identity, contact-form recipient, and email-delivery switch |
 | `INDIAHOST_OTP_API_URL`, `INDIAHOST_OTP_USERNAME`, `INDIAHOST_OTP_KEY`, `INDIAHOST_OTP_TIMEOUT_SECONDS` | Server-only IndiaHost SMS OTP configuration; delivery activates when username and key are set |
 | `INDIAHOST_OTP_TEST_PAGE_ENABLED` | Enables `/testotp` and `/test-email-otp`; defaults to `true`, and `false` disables both |
 | `S3_BUCKET_NAME`, `S3_UPLOAD_MAX_BYTES` | Existing private S3 bucket and room-image upload cap |

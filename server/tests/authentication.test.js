@@ -467,7 +467,7 @@ test('phone-only accounts can recover passwords through a verified mobile OTP', 
     contact: input.phoneNumber,
     code: state.deliveries.sms[0].code,
   });
-  const user = await state.repository.getUserByPhone(input.phoneNumber);
+  const _user = await state.repository.getUserByPhone(input.phoneNumber);
   const session = await state.service.login(state.repository, {
     identifier: input.phoneNumber,
     password: validPassword,

@@ -132,6 +132,7 @@ export const environment = Object.freeze({
       process.env.AUTH_OTP_RESEND_COOLDOWN_SECONDS ? Number(process.env.AUTH_OTP_RESEND_COOLDOWN_SECONDS) : 60,
       'EMAIL_OTP_RESEND_COOLDOWN_SECONDS'
     ),
+    contactRecipient: process.env.CONTACT_EMAIL || 'info@hotelelara.xyz',
   },
   sms: {
     enabled: Boolean(process.env.INDIAHOST_OTP_USERNAME && process.env.INDIAHOST_OTP_KEY),

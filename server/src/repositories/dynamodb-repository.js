@@ -46,11 +46,6 @@ function testOtpKey(destinationHash) {
   return { PK: `TESTOTP#${destinationHash}`, SK: 'CHALLENGE' };
 }
 
-function conditionalAppError(error, message, code) {
-  if (isConditionalFailure(error)) throw new AppError(409, message, code);
-  throw error;
-}
-
 export class DynamoRepository {
   async healthCheck() {
     const result = await dynamoDocumentClient.send(new DescribeTableCommand({ TableName: tableName }));
@@ -240,7 +235,7 @@ export class DynamoRepository {
     }
   }
 
-  async createPendingBooking(booking, nights, nowEpoch = Math.floor(Date.now() / 1000)) {
+  async createPendingBooking(booking, nights, _nowEpoch = Math.floor(Date.now() / 1000)) {
     const now = new Date().toISOString();
     const TransactItems = [
       {

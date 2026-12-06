@@ -255,6 +255,28 @@ export async function sendEmail({ to, subject, text, html, replyTo }) {
   return { messageId: result.messageId, accepted: result.accepted };
 }
 
+export async function sendContactInquiry({ fullName, email, phone, topic, message }) {
+  const template = wrapTemplate({
+    subject: `Concierge inquiry: ${topic}`,
+    title: 'New concierge inquiry',
+    intro: 'A guest submitted a new message through the Hotel Elara contact form.',
+    bodyRows: [
+      ['Name', fullName],
+      ['Email', email],
+      ['Phone', phone || 'Not provided'],
+      ['Topic', topic],
+      ['Message', message],
+    ],
+  });
+  return sendEmail({
+    to: environment.email.contactRecipient,
+    subject: template.subject,
+    text: template.text,
+    html: template.html,
+    replyTo: email,
+  });
+}
+
 export async function sendRegistrationOtp({ to, firstName, code, purpose = 'verify-email' }) {
   const isReset = purpose === 'password-reset';
   const isChange = purpose === 'change-email';
