@@ -1,4 +1,5 @@
 import aboutArchitecture from '../assets/images/about-architecture.jpg';
+import background from '../assets/images/background.png';
 import diningCocktail from '../assets/images/dining-cocktail.jpg';
 import diningDishOne from '../assets/images/dining-dish-1.jpg';
 import diningDishTwo from '../assets/images/dining-dish-2.jpg';
@@ -28,6 +29,7 @@ const ASSET_VERSION = import.meta.env.VITE_S3_PUBLIC_ASSET_VERSION || 'v1';
 
 const LOCAL_IMAGES = {
   'about-architecture.jpg': aboutArchitecture,
+  'background.png': background,
   'dining-cocktail.jpg': diningCocktail,
   'dining-dish-1.jpg': diningDishOne,
   'dining-dish-2.jpg': diningDishTwo,
@@ -52,7 +54,8 @@ function categoryForFilename(filename) {
   if (filename.startsWith('room-')) return 'rooms';
   if (filename.startsWith('facility-')) return 'facilities';
   if (filename.startsWith('dining-')) return 'restaurant';
-  return 'hotel';
+  if (filename === 'hero-sanctuary.jpg' || filename === 'about-architecture.jpg') return 'hotel';
+  return 'website';
 }
 
 function image(category, filename) {
@@ -70,6 +73,7 @@ export function resolveMediaImage(source) {
 }
 
 export const MEDIA_ASSETS = {
+  homepageBackground: image('website', 'background.png'),
   heroSanctuary: image('hotel', 'hero-sanctuary.jpg'),
   aboutArchitecture: image('hotel', 'about-architecture.jpg'),
   rooms: {

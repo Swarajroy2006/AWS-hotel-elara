@@ -69,8 +69,8 @@ function HomePage() {
         className="relative flex min-h-[86vh] items-center bg-elara-dark pt-24 pb-28 sm:pb-36"
       >
         <AssetImage
-          src={MEDIA_ASSETS.heroSanctuary}
-          alt="Hotel Elara sanctuary reception lounge at twilight"
+          src={MEDIA_ASSETS.homepageBackground}
+          alt=""
           className="absolute inset-0 h-full w-full object-cover"
         />
         <div
