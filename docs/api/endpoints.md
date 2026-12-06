@@ -106,7 +106,7 @@ Payment state is stored separately as `CREATED`, `FAILED`, `SIMULATED`, or `EXPI
 
 There is no public page/cursor pagination today. `GET /rooms` returns all matching active rooms. Filters combine with AND semantics; repeated `amenities` values require every amenity to match. `checkIn` and `checkOut` must be supplied together, and matching occupied room-nights are excluded. Supported sort values are `featured`, `price-asc`, `price-desc`, and `size-desc`.
 
-`GET /bookings` returns the signed-in guest's bookings newest first, capped at 100; it accepts no filter or pagination parameters. `GET /admin/bookings` supports exact `status`, valid `YYYY-MM-DD` `from`/`to` bounds on check-in date, and case-insensitive substring `search` (trimmed, maximum 200 characters) across booking ID, guest email/name, and room name. Invalid status/date/search filters return `400`. Admin matches are returned newest first, with the current repository fetch capped at 10,000 bookings. Neither endpoint returns pagination metadata.
+`GET /bookings` returns the signed-in guest's bookings newest first, capped at 100; it accepts no filter or pagination parameters. `GET /admin/bookings` supports server-side cursor pagination (`limit` up to 100, opaque `cursor`), sorting (`createdAt`, `checkIn`, `checkOut`, `guestName`, `roomName`, `totalPrice`, `status`), and filtering (`status`, `paymentStatus`, `roomId`, `userId`, `checkInFrom`/`checkInTo` or `from`/`to`, `checkOutFrom`/`checkOutTo`, `createdFrom`/`createdTo`, and `search`). Invalid filters or cursors return `400`.
 
 ## Health and authentication
 
@@ -198,8 +198,19 @@ All admin endpoints require an unexpired, non-revoked session and the account's 
 | `PATCH /admin/rooms/:roomId/status`       | `{ status: "ACTIVE" \| "ARCHIVED" }`      | Archives or restores a room without deleting its record                                                                     |
 | `POST /admin/rooms/:roomId/images`        | Multipart `image`                         | Validates and uploads JPEG/PNG/WebP/AVIF to S3, stores its key and metadata                                                 |
 | `DELETE /admin/rooms/:roomId/images`      | `{ key }`                                 | Removes an image attached to the named room                                                                                 |
-| `GET /admin/bookings`                     | Optional `status`, `from`, `to`, `search` | Search/filter booking and guest snapshots                                                                                   |
-| `PATCH /admin/bookings/:bookingId/status` | `{ status: "CANCELLED" \| "COMPLETED" }` | Cancels eligible future bookings or marks a checked-out booking completed                                                   |
+| `GET /admin/bookings`                     | Paginated filters, sort, cursor           | Search/filter/sort/paginate booking snapshots via GSI2/GSI1                                                                 |
+| `GET /admin/bookings/:bookingId`          | —                                         | Complete admin-safe booking detail, pricing, payment/refund state, and audit timeline                                       |
+| `POST /admin/bookings/:bookingId/check-in`| Optional override & reason                | Idempotently transitions `CONFIRMED -> CHECKED_IN` (with audit log)                                                         |
+| `POST /admin/bookings/:bookingId/check-out`| Optional override & reason               | Idempotently transitions `CHECKED_IN -> CHECKED_OUT` (with audit log)                                                       |
+| `POST /admin/bookings/:bookingId/cancel`  | Optional `reason`, `allowCheckedInCancel` | Idempotently cancels booking, releases eligible room-nights, and records audit log                                          |
+| `POST /admin/bookings/:bookingId/refund`  | `{ amount?, reason, idempotencyKey }`     | Idempotent full or partial refund in integer paise with concurrency lock                                                    |
+| `PATCH /admin/bookings/:bookingId/status` | `{ status: "CANCELLED" \| "COMPLETED" }` | Legacy status transition endpoint (audited)                                                                                 |
+| `GET /admin/availability`                 | `from`, `to`, `roomId`, `status`          | UTC room-by-day availability calendar (max 60 nights, checkout exclusive)                                                   |
+| `GET /admin/reports/revenue`              | `from`, `to`, `roomId`, `groupBy`         | Server-side gross/captured/refunded/net revenue report in paise & INR (max 366 days)                                        |
+| `GET /admin/guests`                       | `search`, `role`, `accountStatus`, `cursor`| Paginated guest directory with booking counts & captured spend (secrets redacted)                                           |
+| `GET /admin/guests/:userId`               | —                                         | Redacted guest profile, booking history, and audit timeline                                                                 |
+| `PATCH /admin/guests/:userId/status`      | `{ accountStatus, reason? }`              | Updates guest status (`ACTIVE`, `SUSPENDED`, `DISABLED`) with self-protection & audit log                                   |
+| `GET /admin/audit-logs`                   | `entityType`, `entityId`, `actorUserId`, `from`, `to`, `cursor` | Paginated persistent administrator audit history                                                  |
 
 Administrators may cancel pending-payment bookings but cannot simulate a guest payment or mark a booking paid. Only the owning guest may submit a demo outcome. Admin transitions and booking rules are described in [the database schema](../database/schema.md).
 

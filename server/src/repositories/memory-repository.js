@@ -1,5 +1,10 @@
 import { DEVELOPMENT_ROOMS } from '../data/development-rooms.js';
 import { AppError } from '../utils/app-error.js';
+import {
+  compareAdminBookings,
+  matchesAdminBookingFilters,
+} from '../utils/admin-booking-query.js';
+import { decodeCursor, encodeCursor } from '../utils/pagination.js';
 
 export class MemoryRepository {
   constructor({ seedRooms = true } = {}) {
@@ -14,6 +19,7 @@ export class MemoryRepository {
     this.otpChallenges = new Map();
     this.testOtpChallenges = new Map();
     this.sessions = new Map();
+    this.auditLogs = [];
     this.adminBootstrapClaimed = false;
   }
 
@@ -60,7 +66,12 @@ export class MemoryRepository {
   }
 
   async getReservations(roomId, nights) {
-    return nights.map((date) => this.reservations.get(`${roomId}#${date}`)).filter(Boolean);
+    return nights
+      .map((date) => {
+        const res = this.reservations.get(`${roomId}#${date}`);
+        return res ? { ...structuredClone(res), date } : null;
+      })
+      .filter(Boolean);
   }
 
   async cleanupExpiredHolds(roomId, nights, nowEpoch = Math.floor(Date.now() / 1000)) {
@@ -260,6 +271,87 @@ export class MemoryRepository {
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .slice(0, limit)
       .map((booking) => structuredClone(booking));
+  }
+
+  async listAdminBookings({
+    filters = {},
+    sortBy = 'createdAt',
+    sortDirection = 'desc',
+    limit = 25,
+    cursor,
+  } = {}) {
+    const decoded = cursor ? decodeCursor(cursor) : null;
+    if (decoded && (decoded.sortBy !== sortBy || decoded.sortDirection !== sortDirection)) {
+      throw new AppError(400, 'Pagination cursor does not match the current sort.', 'PAGINATION_CURSOR_INVALID');
+    }
+    const offset = decoded?.offset ?? 0;
+    if (!Number.isInteger(offset) || offset < 0) {
+      throw new AppError(400, 'Invalid pagination cursor.', 'PAGINATION_CURSOR_INVALID');
+    }
+    const matching = [...this.bookings.values()]
+      .filter((booking) => matchesAdminBookingFilters(booking, filters))
+      .sort((a, b) => compareAdminBookings(a, b, sortBy, sortDirection));
+    const slice = matching.slice(offset, offset + limit).map((booking) => structuredClone(booking));
+    const hasNextPage = offset + limit < matching.length;
+    const nextCursor = hasNextPage
+      ? encodeCursor({ offset: offset + limit, sortBy, sortDirection })
+      : null;
+    return {
+      bookings: slice,
+      page: {
+        limit,
+        hasNextPage,
+        nextCursor,
+        sortBy,
+        sortDirection,
+      },
+    };
+  }
+
+  async listBookingsWindow({ maxItems = 1000 } = {}) {
+    return [...this.bookings.values()]
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, maxItems)
+      .map((booking) => structuredClone(booking));
+  }
+
+  async appendAuditLog(entry) {
+    this.auditLogs.push(structuredClone(entry));
+    return structuredClone(entry);
+  }
+
+  async listAuditLogs({ entityType, entityId, actorUserId, action, from, to, limit = 50, cursor } = {}) {
+    const decoded = cursor ? decodeCursor(cursor) : null;
+    const offset = decoded?.offset ?? 0;
+    if (!Number.isInteger(offset) || offset < 0) {
+      throw new AppError(400, 'Invalid pagination cursor.', 'PAGINATION_CURSOR_INVALID');
+    }
+    const matching = this.auditLogs
+      .filter((entry) => {
+        if (entityType && entry.entityType !== entityType) return false;
+        if (entityId && entry.entityId !== entityId) return false;
+        if (actorUserId && entry.actorUserId !== actorUserId) return false;
+        if (action && entry.action !== action) return false;
+        const createdDate = typeof entry.createdAt === 'string' ? entry.createdAt.slice(0, 10) : '';
+        if (from && createdDate < from) return false;
+        if (to && createdDate > to) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        const cmp = String(b.createdAt).localeCompare(String(a.createdAt));
+        return cmp !== 0 ? cmp : String(b.auditId).localeCompare(String(a.auditId));
+      });
+    const logs = matching.slice(offset, offset + limit).map((entry) => structuredClone(entry));
+    const hasNextPage = offset + limit < matching.length;
+    const nextCursor = hasNextPage ? encodeCursor({ offset: offset + limit }) : null;
+    return {
+      logs,
+      page: {
+        limit,
+        hasNextPage,
+        nextCursor,
+      },
+    };
   }
 
   async createUser(user) {
@@ -584,6 +676,66 @@ export class MemoryRepository {
     return structuredClone(user);
   }
 
+  async setUserAccountStatus(userId, accountStatus, expectedUpdatedAt) {
+    const user = this.users.get(userId);
+    if (!user) throw new AppError(404, 'User not found.', 'USER_NOT_FOUND');
+    if (expectedUpdatedAt && user.updatedAt !== expectedUpdatedAt) {
+      throw new AppError(409, 'The user account changed. Reload and try again.', 'USER_CONFLICT');
+    }
+    user.accountStatus = accountStatus;
+    user.updatedAt = new Date().toISOString();
+    user.authVersion = (user.authVersion || 0) + 1;
+    return structuredClone(user);
+  }
+
+  async listGuests({ search, role, accountStatus, sortBy = 'createdAt', sortDirection = 'desc', limit = 25, cursor } = {}) {
+    const decoded = cursor ? decodeCursor(cursor) : null;
+    if (decoded && (decoded.sortBy !== sortBy || decoded.sortDirection !== sortDirection)) {
+      throw new AppError(400, 'Pagination cursor does not match the current sort.', 'PAGINATION_CURSOR_INVALID');
+    }
+    const offset = decoded?.offset ?? 0;
+    if (!Number.isInteger(offset) || offset < 0) {
+      throw new AppError(400, 'Invalid pagination cursor.', 'PAGINATION_CURSOR_INVALID');
+    }
+    const needle = search ? search.toLowerCase() : '';
+    const matching = [...this.users.values()]
+      .filter((user) => {
+        if (role && user.role !== role) return false;
+        if (accountStatus && user.accountStatus !== accountStatus) return false;
+        if (needle) {
+          const fullName = [user.firstName, user.lastName].filter(Boolean).join(' ');
+          const haystack = [user.userId, fullName, user.email, user.phoneNumber]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase();
+          if (!haystack.includes(needle)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        let cmp;
+        if (sortBy === 'name') {
+          const aName = [a.firstName, a.lastName].filter(Boolean).join(' ').toLowerCase();
+          const bName = [b.firstName, b.lastName].filter(Boolean).join(' ').toLowerCase();
+          cmp = aName.localeCompare(bName);
+        } else if (sortBy === 'email') {
+          cmp = (a.email || '').toLowerCase().localeCompare((b.email || '').toLowerCase());
+        } else {
+          cmp = String(a.createdAt || '').localeCompare(String(b.createdAt || ''));
+        }
+        if (cmp === 0) cmp = String(a.userId).localeCompare(String(b.userId));
+        return sortDirection === 'desc' ? -cmp : cmp;
+      });
+
+    const slice = matching.slice(offset, offset + limit).map((u) => structuredClone(u));
+    const hasNextPage = offset + limit < matching.length;
+    const nextCursor = hasNextPage ? encodeCursor({ offset: offset + limit, sortBy, sortDirection }) : null;
+    return {
+      guests: slice,
+      page: { limit, hasNextPage, nextCursor, sortBy, sortDirection },
+    };
+  }
+
   async cancelBooking(bookingId, nights, expectedStatus = 'CONFIRMED') {
     const booking = this.bookings.get(bookingId);
     if (!booking) throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
@@ -627,6 +779,161 @@ export class MemoryRepository {
     }
     booking.status = status;
     booking.updatedAt = new Date().toISOString();
+    return structuredClone(booking);
+  }
+
+  async transitionBookingStatus(bookingId, { expectedStatus, expectedUpdatedAt, nextStatus, patch = {} }) {
+    const booking = this.bookings.get(bookingId);
+    if (!booking) throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
+    if (booking.status === nextStatus) return structuredClone(booking);
+    if (booking.status !== expectedStatus) {
+      throw new AppError(409, 'This booking status transition is not permitted.', 'INVALID_BOOKING_TRANSITION');
+    }
+    if (expectedUpdatedAt && booking.updatedAt !== expectedUpdatedAt) {
+      throw new AppError(409, 'The booking changed. Reload and try again.', 'BOOKING_CONFLICT');
+    }
+    Object.assign(booking, structuredClone(patch), {
+      status: nextStatus,
+      updatedAt: patch.updatedAt || new Date().toISOString(),
+    });
+    return structuredClone(booking);
+  }
+
+  async cancelAdminBooking(bookingId, { expectedStatus, expectedUpdatedAt, nightsToRelease = [], cancellation }) {
+    const booking = this.bookings.get(bookingId);
+    if (!booking) throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
+    if (booking.status === 'CANCELLED') return structuredClone(booking);
+    if (booking.status !== expectedStatus) {
+      throw new AppError(409, 'This booking cannot be cancelled.', 'INVALID_BOOKING_TRANSITION');
+    }
+    if (expectedUpdatedAt && booking.updatedAt !== expectedUpdatedAt) {
+      throw new AppError(409, 'The booking changed. Reload and try again.', 'BOOKING_CONFLICT');
+    }
+    const now = cancellation?.at || new Date().toISOString();
+    booking.status = 'CANCELLED';
+    booking.cancellation = structuredClone(cancellation);
+    booking.updatedAt = now;
+    for (const night of nightsToRelease) {
+      const key = `${night.roomId}#${night.date}`;
+      const reservation = this.reservations.get(key);
+      if (reservation?.bookingId === bookingId && ['HELD', 'ACTIVE'].includes(reservation.status)) {
+        reservation.status = 'RELEASED';
+        reservation.updatedAt = now;
+        delete reservation.holdExpiresAtEpoch;
+        delete reservation.ttl;
+      }
+    }
+    return structuredClone(booking);
+  }
+
+  async beginRefund(bookingId, { expectedUpdatedAt, idempotencyKey, amountPaise, reason, actorUserId, requestedAt }) {
+    const booking = this.bookings.get(bookingId);
+    if (!booking) throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
+    const existingHistory = booking.refund?.history || [];
+    if (existingHistory.some((item) => item.idempotencyKey === idempotencyKey && item.status === 'PROCESSED')) {
+      return { alreadyProcessed: true, booking: structuredClone(booking) };
+    }
+    if (booking.paymentStatus === 'REFUND_PENDING') {
+      throw new AppError(409, 'A refund is already in progress for this booking.', 'REFUND_ALREADY_PROCESSED');
+    }
+    if (expectedUpdatedAt && booking.updatedAt !== expectedUpdatedAt) {
+      throw new AppError(409, 'The booking changed. Reload and try again.', 'BOOKING_CONFLICT');
+    }
+
+    const previousStatus = booking.status;
+    const previousPaymentStatus = booking.paymentStatus;
+    booking.paymentStatus = 'REFUND_PENDING';
+    if (booking.status !== 'CANCELLED') {
+      booking.status = 'REFUND_PENDING';
+    }
+    booking.refundPending = {
+      idempotencyKey,
+      amountPaise,
+      reason,
+      actorUserId,
+      requestedAt,
+      previousStatus,
+      previousPaymentStatus,
+    };
+    booking.updatedAt = requestedAt;
+    return { alreadyProcessed: false, booking: structuredClone(booking) };
+  }
+
+  async completeRefund(
+    bookingId,
+    {
+      idempotencyKey,
+      providerRefundId,
+      provider,
+      amountPaise,
+      totalRefundedPaise,
+      nextStatus,
+      nextPaymentStatus,
+      reason,
+      actorUserId,
+      processedAt,
+    }
+  ) {
+    const booking = this.bookings.get(bookingId);
+    if (!booking) throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
+    const prevRefund = booking.refund || { totalRefundedPaise: 0, history: [] };
+    const historyItem = {
+      idempotencyKey,
+      providerRefundId,
+      provider,
+      amountPaise,
+      status: 'PROCESSED',
+      reason,
+      actorUserId,
+      processedAt,
+    };
+    booking.status = nextStatus;
+    booking.paymentStatus = nextPaymentStatus;
+    booking.refund = {
+      latestRefundId: providerRefundId,
+      latestAmountPaise: amountPaise,
+      totalRefundedPaise,
+      status: nextPaymentStatus,
+      reason,
+      actorUserId,
+      processedAt,
+      history: [...(prevRefund.history || []), historyItem],
+    };
+    delete booking.refundPending;
+    booking.updatedAt = processedAt;
+    return structuredClone(booking);
+  }
+
+  async failRefund(
+    bookingId,
+    { idempotencyKey, failureCode, failureMessage, restoreStatus, restorePaymentStatus, failedAt }
+  ) {
+    const booking = this.bookings.get(bookingId);
+    if (!booking) throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
+    const prevRefund = booking.refund || { totalRefundedPaise: 0, history: [] };
+    booking.status = restoreStatus;
+    booking.paymentStatus = restorePaymentStatus;
+    booking.refund = {
+      ...prevRefund,
+      lastFailure: {
+        idempotencyKey,
+        code: failureCode || 'REFUND_PROVIDER_FAILED',
+        message: failureMessage || 'Refund provider failed.',
+        failedAt,
+      },
+      history: [
+        ...(prevRefund.history || []),
+        {
+          idempotencyKey,
+          status: 'FAILED',
+          failureCode: failureCode || 'REFUND_PROVIDER_FAILED',
+          failureMessage: failureMessage || 'Refund provider failed.',
+          failedAt,
+        },
+      ],
+    };
+    delete booking.refundPending;
+    booking.updatedAt = failedAt;
     return structuredClone(booking);
   }
 }

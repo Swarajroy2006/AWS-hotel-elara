@@ -1,6 +1,6 @@
 import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import AdminTestPaymentPanel from './AdminTestPaymentPanel.jsx';
 import { renderWithProviders } from '../../test/test-utils.jsx';
 

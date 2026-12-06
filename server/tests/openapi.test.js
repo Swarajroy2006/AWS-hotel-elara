@@ -54,7 +54,18 @@ test("OpenAPI document has valid version, operations, responses, and local refer
     "/admin/rooms",
     "/admin/rooms/{roomId}",
     "/admin/bookings",
+    "/admin/bookings/{bookingId}",
+    "/admin/bookings/{bookingId}/check-in",
+    "/admin/bookings/{bookingId}/check-out",
+    "/admin/bookings/{bookingId}/cancel",
+    "/admin/bookings/{bookingId}/refund",
     "/admin/bookings/{bookingId}/status",
+    "/admin/availability",
+    "/admin/reports/revenue",
+    "/admin/guests",
+    "/admin/guests/{userId}",
+    "/admin/guests/{userId}/status",
+    "/admin/audit-logs",
     "/assets/public/{category}/{version}/{filename}",
   ];
   for (const path of requiredPaths) {
@@ -90,16 +101,24 @@ test("contract documents auth, errors, booking lifecycle, and unpaginated list b
   assert.deepEqual(contract.components.schemas.Booking.properties.status.enum, [
     "PENDING_PAYMENT",
     "CONFIRMED",
+    "CHECKED_IN",
+    "CHECKED_OUT",
+    "COMPLETED",
     "CANCELLED",
     "EXPIRED",
-    "COMPLETED",
+    "REFUND_PENDING",
+    "REFUNDED",
+    "PARTIALLY_REFUNDED",
   ]);
   assert.deepEqual(contract.components.schemas.Booking.properties.paymentStatus.enum, [
     "CREATED",
     "FAILED",
     "SIMULATED",
-    "EXPIRED",
     "CAPTURED",
+    "EXPIRED",
+    "REFUND_PENDING",
+    "REFUNDED",
+    "PARTIALLY_REFUNDED",
   ]);
   assert.deepEqual(
     contract.components.schemas.SimulatedPaymentRequest.properties.outcome.enum,
@@ -115,9 +134,7 @@ test("contract documents auth, errors, booking lifecycle, and unpaginated list b
   );
 
   const adminBookings = contract.paths["/admin/bookings"].get;
-  assert.match(adminBookings.description, /10,000/);
-  assert.deepEqual(
-    adminBookings.parameters.map(({ name }) => name),
-    ["status", "from", "to", "search"],
-  );
+  assert.match(adminBookings.description, /cursor-paginated/i);
+  assert.ok(adminBookings.parameters.some((p) => p.name === "cursor"));
+  assert.ok(adminBookings.parameters.some((p) => p.name === "sortBy"));
 });

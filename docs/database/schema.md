@@ -6,8 +6,8 @@ The CloudFormation template defines one on-demand table (`hotel-elara-main`) wit
 |---|---|---|---|
 | Base table | `PK` | `SK` | Room detail, booking detail, and room-night reservations |
 | `GSI1` | `GSI1PK` | `GSI1SK` | Room catalog and a guest's bookings |
-| `GSI2` | `GSI2PK` | `GSI2SK` | Admin booking list |
-| `GSI3` | `GSI3PK` | `GSI3SK` | Legacy payment-order lookup; not queried by the demo flow |
+| `GSI2` | `GSI2PK` | `GSI2SK` | Admin booking list, admin guest list (`GSI2PK=USERS`), and global audit log list (`GSI2PK=AUDIT_LOGS`) |
+| `GSI3` | `GSI3PK` | `GSI3SK` | Legacy payment-order lookup and audit logs by actor (`GSI3PK=AUDIT_ACTOR#<actorUserId>`) |
 
 ## Item layouts
 
@@ -24,6 +24,7 @@ The CloudFormation template defines one on-demand table (`hotel-elara-main`) wit
 | SMS test OTP | `PK=TESTOTP#<sha256(phone)>`, `SK=CHALLENGE` | none | challenge ID, HMAC OTP hash, encrypted resend copy, issue/resend/expiry times, attempts, numeric TTL |
 | Session | `PK=SESSION#<sha256(sessionToken)>`, `SK=META` | none | sessionId, userId, token hash, CSRF hash, expiry/activity/revocation metadata, numeric TTL |
 | Admin bootstrap marker | `PK=SYSTEM#AUTH`, `SK=ADMIN_BOOTSTRAP` | none | completion timestamp; conditional write makes initial role promotion one-time |
+| Audit log | `PK=AUDIT#<entityType>#<entityId>`, `SK=<createdAt>#<auditId>` | `GSI2PK=AUDIT_LOGS`, `GSI2SK=<createdAt>#<auditId>`; `GSI3PK=AUDIT_ACTOR#<actorUserId>`, `GSI3SK=<createdAt>#<auditId>` | actorUserId, actorEmail, actorRole, action, entityType, entityId, sanitized before/after summaries, reason, requestId, createdAt |
 
 Passwords are stored only as Argon2id hashes. Account OTP challenges store only an HMAC. The SMS test page stores an HMAC for verification and an AES-GCM-encrypted OTP copy for same-code resends; successful verification removes the encrypted copy and expires the record. Production access is administrator-only and restricted to the administrator's verified number. Session and CSRF tokens are stored only as SHA-256 hashes. Contact uniqueness locks store hashes of normalized email/phone values rather than duplicating raw contact data.
 
