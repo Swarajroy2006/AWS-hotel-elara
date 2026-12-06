@@ -99,7 +99,7 @@ function parseProviderResponse(responseText, contentType) {
   if (!trimmed) return { category: 'empty_response' };
 
   let providerText = trimmed;
-  if (/json/i.test(contentType || '') || /^[{\["]/.test(trimmed)) {
+  if (/json/i.test(contentType || '') || ['{', '[', '"'].some((prefix) => trimmed.startsWith(prefix))) {
     try {
       providerText = JSON.parse(trimmed);
     } catch (error) {

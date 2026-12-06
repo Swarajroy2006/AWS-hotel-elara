@@ -2,6 +2,7 @@
   "name": "hotel-elara",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "description": "Hotel Elara — Modern hotel booking and management web application",
   "workspaces": [
     "client",
@@ -14,9 +15,19 @@
     "start": "npm run start --prefix server",
     "build": "npm run build --prefix client",
     "preview": "npm run preview --prefix client",
-    "test": "npm run test --prefix server"
+    "test": "npm run test:server && npm run test:client",
+    "test:server": "npm run test --prefix server",
+    "test:client": "npm run test --prefix client",
+    "lint": "npm run lint --prefix client && npm run lint --prefix server",
+    "format": "prettier --write eslint.config.js .github/workflows/ci.yml",
+    "format:check": "prettier --check eslint.config.js .github/workflows/ci.yml"
   },
   "devDependencies": {
-    "concurrently": "^9.1.0"
+    "@eslint/js": "10.0.1",
+    "concurrently": "^9.1.0",
+    "eslint": "10.16.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.15.0",
+    "prettier": "3.10.2"
   }
 }

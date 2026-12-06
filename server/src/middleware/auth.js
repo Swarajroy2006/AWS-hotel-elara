@@ -1,5 +1,4 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { environment } from '../config/environment.js';
 import { authService } from '../services/auth-service.js';
 import { AppError } from '../utils/app-error.js';
 

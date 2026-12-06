@@ -41,13 +41,19 @@ Useful commands:
 ```powershell
 npm run test
 npm run build
+npm run lint
+npm run format:check
 npm run dev:server
 npm run dev:client
 npm start
 npm run preview
 ```
 
-Backend tests use Node's built-in test runner. There is no configured lint script.
+Backend tests use Node's built-in test runner; client tests use Vitest. ESLint checks both
+the client and server, and Prettier defines the formatting standard. Run `npm run format`
+to format supported files before committing. Pull requests are validated by the GitHub
+Actions `CI` status check, which installs dependencies, runs tests, builds the client,
+and lints both packages.
 
 ### Amazon SES email delivery
 
