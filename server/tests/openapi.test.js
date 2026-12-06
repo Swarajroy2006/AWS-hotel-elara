@@ -48,9 +48,8 @@ test("OpenAPI document has valid version, operations, responses, and local refer
     "/bookings",
     "/bookings/{bookingId}",
     "/bookings/{bookingId}/retry-payment",
-    "/bookings/{bookingId}/verify-payment",
+    "/bookings/{bookingId}/simulate-payment",
     "/bookings/{bookingId}/cancel",
-    "/webhooks/razorpay",
     "/admin/dashboard",
     "/admin/rooms",
     "/admin/rooms/{roomId}",
@@ -61,6 +60,8 @@ test("OpenAPI document has valid version, operations, responses, and local refer
   for (const path of requiredPaths) {
     assert.ok(contract.paths[path], `Missing API path ${path}`);
   }
+  assert.equal(contract.paths["/bookings/{bookingId}/verify-payment"], undefined);
+  assert.equal(contract.paths["/webhooks/razorpay"], undefined);
 
   const methods = new Set(["get", "post", "put", "patch", "delete"]);
   for (const [path, pathItem] of Object.entries(contract.paths)) {
@@ -96,9 +97,14 @@ test("contract documents auth, errors, booking lifecycle, and unpaginated list b
   assert.deepEqual(contract.components.schemas.Booking.properties.paymentStatus.enum, [
     "CREATED",
     "FAILED",
-    "CAPTURED",
+    "SIMULATED",
     "EXPIRED",
+    "CAPTURED",
   ]);
+  assert.deepEqual(
+    contract.components.schemas.SimulatedPaymentRequest.properties.outcome.enum,
+    ["success", "failure"],
+  );
 
   const guestBookings = contract.paths["/bookings"].get;
   assert.match(guestBookings.description, /caps this response at 100/);

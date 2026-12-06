@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { BedDouble, CalendarCheck, CircleDollarSign, Users } from 'lucide-react';
 import Button from '../../components/common/Button.jsx';
+import AdminTestPaymentPanel from './AdminTestPaymentPanel.jsx';
 import { ROUTES } from '../../constants/routes.js';
 import {
   deleteAdminRoomImage,
@@ -57,7 +58,9 @@ function Stat({ icon: Icon, label, value, note }) {
 function AdminDashboardPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedView = searchParams.get('view');
-  const view = ['rooms', 'bookings'].includes(requestedView) ? requestedView : 'overview';
+  const view = ['rooms', 'bookings', 'payments'].includes(requestedView)
+    ? requestedView
+    : 'overview';
   const [stats, setStats] = useState(null);
   const [rooms, setRooms] = useState([]);
   const [bookings, setBookings] = useState([]);
@@ -112,8 +115,8 @@ function AdminDashboardPage() {
   }, [loadOverview]);
 
   useEffect(() => {
-    loadBookings();
-  }, [loadBookings]);
+    if (view === 'bookings') loadBookings();
+  }, [loadBookings, view]);
 
   const openNewRoom = () => {
     setEditingRoom(null);
@@ -246,6 +249,7 @@ function AdminDashboardPage() {
           ['overview', 'Overview'],
           ['rooms', 'Rooms'],
           ['bookings', 'Bookings'],
+          ['payments', 'Test payments'],
         ].map(([value, label]) => (
           <button
             key={value}
@@ -286,8 +290,8 @@ function AdminDashboardPage() {
             <Stat
               icon={CircleDollarSign}
               label="Payments"
-              value={stats?.paymentConfigured ? 'Test mode' : 'Setup required'}
-              note="Test-only · no real charges"
+              value={stats?.paymentSimulationEnabled ? 'Demo mode' : 'Unavailable'}
+              note="No money is collected"
             />
           </div>
 
@@ -314,7 +318,7 @@ function AdminDashboardPage() {
                         {booking.guest?.firstName} {booking.guest?.lastName} · {dateLabel(booking.checkIn)} – {dateLabel(booking.checkOut)}
                       </p>
                       <p className="mt-1 text-xs text-elara-muted">
-                        Payment: {booking.paymentStatus?.toLowerCase() || 'not applicable'} · Test Mode
+                        Payment: {booking.paymentStatus?.toLowerCase() || 'not applicable'} · demo only
                       </p>
                     </div>
                     <span className="text-sm text-elara-forest">{booking.status.toLowerCase()}</span>
@@ -486,13 +490,15 @@ function AdminDashboardPage() {
             </section>
           )}
         </section>
+      ) : view === 'payments' ? (
+        <AdminTestPaymentPanel
+        />
       ) : (
         <section className="space-y-5">
           <div>
             <h2 className="font-display text-3xl text-elara-dark">Booking management</h2>
             <p className="mt-1 text-sm text-elara-muted">
-              Razorpay Standard Checkout is restricted to Test Mode. No real charges can be made.
-              {!stats?.paymentConfigured && ' Add test credentials on the server to enable checkout.'}
+              Guest payments are simulated. No real funds are collected.
             </p>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -533,7 +539,7 @@ function AdminDashboardPage() {
                       <p className="mt-1 text-xs uppercase tracking-wide text-elara-forest">{booking.status.toLowerCase()}</p>
                       {booking.paymentStatus && (
                         <p className="mt-1 text-xs text-elara-muted">
-                          Payment: {booking.paymentStatus.toLowerCase()} · Test Mode
+                          Payment: {booking.paymentStatus.toLowerCase()} · demo only
                         </p>
                       )}
                     </div>

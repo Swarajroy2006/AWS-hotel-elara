@@ -16,6 +16,14 @@ test("health and public room endpoints return live in-memory repository data", a
   assert.equal(health.status, 200);
   assert.equal((await health.json()).status, "ok");
 
+  const liveHealth = await fetch(`${baseUrl}/health/live`);
+  assert.equal(liveHealth.status, 200);
+  assert.equal((await liveHealth.json()).status, "ok");
+
+  const readyHealth = await fetch(`${baseUrl}/health/ready`);
+  assert.equal(readyHealth.status, 200);
+  assert.equal((await readyHealth.json()).status, "ready");
+
   const rooms = await fetch(`${baseUrl}/rooms`);
   const roomBody = await rooms.json();
   assert.equal(rooms.status, 200);
@@ -41,6 +49,7 @@ test("health and public room endpoints return live in-memory repository data", a
     ["DELETE", "/admin/rooms/test-room/images"],
     ["GET", "/admin/bookings"],
     ["PATCH", "/admin/bookings/test-booking/status"],
+    ["POST", "/bookings/test-booking/simulate-payment"],
   ];
 
   for (const [method, path] of adminEndpoints) {

@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useNavigate, useSearchParams } from 'react-route
 import {
   BedDouble,
   CalendarCheck,
+  CircleDollarSign,
   Globe,
   LayoutDashboard,
   LogOut,
@@ -21,6 +22,7 @@ const ADMIN_NAV_ITEMS = [
   { label: 'Overview', icon: LayoutDashboard, view: 'overview' },
   { label: 'Rooms & suites', icon: BedDouble, view: 'rooms' },
   { label: 'Bookings', icon: CalendarCheck, view: 'bookings' },
+  { label: 'Test payments', icon: CircleDollarSign, view: 'payments' },
 ];
 
 function AdminLayout({ children }) {

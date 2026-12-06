@@ -3,8 +3,6 @@ import { environment } from '../config/environment.js';
 import { AppError } from '../utils/app-error.js';
 import { getNights } from '../utils/dates.js';
 import { normalizeRoomPrice } from '../utils/currency.js';
-import { sendBookingConfirmation } from './email-service.js';
-import { razorpayService } from './razorpay-service.js';
 
 function nowValues(now) {
   const timestamp = now();
@@ -14,53 +12,14 @@ function nowValues(now) {
   };
 }
 
-function checkoutDetails(booking, paymentService, profile = {}) {
+function checkoutDetails(booking) {
   return {
-    keyId: paymentService.getCheckoutKeyId(),
-    orderId: booking.razorpayOrderId,
+    bookingId: booking.bookingId,
     amount: booking.paymentAmount,
     currency: booking.currency,
-    name: 'Hotel Elara',
-    description: `Stay at ${booking.roomName}`,
-    bookingId: booking.bookingId,
-    prefill: {
-      name: [profile.firstName, profile.lastName].filter(Boolean).join(' '),
-      email: profile.email || booking.guest?.email || '',
-      contact: profile.phoneNumber || '',
-    },
+    roomName: booking.roomName,
+    holdExpiresAt: booking.holdExpiresAt,
   };
-}
-
-function assertPaymentMatchesBooking(payment, booking, paymentId, orderId) {
-  if (
-    payment?.id !== paymentId ||
-    payment.order_id !== orderId ||
-    payment.amount !== booking.paymentAmount ||
-    payment.currency !== booking.currency
-  ) {
-    throw new AppError(409, 'The Razorpay payment does not match this booking.', 'PAYMENT_MISMATCH');
-  }
-}
-
-function paymentFailureCode(payment) {
-  return typeof payment?.error_code === 'string' && /^[A-Z0-9_]{1,64}$/.test(payment.error_code)
-    ? payment.error_code
-    : 'PAYMENT_FAILED';
-}
-
-async function notifySafely(sender, booking) {
-  try {
-    await sender({
-      to: booking.guest?.email,
-      firstName: booking.guest?.firstName,
-      booking,
-    });
-  } catch (error) {
-    console.warn('Booking confirmation email notification failed.', {
-      code: error?.code,
-      name: error?.name,
-    });
-  }
 }
 
 async function releaseExpiredHolds(repository, booking, nowEpoch) {
@@ -69,10 +28,7 @@ async function releaseExpiredHolds(repository, booking, nowEpoch) {
 }
 
 function assertHoldActive(booking, nowEpoch) {
-  if (
-    booking.status === 'EXPIRED' ||
-    booking.holdExpiresAtEpoch <= nowEpoch
-  ) {
+  if (booking.status === 'EXPIRED' || booking.holdExpiresAtEpoch <= nowEpoch) {
     throw new AppError(
       409,
       'The payment hold expired. The booking was not confirmed; choose the dates again.',
@@ -87,11 +43,7 @@ function assertHoldActive(booking, nowEpoch) {
 export async function createBooking(
   repository,
   { roomId, checkIn, checkOut, guests, userId, userSub, profile },
-  {
-    paymentService = razorpayService,
-    holdMinutes = environment.payment.holdMinutes,
-    now = Date.now,
-  } = {}
+  { holdMinutes = environment.booking.holdMinutes, now = Date.now } = {}
 ) {
   const nights = getNights(checkIn, checkOut);
   const storedRoom = await repository.getRoom(roomId);
@@ -116,12 +68,13 @@ export async function createBooking(
 
   const totalPrice = room.pricePerNight * nights.length;
   const paymentAmount = Math.round(totalPrice * 100);
-  if (!Number.isSafeInteger(paymentAmount) || paymentAmount < 100) {
-    throw new AppError(400, 'The room price cannot be processed as a Test Mode payment.', 'INVALID_PAYMENT_AMOUNT');
+  if (!Number.isSafeInteger(paymentAmount) || paymentAmount < 1) {
+    throw new AppError(400, 'The room price cannot be processed.', 'INVALID_PAYMENT_AMOUNT');
   }
   const bookingId = randomUUID();
   const booking = {
     bookingId,
+    paymentAttemptId: randomUUID(),
     userId: userId || userSub,
     guest: {
       email: profile?.email || '',
@@ -142,15 +95,8 @@ export async function createBooking(
     paymentStatus: 'CREATED',
     status: 'PENDING_PAYMENT',
   };
-  const receipt = `${bookingId.slice(0, 20)}-${randomUUID().replace(/-/g, '').slice(0, 16)}`;
-  const order = await paymentService.createOrder({
-    amount: paymentAmount,
-    currency: booking.currency,
-    receipt,
-    bookingId,
-  });
-  const persistedAt = nowValues(now);
-  nowEpoch = persistedAt.nowEpoch;
+
+  ({ nowEpoch } = nowValues(now));
   await repository.cleanupExpiredHolds(roomId, nights, nowEpoch);
   const latestReservations = await repository.getReservations(roomId, nights);
   if (latestReservations.some((reservation) => reservation.status === 'ACTIVE' || reservation.status === 'HELD')) {
@@ -158,24 +104,14 @@ export async function createBooking(
   }
   booking.holdExpiresAtEpoch = nowEpoch + holdMinutes * 60;
   booking.holdExpiresAt = new Date(booking.holdExpiresAtEpoch * 1000).toISOString();
-  booking.createdAt = persistedAt.nowIso;
-  booking.updatedAt = persistedAt.nowIso;
-  booking.razorpayOrderId = order.id;
-  booking.razorpayOrderIds = [order.id];
+  booking.createdAt = new Date(now()).toISOString();
+  booking.updatedAt = booking.createdAt;
 
   const created = await repository.createPendingBooking(booking, nights, nowEpoch);
-  return {
-    booking: created,
-    checkout: checkoutDetails(created, paymentService, profile),
-  };
+  return { booking: created, checkout: checkoutDetails(created) };
 }
 
-export async function retryBookingPayment(
-  repository,
-  bookingId,
-  userId,
-  { paymentService = razorpayService, now = Date.now } = {}
-) {
+export async function retryBookingPayment(repository, bookingId, userId, { now = Date.now } = {}) {
   let booking = await repository.getBooking(bookingId);
   if (!booking || (booking.userId || booking.userSub) !== userId) {
     throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
@@ -185,227 +121,75 @@ export async function retryBookingPayment(
   if (!booking) throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
   assertHoldActive(booking, nowEpoch);
 
-  if (booking.paymentStatus === 'CREATED' && booking.razorpayOrderId) {
-    return { booking, checkout: checkoutDetails(booking, paymentService, booking.guest) };
+  if (booking.paymentStatus === 'CREATED' && booking.paymentAttemptId) {
+    return { booking, checkout: checkoutDetails(booking) };
   }
   if (!['FAILED', 'CREATED'].includes(booking.paymentStatus)) {
     throw new AppError(409, 'This booking cannot be retried.', 'INVALID_BOOKING_TRANSITION');
   }
 
-  const receipt = `${bookingId.slice(0, 20)}-${randomUUID().replace(/-/g, '').slice(0, 16)}`;
-  const order = await paymentService.createOrder({
-    amount: booking.paymentAmount,
-    currency: booking.currency,
-    receipt,
-    bookingId,
-  });
+  const previousAttemptId = booking.paymentAttemptId;
   ({ nowEpoch } = nowValues(now));
-  booking = await repository.updatePaymentOrder(
+  booking = await repository.updatePaymentAttempt(
     bookingId,
-    order.id,
+    randomUUID(),
     nowEpoch,
-    booking.razorpayOrderId
+    previousAttemptId
   );
-  return { booking, checkout: checkoutDetails(booking, paymentService, booking.guest) };
+  return { booking, checkout: checkoutDetails(booking) };
 }
 
-export async function verifyBookingPayment(
+export async function simulateBookingPayment(
   repository,
   bookingId,
   userId,
-  { razorpay_order_id: orderId, razorpay_payment_id: paymentId, razorpay_signature: signature },
-  {
-    paymentService = razorpayService,
-    emailSender = sendBookingConfirmation,
-    now = Date.now,
-  } = {}
+  outcome,
+  { now = Date.now } = {}
 ) {
+  if (!['success', 'failure'].includes(outcome)) {
+    throw new AppError(400, 'Choose a valid demo payment outcome.', 'INVALID_PAYMENT_OUTCOME');
+  }
   let booking = await repository.getBooking(bookingId);
   if (!booking || (booking.userId || booking.userSub) !== userId) {
     throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
   }
-  if (booking.razorpayOrderId !== orderId) {
-    throw new AppError(409, 'The Razorpay order does not match this booking.', 'PAYMENT_MISMATCH');
+  if (outcome === 'success' && booking.status === 'CONFIRMED' && booking.paymentStatus === 'SIMULATED') {
+    return booking;
   }
-  if (!paymentService.verifyCheckoutSignature(orderId, paymentId, signature)) {
-    throw new AppError(400, 'Razorpay payment signature is invalid.', 'INVALID_PAYMENT_SIGNATURE');
-  }
-  const payment = await paymentService.fetchPayment(paymentId);
-  assertPaymentMatchesBooking(payment, booking, paymentId, orderId);
 
   const { nowEpoch, nowIso } = nowValues(now);
-  if (payment.status !== 'captured' || payment.captured !== true) {
-    if (payment.status === 'failed' && booking.status === 'PENDING_PAYMENT') {
-      await repository.cleanupExpiredHolds(booking.roomId, booking.nights, nowEpoch);
-      booking = await repository.getBooking(bookingId);
-      if (booking?.status === 'PENDING_PAYMENT' && booking.holdExpiresAtEpoch > nowEpoch) {
-        await repository.markPaymentFailed(bookingId, {
-          orderId,
-          paymentId,
-          failureCode: paymentFailureCode(payment),
-          nowEpoch,
-        });
-      }
-    }
-    throw new AppError(
-      409,
-      'Razorpay has not captured this payment. The booking remains unconfirmed.',
-      'PAYMENT_NOT_CAPTURED'
-    );
-  }
-
-  if (booking.status === 'CONFIRMED' && booking.razorpayPaymentId === paymentId) return booking;
   booking = await releaseExpiredHolds(repository, booking, nowEpoch);
   if (!booking) throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
-  if (booking.status === 'EXPIRED' || booking.status === 'CANCELLED') {
-    await repository.recordLatePaymentCapture(bookingId, { orderId, paymentId, capturedAt: nowIso });
-    throw new AppError(
-      409,
-      'The payment was captured after the room hold ended. The booking was not confirmed.',
-      'PAYMENT_HOLD_EXPIRED'
-    );
-  }
   assertHoldActive(booking, nowEpoch);
+  if (booking.paymentStatus !== 'CREATED') {
+    throw new AppError(409, 'Retry the demo payment before choosing an outcome.', 'INVALID_BOOKING_TRANSITION');
+  }
 
-  let result;
-  try {
-    result = await repository.confirmPendingBooking(bookingId, {
-      orderId,
-      paymentId,
+  if (outcome === 'failure') {
+    return repository.markPaymentFailed(bookingId, {
+      attemptId: booking.paymentAttemptId,
+      failureCode: 'DEMO_PAYMENT_FAILED',
       nowEpoch,
-      capturedAt: nowIso,
     });
+  }
+
+  try {
+    const result = await repository.confirmPendingBooking(bookingId, {
+      attemptId: booking.paymentAttemptId,
+      nowEpoch,
+      simulatedAt: nowIso,
+    });
+    return result.booking;
   } catch (error) {
     if (error.code !== 'BOOKING_CONFLICT') throw error;
     const latest = await repository.getBooking(bookingId);
-    if (latest?.status === 'CONFIRMED' && latest.razorpayPaymentId === paymentId) {
+    if (
+      latest?.status === 'CONFIRMED' &&
+      latest.paymentStatus === 'SIMULATED' &&
+      latest.paymentAttemptId === booking.paymentAttemptId
+    ) {
       return latest;
     }
     throw error;
   }
-  if (result.transitioned) await notifySafely(emailSender, result.booking);
-  return result.booking;
-}
-
-export async function processRazorpayWebhook(
-  repository,
-  eventId,
-  event,
-  { paymentService = razorpayService, emailSender = sendBookingConfirmation, now = Date.now } = {}
-) {
-  if (await repository.hasWebhookEvent(eventId)) return { duplicate: true, processed: false };
-
-  const eventType = event?.event;
-  if (!['payment.captured', 'payment.failed'].includes(eventType)) {
-    const recorded = await repository.recordWebhookEvent(eventId, {
-      eventId,
-      eventType: typeof eventType === 'string' ? eventType : 'unknown',
-      processedAt: new Date(now()).toISOString(),
-    });
-    return { duplicate: !recorded, processed: false };
-  }
-
-  const entity = event?.payload?.payment?.entity;
-  if (
-    !entity ||
-    typeof entity.id !== 'string' ||
-    typeof entity.order_id !== 'string' ||
-    !Number.isSafeInteger(entity.amount) ||
-    typeof entity.currency !== 'string'
-  ) {
-    throw new AppError(400, 'Razorpay webhook payment data is invalid.', 'INVALID_PAYMENT_WEBHOOK');
-  }
-  const booking = await repository.findBookingByOrderId(entity.order_id);
-  if (!booking) {
-    throw new AppError(
-      503,
-      'The booking for this Razorpay order is not available yet. Razorpay may retry this webhook.',
-      'PAYMENT_ORDER_NOT_FOUND'
-    );
-  }
-  if (
-    booking.razorpayOrderId !== entity.order_id ||
-    booking.paymentAmount !== entity.amount ||
-    booking.currency !== entity.currency
-  ) {
-    console.warn('Razorpay webhook did not match the stored booking.', { eventId, bookingId: booking.bookingId });
-    const recorded = await repository.recordWebhookEvent(eventId, {
-      eventId,
-      eventType,
-      bookingId: booking.bookingId,
-      processedAt: new Date(now()).toISOString(),
-    });
-    return { duplicate: !recorded, processed: false };
-  }
-
-  const payment = await paymentService.fetchPayment(entity.id);
-  try {
-    assertPaymentMatchesBooking(payment, booking, entity.id, entity.order_id);
-  } catch (error) {
-    if (error.code !== 'PAYMENT_MISMATCH') throw error;
-    console.warn('Razorpay API payment details did not match the stored booking.', {
-      eventId,
-      bookingId: booking.bookingId,
-    });
-    const recorded = await repository.recordWebhookEvent(eventId, {
-      eventId,
-      eventType,
-      bookingId: booking.bookingId,
-      paymentId: entity.id,
-      processedAt: new Date(now()).toISOString(),
-    });
-    return { duplicate: !recorded, processed: false };
-  }
-
-  const { nowEpoch, nowIso } = nowValues(now);
-  let processed = false;
-  if (payment.status === 'captured' && payment.captured === true) {
-    let current = await releaseExpiredHolds(repository, booking, nowEpoch);
-    if (current?.status === 'PENDING_PAYMENT' && current.holdExpiresAtEpoch > nowEpoch) {
-      const result = await repository.confirmPendingBooking(current.bookingId, {
-        orderId: entity.order_id,
-        paymentId: entity.id,
-        nowEpoch,
-        capturedAt: nowIso,
-      });
-      processed = true;
-      if (result.transitioned) await notifySafely(emailSender, result.booking);
-    } else if (['EXPIRED', 'CANCELLED'].includes(current?.status)) {
-      await repository.recordLatePaymentCapture(current.bookingId, {
-        orderId: entity.order_id,
-        paymentId: entity.id,
-        capturedAt: nowIso,
-      });
-    } else if (current?.status === 'CONFIRMED' && current.razorpayPaymentId === entity.id) {
-      processed = true;
-    }
-  } else if (
-    payment.status === 'failed' &&
-    eventType === 'payment.failed'
-  ) {
-    const current = await releaseExpiredHolds(repository, booking, nowEpoch);
-    if (current?.status === 'PENDING_PAYMENT' && current.holdExpiresAtEpoch > nowEpoch) {
-      try {
-        await repository.markPaymentFailed(current.bookingId, {
-          orderId: entity.order_id,
-          paymentId: entity.id,
-          failureCode: paymentFailureCode(payment),
-          nowEpoch,
-        });
-        processed = true;
-      } catch (error) {
-        if (error.code !== 'BOOKING_CONFLICT') throw error;
-      }
-    }
-  }
-
-  const recorded = await repository.recordWebhookEvent(eventId, {
-    eventId,
-    eventType,
-    bookingId: booking.bookingId,
-    orderId: entity.order_id,
-    paymentId: entity.id,
-    processedAt: nowIso,
-  });
-  return { duplicate: !recorded, processed };
 }
