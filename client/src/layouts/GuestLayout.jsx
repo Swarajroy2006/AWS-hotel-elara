@@ -28,9 +28,14 @@ export function GuestLayout({ children }) {
         <div className="elara-container flex min-h-20 flex-wrap items-center justify-between gap-4 py-4">
           <Link
             to={ROUTES.HOME}
-            className="font-display text-xl tracking-[0.16em] uppercase text-elara-dark"
+            className="flex items-center"
+            aria-label={`${HOTEL_INFO.name} Home`}
           >
-            {HOTEL_INFO.name}
+            <img
+              src={HOTEL_INFO.logo.wordmark}
+              alt="Hotel Elara, Salt Lake City, Kolkata"
+              className="h-auto w-36 object-contain"
+            />
           </Link>
 
           <nav aria-label="Guest account navigation" className="grid w-full grid-cols-2 gap-x-3 gap-y-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:gap-7">

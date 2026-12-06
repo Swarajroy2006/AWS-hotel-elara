@@ -46,7 +46,11 @@ function AdminLayout({ children }) {
       <div>
         <div className="flex h-20 items-center justify-between border-b border-elara-ivory/15 px-6">
           <Link to={ROUTES.HOME} className="flex flex-col">
-            <span className="font-display text-lg tracking-[0.16em] uppercase">{HOTEL_INFO.name}</span>
+            <img
+              src={HOTEL_INFO.logo.wordmark}
+              alt={`${HOTEL_INFO.name}, Salt Lake City, Kolkata`}
+              className="h-auto w-36 object-contain"
+            />
             <span className="font-ui text-[10px] uppercase tracking-[0.2em] text-elara-gold">
               Operations
             </span>

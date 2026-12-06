@@ -68,7 +68,7 @@ Export only permitted profile fields from the existing identity source into an o
 
 ## S3 image handling
 
-The API accepts one room image at a time through `POST /api/admin/rooms/:roomId/images` as multipart field `image`. Allowed MIME types are JPEG, PNG, WebP, and AVIF; the server checks file signatures and enforces `S3_UPLOAD_MAX_BYTES` (default 5 MiB). The API stores canonical S3 keys and asset metadata in the room record, and returns short-lived presigned read URLs. Public website images can be synced from `client/public/images` with `npm run assets:sync --prefix server`; the Vite switch remains off until the corresponding S3 version is uploaded. See [S3 asset storage setup](./s3-asset-storage-setup.md) for rollout, IAM, migration, and rollback steps. The API does not expose AWS credentials or public bucket access.
+The API accepts one room image at a time through `POST /api/admin/rooms/:roomId/images` as multipart field `image`. Allowed MIME types are JPEG, PNG, WebP, and AVIF; the server checks file signatures and enforces `S3_UPLOAD_MAX_BYTES` (default 5 MiB). The API stores canonical S3 keys and asset metadata in the room record, and returns short-lived presigned read URLs. Public website images can be synced from `client/src/assets/images` with `npm run assets:sync --prefix server`; the Vite switch remains off until the corresponding S3 version is uploaded. See [S3 asset storage setup](./s3-asset-storage-setup.md) for rollout, IAM, migration, and rollback steps. The API does not expose AWS credentials or public bucket access.
 
 If an S3 upload succeeds but DynamoDB metadata fails, the API attempts to delete the orphaned object. If cleanup also fails, it reports an explicit error and logs safe metadata for operator cleanup.
 

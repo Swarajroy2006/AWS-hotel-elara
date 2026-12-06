@@ -1,8 +1,14 @@
 import { BriefcaseBusiness, Mail } from 'lucide-react';
 import { ACADEMIC_PROJECT, INSTITUTIONS } from '../../constants/academicInfo.js';
-import { MEDIA_ASSETS } from '../../constants/media.js';
+import { HOTEL_INFO } from '../../constants/hotelInfo.js';
 import SectionHeader from '../../components/common/SectionHeader.jsx';
 import AssetImage from '../../components/common/AssetImage.jsx';
+import subhrajeetPhoto from '../../assets/images/members/Subhraajit Biswas.jpeg';
+import sonamPhoto from '../../assets/images/members/sonamkumari.jpeg';
+import suchismitaPhoto from '../../assets/images/members/Suchismita-Das.jpeg';
+import swarajPhoto from '../../assets/images/members/Swaraj-Roy.jpeg';
+import swornoPhoto from '../../assets/images/members/Sworno-Das.jpeg';
+import tirthankarPhoto from '../../assets/images/members/tirthankar.jpeg';
 
 const TEAM_MEMBERS = [
   {
@@ -10,7 +16,7 @@ const TEAM_MEMBERS = [
     role: 'Team Lead',
     rollNumber: '30942724031',
     email: '30942724031.bca@ticollage.org',
-    image: '/assets/members/Swaraj-Roy.jpeg',
+    image: swarajPhoto,
     portfolio: 'https://swaraj.ai.in/',
     linkedIn: 'https://www.linkedin.com/in/swarajroy2006/',
     github: 'https://github.com/Swarajroy2006',
@@ -21,7 +27,7 @@ const TEAM_MEMBERS = [
     rank: 2,
     rollNumber: '30942724049',
     email: '30942724049.bca@ticollage.org',
-    image: '/assets/members/Sworno-Das.jpeg',
+    image: swornoPhoto,
     portfolio: 'https://sworno.com/',
     linkedIn: 'https://linkedin.com/in/swornodas',
     github: 'https://github.com/SwornoDas',
@@ -31,7 +37,7 @@ const TEAM_MEMBERS = [
     role: 'Member',
     rollNumber: '30942724036',
     email: '30942724036.bca@ticollage.org',
-    image: '/assets/members/Suchismita-Das.jpeg',
+    image: suchismitaPhoto,
     portfolio: 'https://suchismita.xyz/',
     linkedIn: 'https://www.linkedin.com/in/suchismita-das-276698318/',
     github: 'https://github.com/Suchismita4Das',
@@ -41,7 +47,7 @@ const TEAM_MEMBERS = [
     role: 'Member',
     rollNumber: '30942724034',
     email: '30942724034.bca@ticollage.org',
-    image: '/assets/members/Subhraajit%20Biswas.jpeg',
+    image: subhrajeetPhoto,
     portfolio: 'https://subhuitech.xyz/',
     linkedIn: 'https://www.linkedin.com/in/subhrajeetbiswas/',
     github: 'https://github.com/subh-ui',
@@ -51,7 +57,7 @@ const TEAM_MEMBERS = [
     role: 'Member',
     rollNumber: '30942724053',
     email: '30942724053.bca@ticollage.org',
-    image: '/assets/members/tirthankar',
+    image: tirthankarPhoto,
     portfolio: 'https://tirthankar.xyz/',
     linkedIn: 'https://www.linkedin.com/in/tirthankar-narayan-basu-808633323/',
     github: 'https://github.com/TirthankarNarayanBasu',
@@ -61,7 +67,7 @@ const TEAM_MEMBERS = [
     role: 'Member',
     rollNumber: '30942724004',
     email: '30942724004.bca@ticollage.org',
-    image: '/assets/members/sonamkumari.jpeg',
+    image: sonamPhoto,
     portfolio: 'https://sonamkumari.xyz/',
     linkedIn: 'https://www.linkedin.com/in/sonam-kumari-2735883a4/',
     github: 'https://github.com/sonamk08',
@@ -143,17 +149,12 @@ function AboutPage() {
               <span aria-hidden="true">↗</span>
             </a>
           </div>
-          <div className="relative aspect-[4/3] overflow-hidden border border-elara-ivory/15 bg-elara-forest">
-            <AssetImage
-              src={MEDIA_ASSETS.aboutArchitecture}
-              alt="Illustrative architectural photography for the Hotel Elara student project"
-              className="h-full w-full object-cover opacity-85"
+          <div className="relative aspect-[4/3] overflow-hidden border border-elara-ivory/15 bg-[#00102b]">
+            <img
+              src={HOTEL_INFO.logo.scenic}
+              alt="Hotel Elara logo above a Kolkata lakeside skyline at night"
+              className="h-full w-full object-contain"
             />
-            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-elara-dark/90 to-transparent px-5 pb-5 pt-14 sm:px-7 sm:pb-7">
-              <p className="font-ui text-xs tracking-[0.12em] text-elara-ivory/85">
-                {ACADEMIC_PROJECT.type}
-              </p>
-            </div>
           </div>
         </div>
       </section>

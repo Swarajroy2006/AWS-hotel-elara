@@ -5,7 +5,7 @@ Hotel Elara is a React/Vite hotel website and Express API. Room discovery, booki
 ## Status and boundaries
 
 - The existing hotel pages, room discovery, availability, bookings, guest/admin dashboards, room management, and S3 image handling are preserved.
-- Local media continues to load from `client/public/images` by default. After S3 assets are uploaded, `VITE_USE_S3_ASSETS=true` switches website images to the private-bucket presign endpoint.
+- Local media is imported from `client/src/assets/images` and bundled by Vite. Existing room records using `/images/<filename>` remain supported. After S3 assets are uploaded, `VITE_USE_S3_ASSETS=true` switches website images to the private-bucket presign endpoint.
 - Local development can use a seeded in-memory repository. `DATA_STORE=memory` is for development/tests only and is rejected in production.
 - Production auth records, user profiles, OTP challenges, sessions, bookings, room inventory, and reservations use the existing DynamoDB single-table design.
 - Registration verifies email with a six-digit OTP delivered through Nodemailer SMTP. Mobile OTP is sent during registration only when `AUTH_REQUIRE_MOBILE_VERIFICATION=true`; IndiaHost remains available for mobile verification and the SMS test flow.

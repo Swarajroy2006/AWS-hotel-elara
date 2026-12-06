@@ -8,7 +8,7 @@ import { s3Client } from '../src/config/aws.config.js';
 import { publicAssetCategoryForFilename } from '../src/services/s3-service.js';
 
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
-const imagesDirectory = path.resolve(scriptDirectory, '../../client/public/images');
+const imagesDirectory = path.resolve(scriptDirectory, '../../client/src/assets/images');
 const contentTypes = new Map([
   ['.jpg', 'image/jpeg'],
   ['.jpeg', 'image/jpeg'],

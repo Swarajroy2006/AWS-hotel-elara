@@ -34,8 +34,12 @@ export function AuthLayout({ children }) {
           <p className="font-ui text-xs uppercase tracking-[0.2em] text-elara-gold">
             {adminMode ? 'Hotel Operations Access' : 'Guest Sanctuary Access'}
           </p>
-          <h1 className="font-display text-4xl leading-tight text-elara-ivory">
-            {HOTEL_INFO.name}
+          <h1>
+            <img
+              src={HOTEL_INFO.logo.wordmark}
+              alt="Hotel Elara, Salt Lake City, Kolkata"
+              className="h-auto w-56 object-contain"
+            />
           </h1>
           <p className="font-editorial italic text-xl text-elara-ivory/85">
             {HOTEL_INFO.tagline}
@@ -56,9 +60,14 @@ export function AuthLayout({ children }) {
         <div className="flex items-center justify-between lg:hidden">
           <Link
             to={ROUTES.HOME}
-            className="font-display text-lg tracking-[0.16em] uppercase text-elara-dark"
+            className="flex items-center"
+            aria-label={`${HOTEL_INFO.name} Home`}
           >
-            {HOTEL_INFO.name}
+            <img
+              src={HOTEL_INFO.logo.wordmark}
+              alt="Hotel Elara, Salt Lake City, Kolkata"
+              className="h-auto w-32 object-contain"
+            />
           </Link>
           <Link
             to={ROUTES.HOME}
