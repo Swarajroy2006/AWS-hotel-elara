@@ -19,6 +19,7 @@ import bookingRoutes from './routes/booking-routes.js';
 import adminRoutes from './routes/admin-routes.js';
 import assetRoutes from './routes/asset-routes.js';
 import { AppError } from './utils/app-error.js';
+import { errorFields, logger, requestId } from './utils/logger.js';
 
 export function createApp({
   repository = createRepository(),
@@ -34,6 +35,38 @@ export function createApp({
   app.locals.authService = authService;
   app.locals.testOtpService = testOtpService;
   app.locals.testEmailOtpService = testEmailOtpService;
+  app.locals.metrics = { requests: 0, errors: 0, byStatus: {}, totalLatencyMs: 0 };
+
+  app.use((request, response, next) => {
+    const startedAt = process.hrtime.bigint();
+    request.id = requestId(request);
+    response.setHeader('X-Request-Id', request.id);
+    response.on('finish', () => {
+      const latencyMs = Number(process.hrtime.bigint() - startedAt) / 1e6;
+      const metrics = request.app.locals.metrics;
+      metrics.requests += 1;
+      metrics.totalLatencyMs += latencyMs;
+      metrics.byStatus[response.statusCode] = (metrics.byStatus[response.statusCode] || 0) + 1;
+      if (response.statusCode >= 500) metrics.errors += 1;
+      logger.info('http.request', {
+        requestId: request.id,
+        method: request.method,
+        path: request.path,
+        status: response.statusCode,
+        latencyMs: Math.round(latencyMs * 100) / 100,
+      });
+      if (request.path.startsWith('/api/auth') || request.path.startsWith('/api/bookings')) {
+        logger.audit('security_or_booking.request', {
+          requestId: request.id,
+          area: request.path.startsWith('/api/auth') ? 'authentication' : 'booking',
+          action: `${request.method} ${request.path}`,
+          status: response.statusCode,
+          userId: request.user?.userId,
+        });
+      }
+    });
+    next();
+  });
 
   app.use(
     cors({
@@ -51,21 +84,26 @@ export function createApp({
   app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
   app.use('/api', requireTrustedOrigin);
-  app.use((request, response, next) => {
-    const startedAt = Date.now();
-    response.on('finish', () => {
-      console.info(`${request.method} ${response.statusCode} ${Date.now() - startedAt}ms`);
-    });
-    next();
+  app.get('/api/health/live', (_request, response) => response.json({ success: true, status: 'ok' }));
+  app.get('/api/health/ready', async (request, response) => {
+    const checks = {
+      application: { status: 'ok' },
+      dataStore: { status: 'unknown', type: environment.dataStore },
+      email: { status: environment.email.enabled ? 'configured' : 'disabled', provider: environment.email.provider },
+      s3: { status: environment.s3.bucketName ? 'configured' : 'not_configured' },
+      cloudinary: { status: environment.cloudinary.cloudName ? 'configured' : 'not_configured' },
+    };
+    try {
+      checks.dataStore.status = (await request.app.locals.repository.healthCheck?.()) === false ? 'unhealthy' : 'ok';
+    } catch (error) {
+      checks.dataStore = { status: 'unhealthy', type: environment.dataStore, ...errorFields(error) };
+    }
+    const ready = checks.dataStore.status === 'ok';
+    response.status(ready ? 200 : 503).json({ success: ready, status: ready ? 'ready' : 'not_ready', checks });
   });
-
-  app.get('/api/health', (_request, response) => {
-    response.json({
-      success: true,
-      status: 'ok',
-      dataStore: environment.dataStore,
-      emailEnabled: environment.email.enabled,
-    });
+  app.get('/api/health', async (request, response) => {
+    const live = { success: true, status: 'ok', dataStore: environment.dataStore, emailEnabled: environment.email.enabled };
+    response.json(live);
   });
   app.use('/api/auth', authRoutes);
   app.use('/api/test-otp', testOtpRoutes);
@@ -112,12 +150,7 @@ export function createApp({
       : 'An unexpected server error occurred. Please try again.';
     if (status >= 500) {
       const loggedError = error.cause || error;
-      console.error('Request failed.', {
-        name: loggedError.name,
-        code: loggedError.Code || loggedError.code,
-        httpStatusCode: loggedError.$metadata?.httpStatusCode,
-        requestId: loggedError.$metadata?.requestId,
-      });
+      logger.error('http.error', { requestId: _request.id, httpStatusCode: status, ...errorFields(loggedError) });
     }
     response.status(status).json({ success: false, error: { code, message } });
   });

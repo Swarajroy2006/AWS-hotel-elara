@@ -1,4 +1,5 @@
 import { environment, validateProductionEnvironment } from './config/environment.js';
+import { errorFields, logger } from './utils/logger.js';
 
 if (process.env.NODE_ENV !== 'test') {
   validateProductionEnvironment();
@@ -11,17 +12,14 @@ if (process.env.NODE_ENV !== 'test') {
       emailProviderStatus = 'verified';
     } catch (error) {
       emailProviderStatus = 'unavailable';
-      console.warn('Email provider startup verification failed.', {
-        code: error?.code,
-        name: error?.name,
-      });
+      logger.warn('email.provider_verification_failed', errorFields(error));
     }
   }
   const server = app.listen(environment.port, () => {
-    console.info(`Hotel Elara API listening on port ${environment.port} (${environment.nodeEnv}); email provider ${emailProviderStatus}`);
+    logger.info('server.started', { port: environment.port, environment: environment.nodeEnv, emailProviderStatus });
   });
   server.on('error', (error) => {
-    console.error('Hotel Elara API failed to start.', error);
+    logger.error('server.start_failed', errorFields(error));
     process.exitCode = 1;
   });
 }

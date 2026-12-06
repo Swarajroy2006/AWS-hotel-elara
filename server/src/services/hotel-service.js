@@ -16,6 +16,7 @@ import {
   sendBookingConfirmation,
   sendBookingStatusUpdate,
 } from './email-service.js';
+import { errorFields, logger } from '../utils/logger.js';
 
 const MAX_GUESTS = 12;
 
@@ -23,10 +24,7 @@ async function notifySafely(sender, message) {
   try {
     return await sender(message);
   } catch (error) {
-    console.warn('Booking email notification failed.', {
-      code: error?.code,
-      name: error?.name,
-    });
+    logger.warn('booking.email_notification_failed', errorFields(error));
     return null;
   }
 }
@@ -221,10 +219,10 @@ export async function addRoomImage(repository, roomId, file, uploadedBy) {
     try {
       await deleteRoomImage(image.key);
     } catch (cleanupError) {
-      console.error('Room image upload metadata failed and S3 cleanup also failed.', {
+      logger.error('asset.upload_metadata_and_cleanup_failed', {
         key: image.key,
-        metadataError,
-        cleanupError,
+        metadataError: errorFields(metadataError),
+        cleanupError: errorFields(cleanupError),
       });
       throw new AppError(
         500,
@@ -254,10 +252,9 @@ export async function removeRoomImage(repository, roomId, key) {
   try {
     await deleteRoomImage(key);
   } catch (error) {
-    console.error('Room image reference was removed, but the S3 object could not be deleted.', {
+    logger.error('asset.delete_failed_after_metadata_removal', {
       key,
-      code: error?.code,
-      name: error?.name,
+      ...errorFields(error),
     });
     throw error;
   }

@@ -28,6 +28,7 @@ import {
   uploadProfilePhoto,
 } from "../services/cloudinary-service.js";
 import { AppError } from "../utils/app-error.js";
+import { errorFields, logger } from "../utils/logger.js";
 
 const router = Router();
 const authLimiter = createRateLimiter({
@@ -438,8 +439,8 @@ router.post(
       try {
         await deleteProfilePhoto(uploaded);
       } catch (cleanupError) {
-        console.warn("New profile photo cleanup failed after metadata error.", {
-          code: cleanupError.code,
+        logger.warn("auth.profile_photo_cleanup_failed", {
+          ...errorFields(cleanupError),
           userId: request.user.userId,
         });
       }
@@ -449,8 +450,8 @@ router.post(
       if (existingUser.profilePhoto)
         await deleteProfilePhoto(existingUser.profilePhoto);
     } catch (cleanupError) {
-      console.warn("Previous profile photo cleanup failed.", {
-        code: cleanupError.code,
+      logger.warn("auth.previous_profile_photo_cleanup_failed", {
+        ...errorFields(cleanupError),
         userId: request.user.userId,
       });
     }
@@ -478,8 +479,8 @@ router.delete(
       if (existingUser.profilePhoto)
         await deleteProfilePhoto(existingUser.profilePhoto);
     } catch (error) {
-      console.warn("Profile photo cleanup failed after metadata removal.", {
-        code: error.code,
+      logger.warn("auth.profile_photo_cleanup_failed_after_metadata_removal", {
+        ...errorFields(error),
         userId: request.user.userId,
       });
     }
