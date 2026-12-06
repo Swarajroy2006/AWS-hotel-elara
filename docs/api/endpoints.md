@@ -2,64 +2,156 @@
 
 Base path: `/api`. Successful responses use `{ "success": true, ... }`; errors use `{ "success": false, "error": { "code", "message", "fields?" } }`. Validation errors are HTTP 400, unauthenticated calls are 401, missing admin role is 403, unavailable/conflicting reservations are 409, absent resources are 404, and unconfigured cloud services are 503. Internal exceptions and stack traces are not returned.
 
-Authentication uses opaque, HTTP-only same-site session cookies backed by DynamoDB. Authenticated state-changing requests require the session-bound `elara_csrf` cookie value in the `X-CSRF-Token` header and an allowed `Origin`. The browser never supplies trusted role claims.
+The machine-readable OpenAPI 3.1 contract is [openapi.json](openapi.json). Validate it with `npx --yes @redocly/cli lint docs/api/openapi.json`. The contract covers production routes; the conditional OTP delivery test routes below remain environment-gated.
+
+Authentication uses an opaque `elara_session` cookie backed by DynamoDB. It is `HttpOnly`, `SameSite=Strict`, scoped to `/api`, and `Secure` in production. The separate `elara_csrf` cookie is readable by the browser and scoped to `/`; for authenticated state-changing requests, send its value in `X-CSRF-Token`. All state-changing requests require an allowed `Origin`, including public login, registration, and logout requests. Roles are loaded from the server-side account record, never trusted from the browser.
+
+## Shared contract
+
+Example booking request:
+
+```json
+{
+  "roomId": "garden-suite",
+  "checkIn": "2027-06-10",
+  "checkOut": "2027-06-13",
+  "guests": 2
+}
+```
+
+Example booking response (`201 Created`):
+
+```json
+{
+  "success": true,
+  "booking": {
+    "bookingId": "booking-123",
+    "roomId": "garden-suite",
+    "checkIn": "2027-06-10",
+    "checkOut": "2027-06-13",
+    "nights": ["2027-06-10", "2027-06-11", "2027-06-12"],
+    "guestCount": 2,
+    "pricePerNight": 240,
+    "totalPrice": 720,
+    "currency": "USD",
+    "status": "CONFIRMED"
+  }
+}
+```
+
+Every error response has this shape; `fields` is present for Zod validation failures and contains dotted field paths:
+
+```json
+{
+  "success": false,
+  "error": {
+    "code": "VALIDATION_FAILED",
+    "message": "One or more fields are invalid.",
+    "fields": [
+      { "path": "checkIn", "message": "Check-in must be a future date." }
+    ]
+  }
+}
+```
+
+| HTTP status | Meaning                                                                              | Example codes                                                          |
+| ----------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
+| `400`       | Invalid body, query, date, or state value                                            | `VALIDATION_FAILED`, `INVALID_DATES`, `CHECK_IN_NOT_FUTURE`            |
+| `401`       | Missing, invalid, expired, or revoked session                                        | `AUTH_REQUIRED`, `INVALID_SESSION`                                     |
+| `403`       | Admin role, CSRF token, or Origin check failed                                       | `ADMIN_REQUIRED`, `CSRF_INVALID`, `CSRF_ORIGIN_DENIED`                 |
+| `404`       | Route or resource absent; another guest's booking is intentionally indistinguishable | `ROUTE_NOT_FOUND`, `ROOM_NOT_FOUND`, `BOOKING_NOT_FOUND`               |
+| `409`       | Reservation conflict or invalid state transition                                     | `ROOM_UNAVAILABLE`, `INVALID_BOOKING_TRANSITION`, `STAY_NOT_COMPLETED` |
+| `413`       | Upload exceeds configured size limit                                                 | `PHOTO_TOO_LARGE`, `IMAGE_TOO_LARGE`                                   |
+| `429`       | Rate limit exceeded                                                                  | `RATE_LIMITED`                                                         |
+| `500`       | Unexpected server failure; details are logged server-side only                       | `INTERNAL_ERROR`                                                       |
+| `503`       | Required cloud/provider service is unavailable                                       | Provider-specific `*_UNAVAILABLE` or delivery code                     |
+
+Validation constraints are enforced server-side:
+
+- JSON request bodies are limited to 1 MiB. Schemas marked strict reject unknown fields.
+- Email values are trimmed, validated, limited to 254 characters, and normalized to lowercase. Names are trimmed and limited to 1-80 characters.
+- Passwords are at most 128 characters and must contain at least three of lowercase, uppercase, number, or symbol.
+- OTP values are exactly six digits. OTP expiry, resend cooldowns, and attempt limits are server controlled.
+- Dates are real UTC calendar dates in `YYYY-MM-DD`; check-in must be after today, check-out must follow check-in, and a stay may not exceed 98 nights.
+- Booking `guests` is an integer from 1 to 12 and must also fit the selected room's capacity. Booking prices are always server-calculated.
+- Room fields have the limits in the OpenAPI schemas; notable limits include occupancy 1-12, up to 30 amenities and 40 features, and a positive nightly price no greater than 100,000.
+- Profile photos accept JPEG, PNG, WebP, or AVIF up to 5 MiB. Room-image uploads accept those formats and use the configured S3 upload size limit.
+
+## Booking states
+
+```mermaid
+stateDiagram-v2
+		[*] --> CONFIRMED: booking created and room-nights reserved
+		CONFIRMED --> CANCELLED: guest/admin before check-in
+		CONFIRMED --> COMPLETED: admin on/after check-out
+		CANCELLED --> [*]
+		COMPLETED --> [*]
+```
+
+There is no payment or pending-approval state. Cancelled and completed bookings are terminal; repeating a cancellation returns the existing cancelled booking.
+
+## Pagination and filtering
+
+There is no public page/cursor pagination today. `GET /rooms` returns all matching active rooms. Filters combine with AND semantics; repeated `amenities` values require every amenity to match. `checkIn` and `checkOut` must be supplied together, and matching occupied room-nights are excluded. Supported sort values are `featured`, `price-asc`, `price-desc`, and `size-desc`.
+
+`GET /bookings` returns the signed-in guest's bookings newest first, capped at 100; it accepts no filter or pagination parameters. `GET /admin/bookings` supports exact `status`, valid `YYYY-MM-DD` `from`/`to` bounds on check-in date, and case-insensitive substring `search` (trimmed, maximum 200 characters) across booking ID, guest email/name, and room name. Invalid status/date/search filters return `400`. Admin matches are returned newest first, with the current repository fetch capped at 10,000 bookings. Neither endpoint returns pagination metadata.
 
 ## Health and authentication
 
-| Method / URL | Access | Request | Result |
-|---|---|---|---|
-| `GET /health` | Public | — | API liveness and configured data-store mode; does not assert cloud connectivity |
-| `POST /auth/register` | Public, rate-limited | `{ firstName, lastName, email, phoneNumber, password }` | Creates a GUEST account and sends an email OTP; sends an SMS OTP only when `AUTH_REQUIRE_MOBILE_VERIFICATION=true` |
-| `POST /auth/register` | Public, rate-limited | `{ firstName, lastName, email?, phoneNumber?, primaryChannel?, password }` | Requires at least one contact; the primary contact is verified before activation. If both contacts are provided, `primaryChannel` selects `email` or `sms` (defaults to email when present) |
-| `POST /auth/verify-registration` | Public, rate-limited | `{ channel: "email" \| "sms", contact, code }` | Verifies the selected registration contact and activates eligible accounts |
-| `POST /auth/resend-registration-otp` | Public, rate-limited | `{ channel: "email" \| "sms", contact }` | Resends a registration code with generic public messaging |
-| `POST /auth/verify-email` (`/auth/confirm` alias) | Public, rate-limited | `{ email, code }` | Verifies and consumes the email OTP |
-| `POST /auth/verify-phone` (`/auth/verify-mobile` alias) | Public, rate-limited | `{ email, code }` | Verifies and consumes the mobile OTP |
-| `POST /auth/resend-email-otp` | Public, rate-limited | `{ email }` | Resends an email verification challenge with a generic response |
-| `POST /auth/resend-mobile-otp` | Public, rate-limited | `{ email }` | Resends a mobile verification challenge with a generic response |
-| `POST /auth/login` | Public, rate-limited | `{ identifier, password }` or legacy `{ email, password }` | Accepts a registered email or mobile number, verifies Argon2id password and account status, then sets HTTP-only session and CSRF cookies |
-| `POST /auth/admin-login` | Public, rate-limited | `{ email, password }` | Same foundation; only a DynamoDB account with role `ADMIN` can sign in |
-| `POST /auth/login/send-otp` | Public, rate-limited | `{ channel: "email" \| "sms", contact }` | Sends a short-lived sign-in code only to an active account's verified contact; response does not reveal account existence |
-| `POST /auth/login/verify-otp` | Public, rate-limited | `{ channel: "email" \| "sms", contact, code }` | Consumes the single-use login OTP and sets the standard session and CSRF cookies |
-| `POST /auth/refresh` | Authenticated session + CSRF | — | Rotates the opaque session and revokes the prior session |
-| `POST /auth/logout` | Public, allowed Origin | — | Revokes the presented session and clears cookies |
-| `POST /auth/forgot-password` | Public, rate-limited | Legacy `{ email }` or `{ channel: "email" \| "sms", contact }` | Starts recovery without disclosing whether the account exists; SMS recovery requires a verified number |
-| `POST /auth/reset-password` | Public, rate-limited | Legacy `{ email, code, newPassword }` or `{ channel, contact, code, newPassword }` | Consumes the purpose-bound recovery OTP, changes the password, and invalidates prior sessions |
-| `POST /auth/change-password` | Guest + CSRF | `{ currentPassword, newPassword }` | Changes password and invalidates prior sessions |
-| `POST /auth/bootstrap-admin` | Public, one-time bootstrap token | `{ email, token }` | Promotes one verified active account to the initial ADMIN |
-| `GET /auth/me` | Optional session | — | `{ authenticated, profile, isAdmin }` |
-| `PATCH /auth/me` | Guest + CSRF | `{ firstName?, lastName? }` | Updates profile fields only; role and contacts cannot be changed here |
-| `POST /auth/me/profile-photo` | Guest/admin + CSRF, rate-limited | Multipart field `photo` | Validates a JPEG/PNG/WebP/AVIF up to 5 MB, stores it as an authenticated Cloudinary asset, and replaces the prior photo safely |
-| `DELETE /auth/me/profile-photo` | Guest/admin + CSRF, rate-limited | — | Removes the current user's photo reference and corresponding authenticated Cloudinary asset |
-| `POST /auth/me/change-email` / `POST /auth/me/change-phone` | Guest + CSRF | New `email` or `phoneNumber`, plus `currentPassword` | Reauthenticates with the current password and sends a verification challenge to the new contact; also supports adding a missing contact |
-| `POST /auth/me/verify-email-change` / `POST /auth/me/verify-phone-change` | Guest + CSRF | `{ code }` | Verifies the new contact and atomically swaps its unique-contact lock |
+| Method / URL                                                              | Access                           | Request                                                                            | Result                                                                                                                                                                                      |
+| ------------------------------------------------------------------------- | -------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health`                                                             | Public                           | —                                                                                  | API liveness and configured data-store mode; does not assert cloud connectivity                                                                                                             |
+| `POST /auth/register`                                                     | Public, rate-limited             | `{ firstName, lastName, email, phoneNumber, password }`                            | Creates a GUEST account and sends an email OTP; sends an SMS OTP only when `AUTH_REQUIRE_MOBILE_VERIFICATION=true`                                                                          |
+| `POST /auth/register`                                                     | Public, rate-limited             | `{ firstName, lastName, email?, phoneNumber?, primaryChannel?, password }`         | Requires at least one contact; the primary contact is verified before activation. If both contacts are provided, `primaryChannel` selects `email` or `sms` (defaults to email when present) |
+| `POST /auth/verify-registration`                                          | Public, rate-limited             | `{ channel: "email" \| "sms", contact, code }`                                     | Verifies the selected registration contact and activates eligible accounts                                                                                                                  |
+| `POST /auth/resend-registration-otp`                                      | Public, rate-limited             | `{ channel: "email" \| "sms", contact }`                                           | Resends a registration code with generic public messaging                                                                                                                                   |
+| `POST /auth/verify-email` (`/auth/confirm` alias)                         | Public, rate-limited             | `{ email, code }`                                                                  | Verifies and consumes the email OTP                                                                                                                                                         |
+| `POST /auth/verify-phone` (`/auth/verify-mobile` alias)                   | Public, rate-limited             | `{ email, code }`                                                                  | Verifies and consumes the mobile OTP                                                                                                                                                        |
+| `POST /auth/resend-email-otp`                                             | Public, rate-limited             | `{ email }`                                                                        | Resends an email verification challenge with a generic response                                                                                                                             |
+| `POST /auth/resend-mobile-otp`                                            | Public, rate-limited             | `{ email }`                                                                        | Resends a mobile verification challenge with a generic response                                                                                                                             |
+| `POST /auth/login`                                                        | Public, rate-limited             | `{ identifier, password }` or legacy `{ email, password }`                         | Accepts a registered email or mobile number, verifies Argon2id password and account status, then sets HTTP-only session and CSRF cookies                                                    |
+| `POST /auth/admin-login`                                                  | Public, rate-limited             | `{ email, password }`                                                              | Same foundation; only a DynamoDB account with role `ADMIN` can sign in                                                                                                                      |
+| `POST /auth/login/send-otp`                                               | Public, rate-limited             | `{ channel: "email" \| "sms", contact }`                                           | Sends a short-lived sign-in code only to an active account's verified contact; response does not reveal account existence                                                                   |
+| `POST /auth/login/verify-otp`                                             | Public, rate-limited             | `{ channel: "email" \| "sms", contact, code }`                                     | Consumes the single-use login OTP and sets the standard session and CSRF cookies                                                                                                            |
+| `POST /auth/refresh`                                                      | Authenticated session + CSRF     | —                                                                                  | Rotates the opaque session and revokes the prior session                                                                                                                                    |
+| `POST /auth/logout`                                                       | Public, allowed Origin           | —                                                                                  | Revokes the presented session and clears cookies                                                                                                                                            |
+| `POST /auth/forgot-password`                                              | Public, rate-limited             | Legacy `{ email }` or `{ channel: "email" \| "sms", contact }`                     | Starts recovery without disclosing whether the account exists; SMS recovery requires a verified number                                                                                      |
+| `POST /auth/reset-password`                                               | Public, rate-limited             | Legacy `{ email, code, newPassword }` or `{ channel, contact, code, newPassword }` | Consumes the purpose-bound recovery OTP, changes the password, and invalidates prior sessions                                                                                               |
+| `POST /auth/change-password`                                              | Guest + CSRF                     | `{ currentPassword, newPassword }`                                                 | Changes password and invalidates prior sessions                                                                                                                                             |
+| `POST /auth/bootstrap-admin`                                              | Public, one-time bootstrap token | `{ email, token }`                                                                 | Promotes one verified active account to the initial ADMIN                                                                                                                                   |
+| `GET /auth/me`                                                            | Optional session                 | —                                                                                  | `{ authenticated, profile, isAdmin }`                                                                                                                                                       |
+| `PATCH /auth/me`                                                          | Guest + CSRF                     | `{ firstName?, lastName? }`                                                        | Updates profile fields only; role and contacts cannot be changed here                                                                                                                       |
+| `POST /auth/me/profile-photo`                                             | Guest/admin + CSRF, rate-limited | Multipart field `photo`                                                            | Validates a JPEG/PNG/WebP/AVIF up to 5 MB, stores it as an authenticated Cloudinary asset, and replaces the prior photo safely                                                              |
+| `DELETE /auth/me/profile-photo`                                           | Guest/admin + CSRF, rate-limited | —                                                                                  | Removes the current user's photo reference and corresponding authenticated Cloudinary asset                                                                                                 |
+| `POST /auth/me/change-email` / `POST /auth/me/change-phone`               | Guest + CSRF                     | New `email` or `phoneNumber`, plus `currentPassword`                               | Reauthenticates with the current password and sends a verification challenge to the new contact; also supports adding a missing contact                                                     |
+| `POST /auth/me/verify-email-change` / `POST /auth/me/verify-phone-change` | Guest + CSRF                     | `{ code }`                                                                         | Verifies the new contact and atomically swaps its unique-contact lock                                                                                                                       |
 
 ## SMS delivery test
 
 Both OTP test pages are enabled by default; set `INDIAHOST_OTP_TEST_PAGE_ENABLED=false` to disable them. `DATA_STORE=dynamodb` is required. In development, requests must originate from loopback. In production, the pages and endpoints require an authenticated administrator session. For SMS, use only numbers you control or have permission to test.
 
-| Method / URL | Access | Request | Result |
-|---|---|---|---|
-| `POST /test-otp/send` | Development loopback, or production administrator | `{ phoneNumber }` (10 Indian digits) | Sends a six-digit SMS OTP; resends after one minute, reusing the code for the first three minutes before issuing a replacement |
-| `POST /test-otp/verify` | Development loopback, or production administrator | `{ phoneNumber, code }` | Verifies and consumes the OTP; maximum five attempts |
+| Method / URL            | Access                                            | Request                              | Result                                                                                                                         |
+| ----------------------- | ------------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| `POST /test-otp/send`   | Development loopback, or production administrator | `{ phoneNumber }` (10 Indian digits) | Sends a six-digit SMS OTP; resends after one minute, reusing the code for the first three minutes before issuing a replacement |
+| `POST /test-otp/verify` | Development loopback, or production administrator | `{ phoneNumber, code }`              | Verifies and consumes the OTP; maximum five attempts                                                                           |
 
 ## Email delivery test
 
 `INDIAHOST_OTP_TEST_PAGE_ENABLED` also controls the email test page. `DATA_STORE=dynamodb` is required. In development, requests must originate from loopback. In production, the page and endpoints require an authenticated administrator session. Use only email addresses you control or have permission to test. Provider acceptance does not guarantee inbox placement; check the inbox and spam folder.
 
-| Method / URL | Access | Request | Result |
-|---|---|---|---|
-| `POST /test-email-otp/send` | Development loopback, or production administrator | `{ email }` | Sends a six-digit email OTP; resends after one minute, reusing the code for the first three minutes before issuing a replacement |
-| `POST /test-email-otp/verify` | Development loopback, or production administrator | `{ email, code }` | Verifies and consumes the OTP; maximum five attempts |
+| Method / URL                  | Access                                            | Request           | Result                                                                                                                           |
+| ----------------------------- | ------------------------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /test-email-otp/send`   | Development loopback, or production administrator | `{ email }`       | Sends a six-digit email OTP; resends after one minute, reusing the code for the first three minutes before issuing a replacement |
+| `POST /test-email-otp/verify` | Development loopback, or production administrator | `{ email, code }` | Verifies and consumes the OTP; maximum five attempts                                                                             |
 
 ## Public rooms
 
-| Method / URL | Access | Request | Result |
-|---|---|---|---|
-| `GET /rooms` | Public | Optional `category`, `guests`, `maxPrice`, `bedType`, repeated `amenities`, `sortBy`, and paired `checkIn`/`checkOut` | Active rooms; if dates are present, rooms with an occupied room-night are excluded |
-| `GET /rooms/:roomId` | Public | Path room ID | Active room and accessible image URLs |
-| `GET /rooms/:roomId/availability` | Public | Required `checkIn`, `checkOut`; optional `guests` | `{ available, checkIn, checkOut, nights }` or capacity-unavailable reason |
-| `GET /assets/public/:category/:version/:filename` | Public content only | Safe category, version, and filename path segments | Redirects to a fresh short-lived S3 GET URL for an object under the configured public prefix |
+| Method / URL                                      | Access              | Request                                                                                                               | Result                                                                                       |
+| ------------------------------------------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `GET /rooms`                                      | Public              | Optional `category`, `guests`, `maxPrice`, `bedType`, repeated `amenities`, `sortBy`, and paired `checkIn`/`checkOut` | Active rooms; if dates are present, rooms with an occupied room-night are excluded           |
+| `GET /rooms/:roomId`                              | Public              | Path room ID                                                                                                          | Active room and accessible image URLs                                                        |
+| `GET /rooms/:roomId/availability`                 | Public              | Required `checkIn`, `checkOut`; optional `guests`                                                                     | `{ available, checkIn, checkOut, nights }` or capacity-unavailable reason                    |
+| `GET /assets/public/:category/:version/:filename` | Public content only | Safe category, version, and filename path segments                                                                    | Redirects to a fresh short-lived S3 GET URL for an object under the configured public prefix |
 
 Dates must be valid UTC `YYYY-MM-DD`; check-in must be in the future, checkout later than check-in, and stay length is at most 98 nights.
 
@@ -67,31 +159,31 @@ Dates must be valid UTC `YYYY-MM-DD`; check-in must be in the future, checkout l
 
 All booking endpoints require a guest session. Booking request fields are `roomId`, `checkIn`, `checkOut`, and integer `guests`; client-supplied prices are ignored/rejected.
 
-| Method / URL | Access | Result |
-|---|---|---|
-| `POST /bookings` | Guest | Rechecks dates, room capacity and room-night keys; transactionally confirms the booking and returns a server-priced snapshot |
-| `GET /bookings` | Guest | Authenticated guest's booking history only |
-| `GET /bookings/:bookingId` | Owning guest | Booking detail; other guests receive 404 |
-| `POST /bookings/:bookingId/cancel` | Owning guest | Cancels an eligible future confirmed stay and releases room-night reservations idempotently |
+| Method / URL                       | Access       | Result                                                                                                                       |
+| ---------------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| `POST /bookings`                   | Guest        | Rechecks dates, room capacity and room-night keys; transactionally confirms the booking and returns a server-priced snapshot |
+| `GET /bookings`                    | Guest        | Authenticated guest's booking history only                                                                                   |
+| `GET /bookings/:bookingId`         | Owning guest | Booking detail; other guests receive 404                                                                                     |
+| `POST /bookings/:bookingId/cancel` | Owning guest | Cancels an eligible future confirmed stay and releases room-night reservations idempotently                                  |
 
 ## Admin
 
 All admin endpoints require an unexpired, non-revoked session and the account's server-loaded DynamoDB role to be `ADMIN`.
 
-| Method / URL | Request | Result |
-|---|---|---|
-| `GET /admin/dashboard` | — | Live room counts, booking counts/statuses, today's occupancy, recent bookings, payment capability flag |
-| `PATCH /admin/users/:userId/role` | `{ role: "GUEST" \| "ADMIN" }` | Changes another account's role; only verified active accounts can be promoted and role changes invalidate existing sessions |
-| `GET /admin/rooms` | — | All active and archived rooms |
-| `POST /admin/rooms` | Validated room fields | Creates active room |
-| `GET /admin/rooms/:roomId` | — | Room details including image metadata |
-| `PUT /admin/rooms/:roomId` | Complete validated room fields | Updates active room |
-| `DELETE /admin/rooms/:roomId` | — | Archives the room; booking/reservation history is retained |
-| `PATCH /admin/rooms/:roomId/status` | `{ status: "ACTIVE" \| "ARCHIVED" }` | Archives or restores a room without deleting its record |
-| `POST /admin/rooms/:roomId/images` | Multipart `image` | Validates and uploads JPEG/PNG/WebP/AVIF to S3, stores its key and metadata |
-| `DELETE /admin/rooms/:roomId/images` | `{ key }` | Removes an image attached to the named room |
-| `GET /admin/bookings` | Optional `status`, `from`, `to`, `search` | Search/filter booking and guest snapshots |
-| `PATCH /admin/bookings/:bookingId/status` | `{ status: "CANCELLED" \| "COMPLETED" }` | Cancels eligible future bookings or marks a checked-out booking completed |
+| Method / URL                              | Request                                   | Result                                                                                                                      |
+| ----------------------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `GET /admin/dashboard`                    | —                                         | Live room counts, booking counts/statuses, today's occupancy, recent bookings, payment capability flag                      |
+| `PATCH /admin/users/:userId/role`         | `{ role: "GUEST" \| "ADMIN" }`            | Changes another account's role; only verified active accounts can be promoted and role changes invalidate existing sessions |
+| `GET /admin/rooms`                        | —                                         | All active and archived rooms                                                                                               |
+| `POST /admin/rooms`                       | Validated room fields                     | Creates active room                                                                                                         |
+| `GET /admin/rooms/:roomId`                | —                                         | Room details including image metadata                                                                                       |
+| `PUT /admin/rooms/:roomId`                | Complete validated room fields            | Updates active room                                                                                                         |
+| `DELETE /admin/rooms/:roomId`             | —                                         | Archives the room; booking/reservation history is retained                                                                  |
+| `PATCH /admin/rooms/:roomId/status`       | `{ status: "ACTIVE" \| "ARCHIVED" }`      | Archives or restores a room without deleting its record                                                                     |
+| `POST /admin/rooms/:roomId/images`        | Multipart `image`                         | Validates and uploads JPEG/PNG/WebP/AVIF to S3, stores its key and metadata                                                 |
+| `DELETE /admin/rooms/:roomId/images`      | `{ key }`                                 | Removes an image attached to the named room                                                                                 |
+| `GET /admin/bookings`                     | Optional `status`, `from`, `to`, `search` | Search/filter booking and guest snapshots                                                                                   |
+| `PATCH /admin/bookings/:bookingId/status` | `{ status: "CANCELLED" \| "COMPLETED" }`  | Cancels eligible future bookings or marks a checked-out booking completed                                                   |
 
 No payment endpoint or payment integration exists. Admin transitions and booking rules are described in [the database schema](../database/schema.md).
 

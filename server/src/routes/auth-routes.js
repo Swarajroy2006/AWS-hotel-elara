@@ -1,8 +1,8 @@
-import { Router } from 'express';
-import rateLimit from 'express-rate-limit';
-import { optionalAuth, requireAuth } from '../middleware/auth.js';
-import { environment } from '../config/environment.js';
-import { asyncHandler } from '../utils/async-handler.js';
+import { Router } from "express";
+import { createRateLimiter } from "../utils/rate-limit.js";
+import { optionalAuth, requireAuth } from "../middleware/auth.js";
+import { environment } from "../config/environment.js";
+import { asyncHandler } from "../utils/async-handler.js";
 import {
   changePasswordSchema,
   emailPasswordSchema,
@@ -19,29 +19,33 @@ import {
   verifyCodeSchema,
   verifyCodeOnlySchema,
   bootstrapAdminSchema,
-} from '../validators/schemas.js';
-import { safeUser } from '../services/auth-service.js';
-import multer from 'multer';
-import { deleteProfilePhoto, privateProfilePhotoUrl, uploadProfilePhoto } from '../services/cloudinary-service.js';
-import { AppError } from '../utils/app-error.js';
+} from "../validators/schemas.js";
+import { safeUser } from "../services/auth-service.js";
+import multer from "multer";
+import {
+  deleteProfilePhoto,
+  privateProfilePhotoUrl,
+  uploadProfilePhoto,
+} from "../services/cloudinary-service.js";
+import { AppError } from "../utils/app-error.js";
 
 const router = Router();
-const authLimiter = rateLimit({
+const authLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   limit: 10,
-  standardHeaders: 'draft-8',
+  standardHeaders: "draft-8",
   legacyHeaders: false,
 });
-const otpLimiter = rateLimit({
+const otpLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   limit: 8,
-  standardHeaders: 'draft-8',
+  standardHeaders: "draft-8",
   legacyHeaders: false,
 });
-const profilePhotoLimiter = rateLimit({
+const profilePhotoLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   limit: 8,
-  standardHeaders: 'draft-8',
+  standardHeaders: "draft-8",
   legacyHeaders: false,
 });
 const profilePhotoUpload = multer({
@@ -50,58 +54,90 @@ const profilePhotoUpload = multer({
 });
 
 export function validateProfilePhoto(file) {
-  if (!file?.buffer?.length) throw new AppError(400, 'Choose a profile photo to upload.', 'PHOTO_REQUIRED');
-  if (file.buffer.length > 5 * 1024 * 1024) throw new AppError(413, 'Profile photos must be 5 MB or smaller.', 'PHOTO_TOO_LARGE');
-  const allowed = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/avif']);
-  if (!allowed.has(file.mimetype)) throw new AppError(400, 'Use a JPEG, PNG, WebP, or AVIF image.', 'PHOTO_TYPE_INVALID');
+  if (!file?.buffer?.length)
+    throw new AppError(
+      400,
+      "Choose a profile photo to upload.",
+      "PHOTO_REQUIRED",
+    );
+  if (file.buffer.length > 5 * 1024 * 1024)
+    throw new AppError(
+      413,
+      "Profile photos must be 5 MB or smaller.",
+      "PHOTO_TOO_LARGE",
+    );
+  const allowed = new Set([
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/avif",
+  ]);
+  if (!allowed.has(file.mimetype))
+    throw new AppError(
+      400,
+      "Use a JPEG, PNG, WebP, or AVIF image.",
+      "PHOTO_TYPE_INVALID",
+    );
   const bytes = file.buffer;
-  const valid = file.mimetype === 'image/jpeg'
-    ? bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
-    : file.mimetype === 'image/png'
-      ? bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
-      : file.mimetype === 'image/webp'
-        ? bytes.subarray(0, 4).toString() === 'RIFF' && bytes.subarray(8, 12).toString() === 'WEBP'
-        : bytes.subarray(4, 12).toString() === 'ftypavif' || bytes.subarray(4, 12).toString() === 'ftypavis';
-  if (!valid) throw new AppError(400, 'The image contents do not match its file type.', 'PHOTO_SIGNATURE_INVALID');
+  const valid =
+    file.mimetype === "image/jpeg"
+      ? bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+      : file.mimetype === "image/png"
+        ? bytes
+            .subarray(0, 8)
+            .equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+        : file.mimetype === "image/webp"
+          ? bytes.subarray(0, 4).toString() === "RIFF" &&
+            bytes.subarray(8, 12).toString() === "WEBP"
+          : bytes.subarray(4, 12).toString() === "ftypavif" ||
+            bytes.subarray(4, 12).toString() === "ftypavis";
+  if (!valid)
+    throw new AppError(
+      400,
+      "The image contents do not match its file type.",
+      "PHOTO_SIGNATURE_INVALID",
+    );
 }
 
 async function currentProfile(request) {
   const user = await authRepository(request).getUserById(request.user.userId);
-  return safeUser(user, { profilePhotoUrl: privateProfilePhotoUrl(user?.profilePhoto) });
+  return safeUser(user, {
+    profilePhotoUrl: privateProfilePhotoUrl(user?.profilePhoto),
+  });
 }
 
 const sessionCookieOptions = (maxAge) => ({
   httpOnly: true,
-  secure: environment.nodeEnv === 'production',
-  sameSite: 'strict',
-  path: '/api',
+  secure: environment.nodeEnv === "production",
+  sameSite: "strict",
+  path: "/api",
   ...(maxAge ? { maxAge } : {}),
 });
 
 const csrfCookieOptions = (maxAge) => ({
   httpOnly: false,
-  secure: environment.nodeEnv === 'production',
-  sameSite: 'strict',
-  path: '/',
+  secure: environment.nodeEnv === "production",
+  sameSite: "strict",
+  path: "/",
   ...(maxAge ? { maxAge } : {}),
 });
 
 function setSessionCookies(response, session) {
   response.cookie(
-    'elara_session',
+    "elara_session",
     session.token,
-    sessionCookieOptions(environment.auth.sessionTtlSeconds * 1000)
+    sessionCookieOptions(environment.auth.sessionTtlSeconds * 1000),
   );
   response.cookie(
-    'elara_csrf',
+    "elara_csrf",
     session.csrfToken,
-    csrfCookieOptions(environment.auth.sessionTtlSeconds * 1000)
+    csrfCookieOptions(environment.auth.sessionTtlSeconds * 1000),
   );
 }
 
 function clearSessionCookies(response) {
-  response.clearCookie('elara_session', sessionCookieOptions());
-  response.clearCookie('elara_csrf', csrfCookieOptions());
+  response.clearCookie("elara_session", sessionCookieOptions());
+  response.clearCookie("elara_csrf", csrfCookieOptions());
 }
 
 function authService(request) {
@@ -113,88 +149,100 @@ function authRepository(request) {
 }
 
 function userAgent(request) {
-  return request.get('user-agent') || '';
+  return request.get("user-agent") || "";
 }
 
 async function verifyEmail(request, response) {
   const result = await authService(request).verifyEmail(
     authRepository(request),
-    verifyCodeSchema.parse(request.body)
+    verifyCodeSchema.parse(request.body),
   );
-  response.json({ success: true, message: 'Your email address is verified.', profile: result });
+  response.json({
+    success: true,
+    message: "Your email address is verified.",
+    profile: result,
+  });
 }
 
 async function verifyPhone(request, response) {
   const result = await authService(request).verifyPhone(
     authRepository(request),
-    verifyCodeSchema.parse(request.body)
+    verifyCodeSchema.parse(request.body),
   );
-  response.json({ success: true, message: 'Your mobile number is verified.', profile: result });
+  response.json({
+    success: true,
+    message: "Your mobile number is verified.",
+    profile: result,
+  });
 }
 
 router.post(
-  '/register',
+  "/register",
   authLimiter,
   asyncHandler(async (request, response) => {
     const result = await authService(request).register(
       authRepository(request),
-      registerSchema.parse(request.body)
+      registerSchema.parse(request.body),
     );
     response.status(201).json({ success: true, ...result });
-  })
+  }),
 );
 
-router.post('/verify-email', otpLimiter, asyncHandler(verifyEmail));
-router.post('/confirm', otpLimiter, asyncHandler(verifyEmail));
-router.post('/verify-phone', otpLimiter, asyncHandler(verifyPhone));
-router.post('/verify-mobile', otpLimiter, asyncHandler(verifyPhone));
+router.post("/verify-email", otpLimiter, asyncHandler(verifyEmail));
+router.post("/confirm", otpLimiter, asyncHandler(verifyEmail));
+router.post("/verify-phone", otpLimiter, asyncHandler(verifyPhone));
+router.post("/verify-mobile", otpLimiter, asyncHandler(verifyPhone));
 
 router.post(
-  '/verify-registration',
+  "/verify-registration",
   otpLimiter,
   asyncHandler(async (request, response) => {
     const result = await authService(request).verifyRegistration(
       authRepository(request),
-      registrationOtpSchema.parse(request.body)
+      registrationOtpSchema.parse(request.body),
     );
-    response.json({ success: true, message: 'Your registration contact is verified.', profile: result });
-  })
+    response.json({
+      success: true,
+      message: "Your registration contact is verified.",
+      profile: result,
+    });
+  }),
 );
 
 router.post(
-  '/resend-registration-otp',
+  "/resend-registration-otp",
   otpLimiter,
   asyncHandler(async (request, response) => {
     const result = await authService(request).resendVerification(
       authRepository(request),
-      loginOtpSendSchema.parse(request.body)
+      loginOtpSendSchema.parse(request.body),
     );
     response.json({ success: true, ...result });
-  })
+  }),
 );
 
 router.post(
-  '/resend-email-otp',
+  "/resend-email-otp",
   otpLimiter,
   asyncHandler(async (request, response) => {
     const result = await authService(request).resendVerification(
       authRepository(request),
-      { ...emailSchema.parse(request.body), channel: 'email' }
+      { ...emailSchema.parse(request.body), channel: "email" },
     );
     response.json({ success: true, ...result });
-  })
+  }),
 );
 
 router.post(
-  '/resend-mobile-otp',
+  "/resend-mobile-otp",
   otpLimiter,
   asyncHandler(async (request, response) => {
     const result = await authService(request).resendVerification(
       authRepository(request),
-      { ...emailSchema.parse(request.body), channel: 'sms' }
+      { ...emailSchema.parse(request.body), channel: "sms" },
     );
     response.json({ success: true, ...result });
-  })
+  }),
 );
 
 async function signIn(request, response, admin) {
@@ -204,35 +252,43 @@ async function signIn(request, response, admin) {
     {
       admin,
       userAgent: userAgent(request),
-      priorToken: request.cookies?.elara_session || '',
-    }
+      priorToken: request.cookies?.elara_session || "",
+    },
   );
   setSessionCookies(response, session);
   response.json({
     success: true,
-    message: admin ? 'Administrator signed in.' : 'Signed in.',
+    message: admin ? "Administrator signed in." : "Signed in.",
     profile: session.user,
-    isAdmin: session.role === 'ADMIN',
+    isAdmin: session.role === "ADMIN",
   });
 }
 
-router.post('/login', authLimiter, asyncHandler((request, response) => signIn(request, response, false)));
-router.post('/admin-login', authLimiter, asyncHandler((request, response) => signIn(request, response, true)));
+router.post(
+  "/login",
+  authLimiter,
+  asyncHandler((request, response) => signIn(request, response, false)),
+);
+router.post(
+  "/admin-login",
+  authLimiter,
+  asyncHandler((request, response) => signIn(request, response, true)),
+);
 
 router.post(
-  '/login/send-otp',
+  "/login/send-otp",
   otpLimiter,
   asyncHandler(async (request, response) => {
     const result = await authService(request).sendLoginOtp(
       authRepository(request),
-      loginOtpSendSchema.parse(request.body)
+      loginOtpSendSchema.parse(request.body),
     );
     response.json({ success: true, ...result });
-  })
+  }),
 );
 
 router.post(
-  '/login/verify-otp',
+  "/login/verify-otp",
   otpLimiter,
   asyncHandler(async (request, response) => {
     const session = await authService(request).verifyLoginOtp(
@@ -240,197 +296,250 @@ router.post(
       loginOtpVerifySchema.parse(request.body),
       {
         userAgent: userAgent(request),
-        priorToken: request.cookies?.elara_session || '',
-      }
+        priorToken: request.cookies?.elara_session || "",
+      },
     );
     setSessionCookies(response, session);
     response.json({
       success: true,
-      message: 'Signed in.',
+      message: "Signed in.",
       profile: session.user,
-      isAdmin: session.role === 'ADMIN',
+      isAdmin: session.role === "ADMIN",
     });
-  })
+  }),
 );
 
 router.post(
-  '/refresh',
+  "/refresh",
   requireAuth,
   asyncHandler(async (request, response) => {
     const session = await authService(request).rotateSession(
       authRepository(request),
       request.user,
       request.sessionTokenHash,
-      userAgent(request)
+      userAgent(request),
     );
     setSessionCookies(response, session);
-    response.json({ success: true, message: 'Session rotated.' });
-  })
+    response.json({ success: true, message: "Session rotated." });
+  }),
 );
 
 router.post(
-  '/logout',
+  "/logout",
   asyncHandler(async (request, response) => {
     await authService(request).revokeSession(
       authRepository(request),
-      request.cookies?.elara_session
+      request.cookies?.elara_session,
     );
     clearSessionCookies(response);
     response.status(204).end();
-  })
+  }),
 );
 
 router.post(
-  '/forgot-password',
+  "/forgot-password",
   authLimiter,
   asyncHandler(async (request, response) => {
     const result = await authService(request).startPasswordReset(
       authRepository(request),
-      passwordResetStartSchema.parse(request.body)
+      passwordResetStartSchema.parse(request.body),
     );
     response.json({ success: true, ...result });
-  })
+  }),
 );
 
 router.post(
-  '/reset-password',
+  "/reset-password",
   otpLimiter,
   asyncHandler(async (request, response) => {
     const result = await authService(request).finishPasswordReset(
       authRepository(request),
-      resetPasswordSchema.parse(request.body)
+      resetPasswordSchema.parse(request.body),
     );
     response.json({ success: true, ...result });
-  })
+  }),
 );
 
 router.post(
-  '/change-password',
+  "/change-password",
   requireAuth,
   asyncHandler(async (request, response) => {
     const result = await authService(request).changePassword(
       authRepository(request),
       request.user,
-      changePasswordSchema.parse(request.body)
+      changePasswordSchema.parse(request.body),
     );
     clearSessionCookies(response);
     response.json({ success: true, ...result });
-  })
+  }),
 );
 
 router.post(
-  '/bootstrap-admin',
+  "/bootstrap-admin",
   authLimiter,
   asyncHandler(async (request, response) => {
     const result = await authService(request).bootstrapAdmin(
       authRepository(request),
-      bootstrapAdminSchema.parse(request.body)
+      bootstrapAdminSchema.parse(request.body),
     );
-    response.json({ success: true, message: 'The first administrator has been provisioned.', profile: result });
-  })
+    response.json({
+      success: true,
+      message: "The first administrator has been provisioned.",
+      profile: result,
+    });
+  }),
 );
 
 router.get(
-  '/me',
+  "/me",
   optionalAuth,
   asyncHandler(async (request, response) => {
     if (!request.user) {
-      response.json({ success: true, authenticated: false, profile: null, isAdmin: false });
+      response.json({
+        success: true,
+        authenticated: false,
+        profile: null,
+        isAdmin: false,
+      });
       return;
     }
     response.json({
       success: true,
       authenticated: true,
       profile: await currentProfile(request),
-      isAdmin: request.user.role === 'ADMIN',
+      isAdmin: request.user.role === "ADMIN",
     });
-  })
+  }),
 );
 
-router.post('/me/profile-photo', requireAuth, profilePhotoLimiter, profilePhotoUpload.single('photo'), asyncHandler(async (request, response) => {
-  validateProfilePhoto(request.file);
-  const repository = authRepository(request);
-  const existingUser = await repository.getUserById(request.user.userId);
-  const uploaded = await uploadProfilePhoto(request.file.buffer, {
-    userId: request.user.userId,
-    formatHint: request.file.mimetype === 'image/jpeg' ? 'jpg' : request.file.mimetype.split('/')[1],
-  });
-  let updated;
-  try {
-    updated = await repository.updateUser(request.user.userId, {
-      profilePhoto: uploaded,
+router.post(
+  "/me/profile-photo",
+  requireAuth,
+  profilePhotoLimiter,
+  profilePhotoUpload.single("photo"),
+  asyncHandler(async (request, response) => {
+    validateProfilePhoto(request.file);
+    const repository = authRepository(request);
+    const existingUser = await repository.getUserById(request.user.userId);
+    const uploaded = await uploadProfilePhoto(request.file.buffer, {
+      userId: request.user.userId,
+      formatHint:
+        request.file.mimetype === "image/jpeg"
+          ? "jpg"
+          : request.file.mimetype.split("/")[1],
+    });
+    let updated;
+    try {
+      updated = await repository.updateUser(request.user.userId, {
+        profilePhoto: uploaded,
+        updatedAt: new Date().toISOString(),
+      });
+    } catch (error) {
+      try {
+        await deleteProfilePhoto(uploaded);
+      } catch (cleanupError) {
+        console.warn("New profile photo cleanup failed after metadata error.", {
+          code: cleanupError.code,
+          userId: request.user.userId,
+        });
+      }
+      throw error;
+    }
+    try {
+      if (existingUser.profilePhoto)
+        await deleteProfilePhoto(existingUser.profilePhoto);
+    } catch (cleanupError) {
+      console.warn("Previous profile photo cleanup failed.", {
+        code: cleanupError.code,
+        userId: request.user.userId,
+      });
+    }
+    response.json({
+      success: true,
+      profile: safeUser(updated, {
+        profilePhotoUrl: privateProfilePhotoUrl(uploaded),
+      }),
+    });
+  }),
+);
+
+router.delete(
+  "/me/profile-photo",
+  requireAuth,
+  profilePhotoLimiter,
+  asyncHandler(async (request, response) => {
+    const repository = authRepository(request);
+    const existingUser = await repository.getUserById(request.user.userId);
+    const updated = await repository.updateUser(request.user.userId, {
+      profilePhoto: null,
       updatedAt: new Date().toISOString(),
     });
-  } catch (error) {
-    try { await deleteProfilePhoto(uploaded); } catch (cleanupError) {
-      console.warn('New profile photo cleanup failed after metadata error.', { code: cleanupError.code, userId: request.user.userId });
+    try {
+      if (existingUser.profilePhoto)
+        await deleteProfilePhoto(existingUser.profilePhoto);
+    } catch (error) {
+      console.warn("Profile photo cleanup failed after metadata removal.", {
+        code: error.code,
+        userId: request.user.userId,
+      });
     }
-    throw error;
-  }
-  try {
-    if (existingUser.profilePhoto) await deleteProfilePhoto(existingUser.profilePhoto);
-  } catch (cleanupError) {
-    console.warn('Previous profile photo cleanup failed.', { code: cleanupError.code, userId: request.user.userId });
-  }
-  response.json({ success: true, profile: safeUser(updated, { profilePhotoUrl: privateProfilePhotoUrl(uploaded) }) });
-}));
-
-router.delete('/me/profile-photo', requireAuth, profilePhotoLimiter, asyncHandler(async (request, response) => {
-  const repository = authRepository(request);
-  const existingUser = await repository.getUserById(request.user.userId);
-  const updated = await repository.updateUser(request.user.userId, { profilePhoto: null, updatedAt: new Date().toISOString() });
-  try {
-    if (existingUser.profilePhoto) await deleteProfilePhoto(existingUser.profilePhoto);
-  } catch (error) {
-    console.warn('Profile photo cleanup failed after metadata removal.', { code: error.code, userId: request.user.userId });
-  }
-  response.json({ success: true, profile: safeUser(updated, { profilePhotoUrl: null }) });
-}));
+    response.json({
+      success: true,
+      profile: safeUser(updated, { profilePhotoUrl: null }),
+    });
+  }),
+);
 
 router.patch(
-  '/me',
+  "/me",
   requireAuth,
   asyncHandler(async (request, response) => {
     const profile = await authService(request).updateProfile(
       authRepository(request),
       request.user.userId,
-      profileSchema.parse(request.body)
+      profileSchema.parse(request.body),
     );
     response.json({ success: true, profile });
-  })
+  }),
 );
 
 router.post(
-  '/me/change-phone',
+  "/me/change-phone",
   requireAuth,
   asyncHandler(async (request, response) => {
-    const { phoneNumber, currentPassword } = phoneChangeSchema.parse(request.body);
+    const { phoneNumber, currentPassword } = phoneChangeSchema.parse(
+      request.body,
+    );
     const result = await authService(request).requestPhoneChange(
       authRepository(request),
       request.user,
       phoneNumber,
-      currentPassword
+      currentPassword,
     );
     response.json({ success: true, ...result });
-  })
+  }),
 );
 
 router.post(
-  '/me/verify-phone-change',
+  "/me/verify-phone-change",
   requireAuth,
   asyncHandler(async (request, response) => {
     const { code } = verifyCodeOnlySchema.parse(request.body);
     const profile = await authService(request).verifyPhoneChange(
       authRepository(request),
       request.user,
-      code
+      code,
     );
-    response.json({ success: true, message: 'Mobile number updated.', profile });
-  })
+    response.json({
+      success: true,
+      message: "Mobile number updated.",
+      profile,
+    });
+  }),
 );
 
 router.post(
-  '/me/change-email',
+  "/me/change-email",
   requireAuth,
   asyncHandler(async (request, response) => {
     const { email, currentPassword } = emailChangeSchema.parse(request.body);
@@ -438,24 +547,28 @@ router.post(
       authRepository(request),
       request.user,
       email,
-      currentPassword
+      currentPassword,
     );
     response.json({ success: true, ...result });
-  })
+  }),
 );
 
 router.post(
-  '/me/verify-email-change',
+  "/me/verify-email-change",
   requireAuth,
   asyncHandler(async (request, response) => {
     const { code } = verifyCodeOnlySchema.parse(request.body);
     const profile = await authService(request).verifyEmailChange(
       authRepository(request),
       request.user,
-      code
+      code,
     );
-    response.json({ success: true, message: 'Email address updated.', profile });
-  })
+    response.json({
+      success: true,
+      message: "Email address updated.",
+      profile,
+    });
+  }),
 );
 
 export default router;
