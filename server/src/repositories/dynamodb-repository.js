@@ -640,7 +640,8 @@ export class DynamoRepository {
         new UpdateCommand({
           TableName: tableName,
           Key: testOtpKey(destinationHash || phoneHash),
-          UpdateExpression: 'SET verifiedAt = :nowIso, ttl = :now REMOVE encryptedOtp',
+          UpdateExpression: 'SET verifiedAt = :nowIso, #ttl = :now REMOVE encryptedOtp',
+          ExpressionAttributeNames: { '#ttl': 'ttl' },
           ConditionExpression:
             'challengeId = :challengeId AND otpHash = :otpHash AND expiresAtEpoch > :now AND attempts < :max AND attribute_not_exists(verifiedAt)',
           ExpressionAttributeValues: {
@@ -737,7 +738,7 @@ export class DynamoRepository {
     updates = {},
     incrementAuthVersion = false,
   }) {
-    const challengeNames = { '#consumedAt': 'consumedAt' };
+    const challengeNames = { '#consumedAt': 'consumedAt', '#ttl': 'ttl' };
     const challengeValues = {
       ':now': nowEpoch,
       ':nowIso': new Date(nowEpoch * 1000).toISOString(),
@@ -771,7 +772,7 @@ export class DynamoRepository {
               Update: {
                 TableName: tableName,
                 Key: { PK: `OTP#${userId}`, SK: `${purpose}#${channel}` },
-                UpdateExpression: 'SET #consumedAt = :nowIso, ttl = :ttl',
+                UpdateExpression: 'SET #consumedAt = :nowIso, #ttl = :ttl',
                 ConditionExpression:
                   'challengeId = :challengeId AND otpHash = :otpHash AND expiresAtEpoch > :now AND attempts < :max AND attribute_not_exists(consumedAt)',
                 ExpressionAttributeNames: challengeNames,
@@ -845,9 +846,10 @@ export class DynamoRepository {
         Update: {
           TableName: tableName,
           Key: { PK: `OTP#${userId}`, SK: `${purpose}#${channel}` },
-          UpdateExpression: 'SET consumedAt = :nowIso, ttl = :now',
+          UpdateExpression: 'SET #consumedAt = :nowIso, #ttl = :now',
           ConditionExpression:
             'challengeId = :challengeId AND otpHash = :otpHash AND expiresAtEpoch > :now AND attempts < :max AND attribute_not_exists(consumedAt)',
+          ExpressionAttributeNames: { '#consumedAt': 'consumedAt', '#ttl': 'ttl' },
           ExpressionAttributeValues: {
             ':now': nowEpoch,
             ':nowIso': nowIso,
