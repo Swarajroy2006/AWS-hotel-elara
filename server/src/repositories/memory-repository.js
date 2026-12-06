@@ -18,6 +18,10 @@ export class MemoryRepository {
     this.adminBootstrapClaimed = false;
   }
 
+  async healthCheck() {
+    return true;
+  }
+
   async listRooms() {
     return [...this.rooms.values()].map((room) => structuredClone(room));
   }
