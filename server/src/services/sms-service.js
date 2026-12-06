@@ -27,6 +27,22 @@ const providerErrorCategories = new Set([
   'missing_parameters',
 ]);
 
+function normalizeProviderText(value) {
+  return String(value || '')
+    .trim()
+    .replace(/[.!]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .toUpperCase();
+}
+
+function isSuccessfulProviderText(value) {
+  const normalized = normalizeProviderText(value);
+  return normalized === 'SUCCESS' ||
+    /^(?:OTP|SMS) (?:SENT|DELIVERED|SUCCESSFULLY SENT|SUCCESSFULLY DELIVERED)$/.test(normalized) ||
+    normalized === 'OTP SENT SUCCESSFULLY' ||
+    normalized === 'OTP DELIVERED SUCCESSFULLY';
+}
+
 function hostnameFromUrl(value) {
   try {
     return new URL(value).hostname;
@@ -90,14 +106,19 @@ function parseProviderResponse(responseText, contentType) {
       if (error instanceof SyntaxError) return { category: 'malformed_json' };
       throw error;
     }
+    if (typeof providerText === 'object' && providerText !== null) {
+      const status = providerText.status ?? providerText.message ?? providerText.response ?? providerText.result;
+      if (typeof status === 'string') providerText = status;
+      else return { category: 'unexpected_response' };
+    }
     if (typeof providerText !== 'string') return { category: 'unexpected_response' };
     providerText = providerText.trim();
   }
 
-  const parsed = providerResponses[providerText];
-  return parsed
-    ? { ...parsed, text: providerText }
-    : { category: 'unexpected_response' };
+  if (isSuccessfulProviderText(providerText)) return { category: 'success', text: providerText };
+
+  const parsed = providerResponses[normalizeProviderText(providerText)];
+  return parsed ? { ...parsed, text: normalizeProviderText(providerText) } : { category: 'unexpected_response' };
 }
 
 function createProviderError(message, diagnostics) {

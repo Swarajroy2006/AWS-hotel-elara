@@ -831,7 +831,7 @@ test('SMS adapter requires provider-confirmed delivery and maps rate limiting', 
   );
 });
 
-test('IndiaHost provider sends encoded GET parameters over HTTPS and accepts only SUCCESS', async () => {
+test('IndiaHost provider sends encoded GET parameters over HTTPS and accepts provider success confirmations', async () => {
   let request;
   const provider = createIndiaHostProvider({
     apiUrl: 'https://otp.indiahost.org/send_otp.php',
@@ -875,6 +875,41 @@ test('IndiaHost provider sends encoded GET parameters over HTTPS and accepts onl
   });
   assert.deepEqual(
     await createSmsAdapter(jsonResponseProvider).sendOtp({
+      destination: '+919876543210',
+      code: '123456',
+      purpose: 'verify-phone',
+    }),
+    {}
+  );
+
+  const deliveredProvider = createIndiaHostProvider({
+    apiUrl: 'https://otp.indiahost.org/send_otp.php',
+    username: 'hotel@example.test',
+    key: 'secret-test-key',
+    fetchImpl: async () => indiaHostResponse('OTP delivered'),
+  });
+  assert.deepEqual(
+    await createSmsAdapter(deliveredProvider).sendOtp({
+      destination: '+919876543210',
+      code: '123456',
+      purpose: 'verify-phone',
+    }),
+    {}
+  );
+
+  const jsonMessageProvider = createIndiaHostProvider({
+    apiUrl: 'https://otp.indiahost.org/send_otp.php',
+    username: 'hotel@example.test',
+    key: 'secret-test-key',
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      headers: { get: () => 'application/json' },
+      text: async () => JSON.stringify({ status: 'success' }),
+    }),
+  });
+  assert.deepEqual(
+    await createSmsAdapter(jsonMessageProvider).sendOtp({
       destination: '+919876543210',
       code: '123456',
       purpose: 'verify-phone',
@@ -932,7 +967,7 @@ test('IndiaHost provider sends encoded GET parameters over HTTPS and accepts onl
     apiUrl: 'https://otp.indiahost.org/send_otp.php',
     username: 'hotel@example.test',
     key: 'secret-test-key',
-    fetchImpl: async () => indiaHostResponse('OTP delivered'),
+    fetchImpl: async () => indiaHostResponse('queued for processing'),
   });
   await assert.rejects(
     createSmsAdapter(unrecognizedResponseProvider).sendOtp({
