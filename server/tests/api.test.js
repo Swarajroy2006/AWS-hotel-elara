@@ -4,13 +4,12 @@ import { createApp } from "../src/app.js";
 import { MemoryRepository } from "../src/repositories/memory-repository.js";
 import { rateLimitHandler } from "../src/utils/rate-limit.js";
 import { adminBookingListQuerySchema } from "../src/validators/schemas.js";
+import { fetchWithDiagnostics as fetch, startTestServer } from './server-harness.js';
 
 test("health and public room endpoints return live in-memory repository data", async (context) => {
   const app = createApp({ repository: new MemoryRepository() });
-  const server = app.listen(0);
-  context.after(() => new Promise((resolve) => server.close(resolve)));
-  await new Promise((resolve) => server.once("listening", resolve));
-  const baseUrl = `http://127.0.0.1:${server.address().port}/api`;
+  const { baseUrl: serverUrl } = await startTestServer(context, app);
+  const baseUrl = `${serverUrl}/api`;
 
   const health = await fetch(`${baseUrl}/health`);
   assert.equal(health.status, 200);

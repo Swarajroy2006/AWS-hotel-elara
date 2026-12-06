@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { MemoryRepository } from '../src/repositories/memory-repository.js';
 import { createApp } from '../src/app.js';
+import { fetchWithDiagnostics as fetch, startTestServer } from './server-harness.js';
 import {
   createBooking,
   processRazorpayWebhook,
@@ -265,13 +266,9 @@ test('signed webhook endpoint validates the raw body before JSON parsing and req
     status: 'captured',
     captured: true,
   });
-  const server = createApp({ repository, paymentService }).listen(0);
-  context.after(() => new Promise((resolve, reject) => {
-    server.close((error) => (error ? reject(error) : resolve()));
-  }));
-  await new Promise((resolve) => server.once('listening', resolve));
+  const { baseUrl } = await startTestServer(context, createApp({ repository, paymentService }));
   const rawBody = JSON.stringify(event);
-  const response = await fetch(`http://127.0.0.1:${server.address().port}/api/webhooks/razorpay`, {
+  const response = await fetch(`${baseUrl}/api/webhooks/razorpay`, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
@@ -282,7 +279,7 @@ test('signed webhook endpoint validates the raw body before JSON parsing and req
   });
   const data = await response.json();
   const invalidSignatureResponse = await fetch(
-    `http://127.0.0.1:${server.address().port}/api/webhooks/razorpay`,
+    `${baseUrl}/api/webhooks/razorpay`,
     {
       method: 'POST',
       headers: {

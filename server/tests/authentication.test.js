@@ -16,6 +16,7 @@ const { hashPassword, validatePassword, verifyPassword } = await import('../src/
 const { MemoryRepository } = await import('../src/repositories/memory-repository.js');
 const { createIndiaHostProvider, createSmsAdapter } = await import('../src/services/sms-service.js');
 const { AppError } = await import('../src/utils/app-error.js');
+const { fetchWithDiagnostics: fetch, startTestServer } = await import('./server-harness.js');
 
 const validPassword = 'StrongPassword1!';
 let nextUser = 1;
@@ -79,10 +80,8 @@ async function createApi(context, services = fixture()) {
     repository: services.repository,
     authService: services.service,
   });
-  const server = app.listen(0);
-  context.after(() => new Promise((resolve) => server.close(resolve)));
-  await new Promise((resolve) => server.once('listening', resolve));
-  return { baseUrl: `http://127.0.0.1:${server.address().port}/api`, ...services };
+  const { baseUrl } = await startTestServer(context, app);
+  return { baseUrl: `${baseUrl}/api`, ...services };
 }
 
 function requestOptions(method, body, extraHeaders = {}) {
