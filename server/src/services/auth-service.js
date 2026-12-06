@@ -61,7 +61,7 @@ export function normalizePhone(phoneNumber) {
   return normalized;
 }
 
-export function safeUser(user) {
+export function safeUser(user, { profilePhotoUrl } = {}) {
   if (!user) return null;
   return {
     userId: user.userId,
@@ -73,6 +73,7 @@ export function safeUser(user) {
     emailVerified: Boolean(user.emailVerified),
     phoneVerified: Boolean(user.phoneVerified),
     accountStatus: user.accountStatus,
+    ...(profilePhotoUrl !== undefined ? { profilePhotoUrl } : {}),
   };
 }
 

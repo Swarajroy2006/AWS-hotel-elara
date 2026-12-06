@@ -97,10 +97,10 @@ export function createApp({
     }
 
     if (error?.name === 'MulterError' && error.code === 'LIMIT_FILE_SIZE') {
-      const maximumMegabytes = Math.max(1, Math.ceil(environment.s3.uploadMaxBytes / 1048576));
+      const maximumMegabytes = Math.max(1, Math.ceil(environment.cloudinary.profilePhotoMaxBytes / 1048576));
       response.status(413).json({
         success: false,
-        error: { code: 'IMAGE_TOO_LARGE', message: `Room images must be ${maximumMegabytes} MB or smaller.` },
+        error: { code: 'IMAGE_TOO_LARGE', message: `Profile photos must be ${maximumMegabytes} MB or smaller.` },
       });
       return;
     }
