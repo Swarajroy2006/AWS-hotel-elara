@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 process.env.NODE_ENV = 'test';
+process.env.SMTP_PROVIDER = 'ses';
 process.env.SMTP_HOST = 'email-smtp.ap-south-1.amazonaws.com';
 process.env.SMTP_PORT = '587';
 process.env.SMTP_SECURE = 'false';
@@ -21,6 +22,7 @@ const { environment } = await import('../src/config/environment.js');
 test.after(() => setSmtpTransporterForTests());
 
 test('SES SMTP sends HTML and text and requires an accepted recipient', async () => {
+  assert.equal(environment.smtp.provider, 'ses');
   setSmtpTransporterForTests({
     async sendMail() {
       return { accepted: ['guest@example.test'], messageId: 'ses-test-1' };

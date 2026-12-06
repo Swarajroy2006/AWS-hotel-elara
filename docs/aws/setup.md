@@ -24,25 +24,26 @@ Use AWS IAM roles in hosted environments and an AWS SSO/default credential chain
 
 Create a strong random `AUTH_HMAC_SECRET` (at least 32 bytes) and `ADMIN_BOOTSTRAP_TOKEN` (at least 32 bytes) on the API server. Keep both out of source control and frontend variables. After SMTP is configured, provision a verified, active guest account, then send the one-time token to `POST /api/auth/bootstrap-admin` with that account's email. The database conditionally permits only the first promotion. Remove the bootstrap token from the runtime environment after provisioning. The initial administrator can promote/demote other accounts through the CSRF-protected `PATCH /api/admin/users/:userId/role` endpoint; self-role changes are denied, promotions require a verified active account with a password, and role changes revoke the target's existing sessions.
 
-Configure these server-only SMTP variables for Nodemailer:
+Configure these server-only SMTP variables for Nodemailer. `SMTP_PROVIDER` selects the active provider and defaults to `ses`; set it to `brevo` to switch without replacing the SES credentials.
 
-- `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`
-- `SMTP_USER`, `SMTP_PASS`
-- `SMTP_FROM`, `SMTP_FROM_NAME`
+- Shared: `SMTP_PROVIDER`, `SMTP_FROM`, `SMTP_FROM_NAME`
+- Amazon SES (`SMTP_PROVIDER=ses`): `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`
+- Brevo (`SMTP_PROVIDER=brevo`): `BREVO_SMTP_HOST`, `BREVO_SMTP_PORT`, `BREVO_SMTP_SECURE`, `BREVO_SMTP_USER`, `BREVO_SMTP_KEY`
 
 Use a provider account authorized to send from `SMTP_FROM`. Email delivery is not considered successful unless Nodemailer reports an accepted recipient. Keep credentials in the deployment secret manager or server environment.
 
-For a standard SMTP provider:
+For Amazon SES:
 
-- For standard SES SMTP, generate SES SMTP credentials and use the regional endpoint `email-smtp.<region>.amazonaws.com`.
+- Generate SES SMTP credentials and use the regional endpoint `email-smtp.<region>.amazonaws.com`.
 - For SES Mail Manager credentials, use the endpoint, port, and raw username/password from the downloaded credentials file; wait for its ingress endpoint to become active.
 - Use port `587` with `SMTP_SECURE=false` for STARTTLS. SES Mail Manager requires STARTTLS and supports ports `25` or `587`; this app's SES Mail Manager setup uses `587`. Standard SMTP endpoints can also use port `465` with `SMTP_SECURE=true` for implicit TLS.
-- Set `SMTP_USER` and `SMTP_PASS` to the provider-issued SMTP username and password or application-specific password.
-- Set `SMTP_FROM` to an authorized sender address and verify the domain or sender in the provider.
-- Set `SMTP_HOST` to the provider's SMTP server hostname and `SMTP_FROM_NAME=Hotel Elara`.
-- Restart the API after changing the environment variables.
+- Set `SMTP_USER` and `SMTP_PASS` to the SES SMTP credentials, not AWS access keys.
 
-Never use AWS access keys as SMTP credentials, never commit `.env`, and never expose these values in logs or `VITE_*` variables.
+For Brevo, use `smtp-relay.brevo.com`, port `587`, and `BREVO_SMTP_SECURE=false`. Set `BREVO_SMTP_USER` to the SMTP login shown in Brevo and `BREVO_SMTP_KEY` to the SMTP key (not the Brevo API key). Verify the `SMTP_FROM` sender or domain in Brevo.
+
+Restart the API after changing the provider or credentials.
+
+Never commit `.env`, and never expose these values in logs or `VITE_*` variables.
 
 With SES Mail Manager, confirm the ingress endpoint's rule set and IAM role permit the intended outbound `Send to internet` action. A successful SMTP authentication or HTTP 200 from the OTP API does not prove that the message reached an inbox. Enable Mail Manager ingress and rule-set application logs to trace accepted messages and downstream actions; those logs can contain sender and recipient addresses, so redact them before sharing.
 

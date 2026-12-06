@@ -15,15 +15,26 @@ function escapeHtml(value) {
 }
 
 function requireEmailConfiguration() {
-  const { host, port, secure, user, pass, from } = environment.smtp;
+  const {
+    provider,
+    host,
+    port,
+    secure,
+    user,
+    pass,
+    from,
+  } = environment.smtp;
+  const hostSetting = provider === 'brevo' ? 'BREVO_SMTP_HOST' : 'SMTP_HOST';
+  const userSetting = provider === 'brevo' ? 'BREVO_SMTP_USER' : 'SMTP_USER';
+  const passSetting = provider === 'brevo' ? 'BREVO_SMTP_KEY' : 'SMTP_PASS';
   if (!environment.email.enabled) {
     throw new AppError(503, 'Email delivery is disabled.', 'EMAIL_DELIVERY_DISABLED');
   }
   const missing = [];
-  if (!host) missing.push('SMTP_HOST');
+  if (!host) missing.push(hostSetting);
   if (!from) missing.push('SMTP_FROM');
-  if (!user) missing.push('SMTP_USER');
-  if (!pass) missing.push('SMTP_PASS');
+  if (!user) missing.push(userSetting);
+  if (!pass) missing.push(passSetting);
   if (missing.length) {
     throw new AppError(
       503,

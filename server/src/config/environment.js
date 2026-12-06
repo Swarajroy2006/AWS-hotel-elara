@@ -27,6 +27,27 @@ function positiveInteger(value, fallback, name) {
   return parsed;
 }
 
+const smtpProvider = (process.env.SMTP_PROVIDER || 'ses').trim().toLowerCase();
+if (!['ses', 'brevo'].includes(smtpProvider)) {
+  throw new Error('SMTP_PROVIDER must be "ses" or "brevo".');
+}
+
+const smtpSettings = smtpProvider === 'brevo'
+  ? {
+    host: process.env.BREVO_SMTP_HOST || 'smtp-relay.brevo.com',
+    port: positiveInteger(process.env.BREVO_SMTP_PORT, 587, 'BREVO_SMTP_PORT'),
+    secure: boolean(process.env.BREVO_SMTP_SECURE, false),
+    user: process.env.BREVO_SMTP_USER || '',
+    pass: process.env.BREVO_SMTP_KEY || '',
+  }
+  : {
+    host: process.env.SMTP_HOST || 'email-smtp.ap-south-1.amazonaws.com',
+    port: positiveInteger(process.env.SMTP_PORT, 587, 'SMTP_PORT'),
+    secure: boolean(process.env.SMTP_SECURE, false),
+    user: process.env.SMTP_USER || '',
+    pass: process.env.SMTP_PASS || '',
+  };
+
 export const environment = Object.freeze({
   port: Number(process.env.PORT || 5000),
   nodeEnv,
@@ -77,11 +98,8 @@ export const environment = Object.freeze({
     adminBootstrapToken: process.env.ADMIN_BOOTSTRAP_TOKEN || '',
   },
   smtp: {
-    host: process.env.SMTP_HOST || 'email-smtp.ap-south-1.amazonaws.com',
-    port: positiveInteger(process.env.SMTP_PORT, 587, 'SMTP_PORT'),
-    secure: boolean(process.env.SMTP_SECURE, false),
-    user: process.env.SMTP_USER || '',
-    pass: process.env.SMTP_PASS || '',
+    provider: smtpProvider,
+    ...smtpSettings,
     from: process.env.SMTP_FROM || 'no-reply@hotelelara.xyz',
     fromName: process.env.SMTP_FROM_NAME || 'Hotel Elara',
   },
@@ -167,13 +185,17 @@ export function validateProductionEnvironment(config = environment) {
   ) {
     invalid.push('CLIENT_ORIGINS (exact HTTPS origins)');
   }
-  if (!config.smtp.host) invalid.push('SMTP_HOST');
+  const provider = config.smtp.provider || 'ses';
+  const smtpHostSetting = provider === 'brevo' ? 'BREVO_SMTP_HOST' : 'SMTP_HOST';
+  const smtpUserSetting = provider === 'brevo' ? 'BREVO_SMTP_USER' : 'SMTP_USER';
+  const smtpPassSetting = provider === 'brevo' ? 'BREVO_SMTP_KEY' : 'SMTP_PASS';
+  if (!config.smtp.host) invalid.push(smtpHostSetting);
   if (!config.smtp.from) invalid.push('SMTP_FROM');
   if (config.email.enabled && (!config.smtp.user || !config.smtp.pass)) {
-    invalid.push('SMTP_USER and SMTP_PASS (SES SMTP credentials)');
+    invalid.push(`${smtpUserSetting} and ${smtpPassSetting} (${provider.toUpperCase()} SMTP credentials)`);
   }
   if (Boolean(config.smtp.user) !== Boolean(config.smtp.pass)) {
-    invalid.push('SMTP_USER and SMTP_PASS must be configured together');
+    invalid.push(`${smtpUserSetting} and ${smtpPassSetting} must be configured together`);
   }
   if (!config.s3.bucketName) invalid.push('S3_BUCKET_NAME');
 
