@@ -8,6 +8,7 @@ import {
 } from '../../constants/temporaryFixtures.js';
 import { getRooms } from '../../services/api/roomsService.js';
 import { useBookingSearch } from '../../context/BookingSearchContext.jsx';
+import { ROOM_PRICE_FILTER } from '../../constants/currency.js';
 import { formatCurrency } from '../../utils/formatters.js';
 import RoomCard from '../../components/rooms/RoomCard.jsx';
 import Button from '../../components/common/Button.jsx';
@@ -24,7 +25,7 @@ function RoomsPage() {
   const initialGuests = searchParams.get('guests') || '';
 
   const [category, setCategory] = useState(initialCategory);
-  const [maxPrice, setMaxPrice] = useState(1100);
+  const [maxPrice, setMaxPrice] = useState(ROOM_PRICE_FILTER.max);
   const [guests, setGuests] = useState(initialGuests);
   const [bedType, setBedType] = useState('All Bed Types');
   const [selectedAmenities, setSelectedAmenities] = useState([]);
@@ -99,7 +100,7 @@ function RoomsPage() {
 
   const resetFilters = () => {
     setCategory('All Suites & Rooms');
-    setMaxPrice(1100);
+    setMaxPrice(ROOM_PRICE_FILTER.max);
     setGuests('');
     setBedType('All Bed Types');
     setSelectedAmenities([]);
@@ -109,7 +110,7 @@ function RoomsPage() {
   const activeFilterCount = useMemo(() => {
     let count = 0;
     if (category !== 'All Suites & Rooms') count += 1;
-    if (maxPrice < 1100) count += 1;
+    if (maxPrice < ROOM_PRICE_FILTER.max) count += 1;
     if (guests) count += 1;
     if (bedType !== 'All Bed Types') count += 1;
     count += selectedAmenities.length;
@@ -240,16 +241,16 @@ function RoomsPage() {
                 <input
                   id="price-cap"
                   type="range"
-                  min={350}
-                  max={1100}
-                  step={25}
+                  min={ROOM_PRICE_FILTER.min}
+                  max={ROOM_PRICE_FILTER.max}
+                  step={ROOM_PRICE_FILTER.step}
                   value={maxPrice}
                   onChange={(e) => setMaxPrice(Number(e.target.value))}
                   className="mt-3 w-full accent-elara-forest"
                 />
                 <div className="mt-1 flex justify-between text-[11px] text-elara-muted">
-                  <span>$350</span>
-                  <span>$1,100</span>
+                  <span>{formatCurrency(ROOM_PRICE_FILTER.min)}</span>
+                  <span>{formatCurrency(ROOM_PRICE_FILTER.max)}</span>
                 </div>
               </div>
 

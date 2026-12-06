@@ -1,6 +1,7 @@
 import nodemailer from 'nodemailer';
 import { environment } from '../config/environment.js';
 import { AppError } from '../utils/app-error.js';
+import { formatCurrency } from '../utils/currency.js';
 
 let transporter;
 let brevoFetch = (...args) => globalThis.fetch(...args);
@@ -328,7 +329,7 @@ export async function sendBookingConfirmation({ to, firstName, booking }) {
       ['Check-in', booking.checkIn],
       ['Check-out', booking.checkOut],
       ['Guests', booking.guestCount],
-      ['Total', `${booking.currency || 'USD'} ${booking.totalPrice}`],
+      ['Total', formatCurrency(booking.totalPrice, booking.currency || 'USD')],
     ],
   });
   return sendEmail({ to, subject: template.subject, text: template.text, html: template.html });

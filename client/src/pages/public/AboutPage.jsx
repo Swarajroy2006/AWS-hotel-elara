@@ -103,7 +103,7 @@ const PROJECT_CAPABILITIES = [
 
 function LinkedInIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="currentColor" className="h-[18px] w-[18px]" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4" aria-hidden="true">
       <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.35V9h3.414v1.561h.049c.476-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 1 1 0-4.124 2.062 2.062 0 0 1 0 4.124zM3.555 9h3.558v11.452H3.555z" />
     </svg>
   );
@@ -111,7 +111,7 @@ function LinkedInIcon() {
 
 function GitHubIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="currentColor" className="h-[18px] w-[18px]" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4" aria-hidden="true">
       <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.387.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61-.546-1.387-1.333-1.756-1.333-1.756-1.09-.745.083-.729.083-.729 1.205.084 1.838 1.237 1.838 1.237 1.07 1.835 2.809 1.305 3.495.998.108-.776.418-1.305.762-1.605-2.665-.3-5.467-1.333-5.467-5.931 0-1.31.468-2.381 1.236-3.221-.124-.303-.536-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.655 1.652.243 2.873.12 3.176.77.84 1.235 1.911 1.235 3.221 0 4.61-2.807 5.628-5.479 5.921.43.372.823 1.102.823 2.222 0 1.604-.015 2.896-.015 3.286 0 .321.216.694.825.576C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12" />
     </svg>
   );
@@ -153,6 +153,8 @@ function AboutPage() {
             <img
               src={HOTEL_INFO.logo.scenic}
               alt="Hotel Elara logo above a Kolkata lakeside skyline at night"
+              width={1536}
+              height={1024}
               className="h-full w-full object-contain"
             />
           </div>
@@ -228,13 +230,15 @@ function AboutPage() {
                     src={member.image}
                     alt={`${member.name}, ${member.role}`}
                     loading="lazy"
-                    className="h-full w-full object-cover transition-transform duration-500 hover:scale-[1.02]"
+                    className="h-full w-full object-cover object-[center_25%]"
                   />
                 </div>
                 <div className="p-5 sm:p-6">
                   <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <h3 className="font-display text-xl text-elara-dark">{member.name}</h3>
+                    <div className="min-w-0">
+                      <h3 className="break-words font-display text-xl text-elara-dark">
+                        {member.name}
+                      </h3>
                       <p className="mt-1 text-sm text-elara-muted">{member.role}</p>
                     </div>
                     <div className="flex shrink-0 flex-col items-end gap-1">
@@ -243,17 +247,19 @@ function AboutPage() {
                           Rank {member.rank}
                         </span>
                       )}
-                      <span className="text-xs text-elara-muted">{member.rollNumber}</span>
+                      <span className="font-ui text-xs tabular-nums text-elara-muted">
+                        {member.rollNumber}
+                      </span>
                     </div>
                   </div>
                   <a
                     href={`mailto:${member.email}`}
-                    className="mt-4 inline-flex min-h-11 max-w-full items-center gap-2 text-sm text-elara-muted transition-colors hover:text-elara-forest"
+                    className="mt-4 inline-flex min-h-11 max-w-full min-w-0 items-center gap-2 text-sm text-elara-forest transition-colors hover:text-elara-dark"
                   >
                     <Mail size={15} className="shrink-0" aria-hidden="true" />
-                    <span className="break-all">{member.email}</span>
+                    <span className="min-w-0 break-all">{member.email}</span>
                   </a>
-                  <div className="mt-3 flex items-center gap-2 border-t elara-hairline pt-3">
+                  <div className="mt-3 flex flex-wrap items-center gap-2 border-t elara-hairline pt-3">
                     {member.linkedIn && (
                       <a
                         href={member.linkedIn}
@@ -261,9 +267,10 @@ function AboutPage() {
                         rel="noopener noreferrer"
                         aria-label={`LinkedIn profile for ${member.name}`}
                         title="LinkedIn"
-                        className="rounded-full p-2 text-elara-muted transition-colors hover:bg-elara-cream hover:text-elara-forest"
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-elara-muted transition-colors hover:bg-elara-cream hover:text-elara-forest"
                       >
                         <LinkedInIcon />
+                        <span>LinkedIn</span>
                       </a>
                     )}
                     {member.github && (
@@ -273,9 +280,10 @@ function AboutPage() {
                         rel="noopener noreferrer"
                         aria-label={`GitHub profile for ${member.name}`}
                         title="GitHub"
-                        className="rounded-full p-2 text-elara-muted transition-colors hover:bg-elara-cream hover:text-elara-forest"
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-elara-muted transition-colors hover:bg-elara-cream hover:text-elara-forest"
                       >
                         <GitHubIcon />
+                        <span>GitHub</span>
                       </a>
                     )}
                     {member.portfolio && (
@@ -285,9 +293,10 @@ function AboutPage() {
                         rel="noopener noreferrer"
                         aria-label={`Portfolio for ${member.name}`}
                         title="Portfolio"
-                        className="rounded-full p-2 text-elara-muted transition-colors hover:bg-elara-cream hover:text-elara-forest"
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-elara-muted transition-colors hover:bg-elara-cream hover:text-elara-forest"
                       >
                         <BriefcaseBusiness size={18} aria-hidden="true" />
+                        <span>Portfolio</span>
                       </a>
                     )}
                   </div>
@@ -311,12 +320,16 @@ function AboutPage() {
                 <img
                   src={INSTITUTIONS.college.logo}
                   alt="Techno India logo"
+                  width={144}
+                  height={64}
                   className="max-h-16 max-w-36 object-contain"
                   loading="lazy"
                 />
                 <img
                   src={INSTITUTIONS.college.departmentLogo}
                   alt="BCA department logo"
+                  width={144}
+                  height={64}
                   className="max-h-16 max-w-36 object-contain"
                   loading="lazy"
                 />
@@ -347,6 +360,8 @@ function AboutPage() {
                 <img
                   src={INSTITUTIONS.university.logo}
                   alt="MAKAUT logo"
+                  width={144}
+                  height={64}
                   className="max-h-16 max-w-36 object-contain"
                   loading="lazy"
                 />

@@ -1,4 +1,5 @@
 import { MEDIA_ASSETS } from './media.js';
+import { USD_TO_INR_RATE } from './currency.js';
 
 /**
  * Local development fixtures for room previews and static hotel editorial content.
@@ -36,7 +37,7 @@ export const ROOMS_FIXTURE = [
     tagline: 'Wrap-around cypress views with travertine soaking sanctuary.',
     description:
       'Perched on the upper quiet wing, the Elara Canopy Suite pairs hand-troweled lime plaster walls with floor-to-ceiling cedar-framed glass opening onto a private canopy balcony. Designed for unhurried mornings and restorative evenings.',
-    pricePerNight: 680,
+    pricePerNight: Math.round(680 * USD_TO_INR_RATE),
     maxOccupancy: 3,
     bedType: 'California King',
     numberOfBeds: 1,
@@ -75,7 +76,7 @@ export const ROOMS_FIXTURE = [
     tagline: 'Sunlit oak interiors opening onto pine-scented private decks.',
     description:
       'Thoughtfully proportioned for solo retreats or couples, our Forest Terrace King balances warm smoked-oak millwork with calm ivory textiles and direct access to an elevated timber terrace overlooking the grove.',
-    pricePerNight: 460,
+    pricePerNight: Math.round(460 * USD_TO_INR_RATE),
     maxOccupancy: 2,
     bedType: 'King Bed',
     numberOfBeds: 1,
@@ -106,7 +107,7 @@ export const ROOMS_FIXTURE = [
     tagline: 'Ground-level sanctuary nestled beside tranquil olive courtyards.',
     description:
       'Step directly from warm travertine interiors into a secluded walled garden patio. The Pavilion features a timber fireplace, custom linen daybeds, and bespoke botanical scents crafted exclusively for Hotel Elara.',
-    pricePerNight: 590,
+    pricePerNight: Math.round(590 * USD_TO_INR_RATE),
     maxOccupancy: 3,
     bedType: 'King Bed',
     numberOfBeds: 1,
@@ -143,7 +144,7 @@ export const ROOMS_FIXTURE = [
     tagline: 'Expansive top-floor residence with dining salon and wrap terrace.',
     description:
       'Our flagship architectural residence spans the top corner of Hotel Elara. Ideal for extended stays or intimate celebrations, it includes a separate living salon, dining table for six, pantry bar, and panoramic ridge views.',
-    pricePerNight: 980,
+    pricePerNight: Math.round(980 * USD_TO_INR_RATE),
     maxOccupancy: 4,
     bedType: 'California King',
     numberOfBeds: 2,
@@ -181,7 +182,7 @@ export const ROOMS_FIXTURE = [
     tagline: 'Quiet studio proportions with warm plaster textures and desk alcove.',
     description:
       'Crafted for reflective travelers seeking understated elegance, the Botanical King Atelier features tall arched windows, bespoke ceramic lighting, and a generous work-and-reading table in solid white oak.',
-    pricePerNight: 410,
+    pricePerNight: Math.round(410 * USD_TO_INR_RATE),
     maxOccupancy: 2,
     bedType: 'King Bed',
     numberOfBeds: 1,
@@ -211,7 +212,7 @@ export const ROOMS_FIXTURE = [
     tagline: 'Two serene double beds framing tranquil limestone colonnade views.',
     description:
       'Ideal for companions or family stays, the Courtyard Twin Residence provides generous floor space, dual stone vanity sinks, and restful ivory textiles overlooking our central reflecting courtyard.',
-    pricePerNight: 440,
+    pricePerNight: Math.round(440 * USD_TO_INR_RATE),
     maxOccupancy: 4,
     bedType: 'Twin Double Beds',
     numberOfBeds: 2,
@@ -345,7 +346,7 @@ export const DINING_FIXTURE = {
       category: 'Morning Table',
       name: 'Artisan Levain & Smoked Coastal Trout',
       description: 'Cultured fennel butter, soft-poached farm egg, pickled shallots, garden dill.',
-      price: 26,
+      price: Math.round(26 * USD_TO_INR_RATE),
       dietary: 'Chef Signature',
       image: MEDIA_ASSETS.dining.dishTwo,
     },
@@ -354,7 +355,7 @@ export const DINING_FIXTURE = {
       category: 'Morning Table',
       name: 'Warm Cardamom Morning Brioche',
       description: 'Orange blossom glaze, whipped mascarpone, toasted Marcona almonds.',
-      price: 18,
+      price: Math.round(18 * USD_TO_INR_RATE),
       dietary: 'Vegetarian',
       image: MEDIA_ASSETS.dining.dishTwo,
     },
@@ -363,7 +364,7 @@ export const DINING_FIXTURE = {
       category: 'Evening Hearth',
       name: 'Oak-Roasted Pacific Sea Bass',
       description: 'Saffron fennel broth, charred baby leeks, preserved Meyer lemon oil.',
-      price: 48,
+      price: Math.round(48 * USD_TO_INR_RATE),
       dietary: 'Gluten-Free',
       image: MEDIA_ASSETS.dining.dishOne,
     },
@@ -372,7 +373,7 @@ export const DINING_FIXTURE = {
       category: 'Evening Hearth',
       name: 'Rosemary & Thyme Coastal Rack of Lamb',
       description: 'Roasted sunchoke purée, charred cipollini, black olive jus.',
-      price: 54,
+      price: Math.round(54 * USD_TO_INR_RATE),
       dietary: 'Hearth Specialty',
       image: MEDIA_ASSETS.dining.dishOne,
     },
@@ -381,7 +382,7 @@ export const DINING_FIXTURE = {
       category: 'Evening Hearth',
       name: 'Foraged Chanterelle Carnaroli Risotto',
       description: 'Aged Parmigiano, winter truffle oil, crispy sage leaves.',
-      price: 38,
+      price: Math.round(38 * USD_TO_INR_RATE),
       dietary: 'Vegetarian',
       image: MEDIA_ASSETS.dining.dishOne,
     },
@@ -390,7 +391,7 @@ export const DINING_FIXTURE = {
       category: 'Cellar & Botanicals',
       name: 'The Elara Cypress Negroni',
       description: 'Botanical dry gin, infused rosemary vermouth, bitter citrus peel, crystal ice.',
-      price: 22,
+      price: Math.round(22 * USD_TO_INR_RATE),
       dietary: 'Signature Cocktail',
       image: MEDIA_ASSETS.dining.cocktail,
     },
@@ -399,7 +400,7 @@ export const DINING_FIXTURE = {
       category: 'Cellar & Botanicals',
       name: 'Garden Fig Leaf Zero-Proof Spritz',
       description: 'Cold-pressed white verjus, courtyard fig leaf cordial, sparkling mineral water.',
-      price: 17,
+      price: Math.round(17 * USD_TO_INR_RATE),
       dietary: 'Zero-Proof',
       image: MEDIA_ASSETS.dining.cocktail,
     },

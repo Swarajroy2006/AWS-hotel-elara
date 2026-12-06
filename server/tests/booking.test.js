@@ -7,6 +7,7 @@ import {
   createBooking,
   createRoom,
   getGuestBooking,
+  listRooms,
   setRoomStatus,
   updateAdminBooking,
   updateRoom,
@@ -35,9 +36,32 @@ test('booking snapshots the server rate and nights', async () => {
   const booking = await createBooking(repository, request());
 
   assert.equal(booking.status, 'CONFIRMED');
-  assert.equal(booking.totalPrice, 1360);
-  assert.equal(booking.pricePerNight, 680);
+  assert.equal(booking.totalPrice, 126452);
+  assert.equal(booking.pricePerNight, 63226);
+  assert.equal(booking.currency, 'INR');
   assert.equal(booking.nights.length, 2);
+});
+
+test('legacy USD room prices are converted for listings and new bookings without mutating storage', async () => {
+  const repository = new MemoryRepository({ seedRooms: false });
+  const legacyRoom = {
+    roomId: 'legacy-dollar-suite',
+    name: 'Legacy Dollar Suite',
+    category: 'Suite',
+    pricePerNight: 680,
+    maxOccupancy: 2,
+    status: 'ACTIVE',
+  };
+  await repository.saveRoom(legacyRoom, { create: true });
+
+  const [listedRoom] = await listRooms(repository, { maxPrice: 63226 });
+  const booking = await createBooking(repository, request(legacyRoom.roomId));
+
+  assert.equal(listedRoom.pricePerNight, 63226);
+  assert.equal(listedRoom.currency, 'INR');
+  assert.equal(booking.pricePerNight, 63226);
+  assert.equal(booking.currency, 'INR');
+  assert.equal((await repository.getRoom(legacyRoom.roomId)).pricePerNight, 680);
 });
 
 test('concurrent attempts cannot reserve the same room nights', async () => {
@@ -116,6 +140,8 @@ test('admin room management creates and edits room records', async () => {
 
   assert.equal(created.status, 'ACTIVE');
   assert.equal(updated.name, 'Updated Operations Suite');
+  assert.equal(updated.currency, 'INR');
+  assert.equal(updated.pricePerNight, 240);
   assert.equal((await repository.getRoom(created.roomId)).name, 'Updated Operations Suite');
 });
 

@@ -2,9 +2,9 @@
  * Formatting helpers for currency, dates, and room metadata.
  */
 
-export function formatCurrency(amount, currency = 'USD') {
+export function formatCurrency(amount, currency = 'INR') {
   if (typeof amount !== 'number' || Number.isNaN(amount)) return '—';
-  return new Intl.NumberFormat('en-US', {
+  return new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : 'en-US', {
     style: 'currency',
     currency,
     maximumFractionDigits: 0,

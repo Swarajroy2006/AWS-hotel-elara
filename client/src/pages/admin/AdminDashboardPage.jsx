@@ -338,7 +338,7 @@ function AdminDashboardPage() {
                 ['category', 'Category'],
                 ['tagline', 'Short description'],
                 ['bedType', 'Bed configuration'],
-                ['pricePerNight', 'Price per night', 'number'],
+                ['pricePerNight', 'Price per night (INR)', 'number'],
                 ['maxOccupancy', 'Guest capacity', 'number'],
                 ['numberOfBeds', 'Number of beds', 'number'],
                 ['roomSizeSqFt', 'Room size (sq ft)', 'number'],
@@ -516,7 +516,9 @@ function AdminDashboardPage() {
                       <p className="mt-1 text-sm text-elara-muted">{dateLabel(booking.checkIn)} – {dateLabel(booking.checkOut)} · {booking.guestCount} guests</p>
                     </div>
                     <div className="text-left sm:text-right">
-                      <p className="font-medium text-elara-dark">{formatCurrency(booking.totalPrice, booking.currency)}</p>
+                      <p className="font-medium text-elara-dark">
+                        {formatCurrency(booking.totalPrice, booking.currency || 'USD')}
+                      </p>
                       <p className="mt-1 text-xs uppercase tracking-wide text-elara-forest">{booking.status.toLowerCase()}</p>
                     </div>
                   </div>
