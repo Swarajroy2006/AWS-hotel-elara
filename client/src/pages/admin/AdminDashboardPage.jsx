@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { BedDouble, CalendarCheck, CircleDollarSign, Users } from 'lucide-react';
 import Button from '../../components/common/Button.jsx';
+import AdminTestPaymentPanel from './AdminTestPaymentPanel.jsx';
 import { ROUTES } from '../../constants/routes.js';
 import {
   deleteAdminRoomImage,
@@ -57,7 +58,9 @@ function Stat({ icon: Icon, label, value, note }) {
 function AdminDashboardPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedView = searchParams.get('view');
-  const view = ['rooms', 'bookings'].includes(requestedView) ? requestedView : 'overview';
+  const view = ['rooms', 'bookings', 'payments'].includes(requestedView)
+    ? requestedView
+    : 'overview';
   const [stats, setStats] = useState(null);
   const [rooms, setRooms] = useState([]);
   const [bookings, setBookings] = useState([]);
@@ -112,8 +115,8 @@ function AdminDashboardPage() {
   }, [loadOverview]);
 
   useEffect(() => {
-    loadBookings();
-  }, [loadBookings]);
+    if (view === 'bookings') loadBookings();
+  }, [loadBookings, view]);
 
   const openNewRoom = () => {
     setEditingRoom(null);
@@ -246,6 +249,7 @@ function AdminDashboardPage() {
           ['overview', 'Overview'],
           ['rooms', 'Rooms'],
           ['bookings', 'Bookings'],
+          ['payments', 'Test payments'],
         ].map(([value, label]) => (
           <button
             key={value}
@@ -486,6 +490,13 @@ function AdminDashboardPage() {
             </section>
           )}
         </section>
+      ) : view === 'payments' ? (
+        <AdminTestPaymentPanel
+          paymentMode={stats?.paymentMode}
+          paymentConfigured={Boolean(stats?.paymentConfigured)}
+          onRefresh={loadOverview}
+          refreshing={loading}
+        />
       ) : (
         <section className="space-y-5">
           <div>
