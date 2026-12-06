@@ -12,6 +12,27 @@ export async function getBooking(bookingId) {
 
 export async function createBooking(payload) {
   const response = await httpClient.post('/bookings', payload);
+  return {
+    booking: response.data.booking,
+    checkout: response.data.checkout,
+  };
+}
+
+export async function retryBookingPayment(bookingId) {
+  const response = await httpClient.post(
+    `/bookings/${encodeURIComponent(bookingId)}/retry-payment`
+  );
+  return {
+    booking: response.data.booking,
+    checkout: response.data.checkout,
+  };
+}
+
+export async function verifyBookingPayment(bookingId, payload) {
+  const response = await httpClient.post(
+    `/bookings/${encodeURIComponent(bookingId)}/verify-payment`,
+    payload
+  );
   return response.data.booking;
 }
 

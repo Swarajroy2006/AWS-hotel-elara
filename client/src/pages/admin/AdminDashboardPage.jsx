@@ -283,7 +283,12 @@ function AdminDashboardPage() {
             <Stat icon={BedDouble} label="Rooms in service" value={stats?.totalRooms ?? 0} note={`${stats?.availableRooms ?? 0} available today`} />
             <Stat icon={Users} label="Occupied today" value={stats?.occupiedRooms ?? 0} note="Based on confirmed stays" />
             <Stat icon={CalendarCheck} label="All bookings" value={stats?.totalBookings ?? 0} note={`${stats?.confirmedBookings ?? 0} confirmed`} />
-            <Stat icon={CircleDollarSign} label="Payments" value="Not enabled" note="No payment provider is configured" />
+            <Stat
+              icon={CircleDollarSign}
+              label="Payments"
+              value={stats?.paymentConfigured ? 'Test mode' : 'Setup required'}
+              note="Test-only · no real charges"
+            />
           </div>
 
           <section className="border elara-hairline bg-white p-6 sm:p-8">
@@ -307,6 +312,9 @@ function AdminDashboardPage() {
                       <p className="font-medium text-elara-dark">{booking.roomName}</p>
                       <p className="mt-1 text-sm text-elara-muted">
                         {booking.guest?.firstName} {booking.guest?.lastName} · {dateLabel(booking.checkIn)} – {dateLabel(booking.checkOut)}
+                      </p>
+                      <p className="mt-1 text-xs text-elara-muted">
+                        Payment: {booking.paymentStatus?.toLowerCase() || 'not applicable'} · Test Mode
                       </p>
                     </div>
                     <span className="text-sm text-elara-forest">{booking.status.toLowerCase()}</span>
@@ -482,7 +490,10 @@ function AdminDashboardPage() {
         <section className="space-y-5">
           <div>
             <h2 className="font-display text-3xl text-elara-dark">Booking management</h2>
-            <p className="mt-1 text-sm text-elara-muted">Payments are not processed by this application.</p>
+            <p className="mt-1 text-sm text-elara-muted">
+              Razorpay Standard Checkout is restricted to Test Mode. No real charges can be made.
+              {!stats?.paymentConfigured && ' Add test credentials on the server to enable checkout.'}
+            </p>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <label className="text-sm text-elara-muted">
@@ -493,7 +504,7 @@ function AdminDashboardPage() {
               Status
               <select value={bookingStatus} onChange={(event) => setBookingStatus(event.target.value)} className="mt-1 w-full rounded-sm border border-elara-forest/20 bg-white px-3 py-2.5 text-elara-dark">
                 <option value="">All statuses</option>
-                {['CONFIRMED', 'CANCELLED', 'COMPLETED'].map((status) => <option key={status} value={status}>{status.toLowerCase()}</option>)}
+                {['PENDING_PAYMENT', 'CONFIRMED', 'CANCELLED', 'EXPIRED', 'COMPLETED'].map((status) => <option key={status} value={status}>{status.toLowerCase().replace(/_/g, ' ')}</option>)}
               </select>
             </label>
             <label className="text-sm text-elara-muted">
@@ -520,16 +531,21 @@ function AdminDashboardPage() {
                         {formatCurrency(booking.totalPrice, booking.currency || 'USD')}
                       </p>
                       <p className="mt-1 text-xs uppercase tracking-wide text-elara-forest">{booking.status.toLowerCase()}</p>
+                      {booking.paymentStatus && (
+                        <p className="mt-1 text-xs text-elara-muted">
+                          Payment: {booking.paymentStatus.toLowerCase()} · Test Mode
+                        </p>
+                      )}
                     </div>
                   </div>
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t elara-hairline pt-4">
                     <p className="break-all text-xs text-elara-muted">Reference: {booking.bookingId}</p>
-                    {booking.status === 'CONFIRMED' && (
+                    {['CONFIRMED', 'PENDING_PAYMENT'].includes(booking.status) && (
                       <div className="flex gap-3">
-                        {booking.checkOut <= new Date().toISOString().slice(0, 10) && (
+                        {booking.status === 'CONFIRMED' && booking.checkOut <= new Date().toISOString().slice(0, 10) && (
                           <button type="button" onClick={() => changeBookingStatus(booking, 'COMPLETED')} className="text-sm text-elara-forest underline">Mark completed</button>
                         )}
-                        {booking.checkIn > new Date().toISOString().slice(0, 10) && (
+                        {(booking.status === 'PENDING_PAYMENT' || booking.checkIn > new Date().toISOString().slice(0, 10)) && (
                           <button type="button" onClick={() => changeBookingStatus(booking, 'CANCELLED')} className="text-sm text-red-800 underline">Cancel</button>
                         )}
                       </div>

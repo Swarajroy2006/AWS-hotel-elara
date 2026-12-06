@@ -8,6 +8,7 @@ export class MemoryRepository {
     );
     this.bookings = new Map();
     this.reservations = new Map();
+    this.webhookEvents = new Map();
     this.users = new Map();
     this.emailOwners = new Map();
     this.phoneOwners = new Map();
@@ -59,14 +60,59 @@ export class MemoryRepository {
     return nights.map((date) => this.reservations.get(`${roomId}#${date}`)).filter(Boolean);
   }
 
-  async createBooking(booking, nights) {
+  async cleanupExpiredHolds(roomId, nights, nowEpoch = Math.floor(Date.now() / 1000)) {
+    const expiredBookingIds = new Set();
+    for (const date of nights) {
+      const reservation = this.reservations.get(`${roomId}#${date}`);
+      if (reservation?.status === 'HELD' && reservation.holdExpiresAtEpoch <= nowEpoch) {
+        expiredBookingIds.add(reservation.bookingId);
+      }
+    }
+
+    for (const bookingId of expiredBookingIds) {
+      const booking = this.bookings.get(bookingId);
+      if (booking?.status === 'PENDING_PAYMENT' && booking.holdExpiresAtEpoch <= nowEpoch) {
+        booking.status = 'EXPIRED';
+        booking.paymentStatus = 'EXPIRED';
+        booking.updatedAt = new Date(nowEpoch * 1000).toISOString();
+        for (const date of booking.nights) {
+          const reservation = this.reservations.get(`${booking.roomId}#${date}`);
+          if (reservation?.bookingId === bookingId && reservation.status === 'HELD') {
+            reservation.status = 'RELEASED';
+            reservation.updatedAt = booking.updatedAt;
+            delete reservation.holdExpiresAtEpoch;
+            delete reservation.ttl;
+          }
+        }
+      } else if (!booking) {
+        for (const date of nights) {
+          const reservation = this.reservations.get(`${roomId}#${date}`);
+          if (
+            reservation?.bookingId === bookingId &&
+            reservation.status === 'HELD' &&
+            reservation.holdExpiresAtEpoch <= nowEpoch
+          ) {
+            reservation.status = 'RELEASED';
+            reservation.updatedAt = new Date(nowEpoch * 1000).toISOString();
+            delete reservation.holdExpiresAtEpoch;
+            delete reservation.ttl;
+          }
+        }
+      }
+    }
+  }
+
+  async createPendingBooking(booking, nights, nowEpoch = Math.floor(Date.now() / 1000)) {
     if (this.rooms.get(booking.roomId)?.status !== 'ACTIVE') {
       throw new AppError(409, 'This room is no longer available for reservation.', 'ROOM_UNAVAILABLE');
     }
     for (const date of nights) {
       const reservationKey = `${booking.roomId}#${date}`;
       const existing = this.reservations.get(reservationKey);
-      if (existing?.status === 'ACTIVE') {
+      if (
+        existing?.status === 'ACTIVE' ||
+        (existing?.status === 'HELD' && existing.holdExpiresAtEpoch > nowEpoch)
+      ) {
         throw new AppError(409, 'The room is no longer available for these dates.', 'ROOM_UNAVAILABLE');
       }
     }
@@ -75,10 +121,144 @@ export class MemoryRepository {
     for (const date of nights) {
       this.reservations.set(`${booking.roomId}#${date}`, {
         bookingId: booking.bookingId,
-        status: 'ACTIVE',
+        status: 'HELD',
+        holdExpiresAtEpoch: booking.holdExpiresAtEpoch,
+        updatedAt: booking.createdAt,
       });
     }
     return structuredClone(booking);
+  }
+
+  async findBookingByOrderId(orderId) {
+    const booking = [...this.bookings.values()].find((item) =>
+      item.razorpayOrderId === orderId || item.razorpayOrderIds?.includes(orderId)
+    );
+    return booking ? structuredClone(booking) : null;
+  }
+
+  async updatePaymentOrder(bookingId, orderId, nowEpoch, expectedOrderId) {
+    const booking = this.bookings.get(bookingId);
+    if (
+      !booking ||
+      booking.status !== 'PENDING_PAYMENT' ||
+      booking.holdExpiresAtEpoch <= nowEpoch
+    ) {
+      throw new AppError(409, 'The payment hold is no longer active.', 'PAYMENT_HOLD_EXPIRED');
+    }
+    if (booking.razorpayOrderId !== expectedOrderId) return structuredClone(booking);
+    booking.razorpayOrderId = orderId;
+    booking.razorpayOrderIds = [...(booking.razorpayOrderIds || []), orderId];
+    booking.paymentStatus = 'CREATED';
+    booking.updatedAt = new Date(nowEpoch * 1000).toISOString();
+    return structuredClone(booking);
+  }
+
+  async confirmPendingBooking(bookingId, { orderId, paymentId, nowEpoch, capturedAt }) {
+    const booking = this.bookings.get(bookingId);
+    if (booking?.status === 'CONFIRMED' && booking.razorpayPaymentId === paymentId) {
+      return { booking: structuredClone(booking), transitioned: false };
+    }
+    if (
+      !booking ||
+      booking.status !== 'PENDING_PAYMENT' ||
+      booking.razorpayOrderId !== orderId ||
+      booking.holdExpiresAtEpoch <= nowEpoch
+    ) {
+      throw new AppError(409, 'The booking is no longer eligible for payment confirmation.', 'BOOKING_CONFLICT');
+    }
+
+    for (const date of booking.nights) {
+      const reservation = this.reservations.get(`${booking.roomId}#${date}`);
+      if (
+        reservation?.bookingId !== bookingId ||
+        reservation.status !== 'HELD' ||
+        reservation.holdExpiresAtEpoch <= nowEpoch
+      ) {
+        throw new AppError(409, 'The room hold is no longer active.', 'BOOKING_CONFLICT');
+      }
+    }
+
+    booking.status = 'CONFIRMED';
+    booking.paymentStatus = 'CAPTURED';
+    booking.razorpayPaymentId = paymentId;
+    booking.paymentCapturedAt = capturedAt;
+    booking.updatedAt = capturedAt;
+    for (const date of booking.nights) {
+      const reservation = this.reservations.get(`${booking.roomId}#${date}`);
+      reservation.status = 'ACTIVE';
+      reservation.updatedAt = capturedAt;
+      delete reservation.holdExpiresAtEpoch;
+      delete reservation.ttl;
+    }
+    return { booking: structuredClone(booking), transitioned: true };
+  }
+
+  async expirePendingBooking(bookingId, nowEpoch) {
+    const booking = this.bookings.get(bookingId);
+    if (booking?.status === 'EXPIRED') return false;
+    if (
+      !booking ||
+      booking.status !== 'PENDING_PAYMENT' ||
+      booking.holdExpiresAtEpoch > nowEpoch
+    ) {
+      return false;
+    }
+    booking.status = 'EXPIRED';
+    booking.paymentStatus = 'EXPIRED';
+    booking.updatedAt = new Date(nowEpoch * 1000).toISOString();
+    for (const date of booking.nights) {
+      const reservation = this.reservations.get(`${booking.roomId}#${date}`);
+      if (reservation?.bookingId === bookingId && reservation.status === 'HELD') {
+        reservation.status = 'RELEASED';
+        reservation.updatedAt = booking.updatedAt;
+        delete reservation.holdExpiresAtEpoch;
+        delete reservation.ttl;
+      }
+    }
+    return true;
+  }
+
+  async markPaymentFailed(bookingId, { orderId, paymentId, failureCode, nowEpoch }) {
+    const booking = this.bookings.get(bookingId);
+    if (booking?.status === 'PENDING_PAYMENT' && booking.paymentStatus === 'FAILED') {
+      return structuredClone(booking);
+    }
+    if (
+      !booking ||
+      booking.status !== 'PENDING_PAYMENT' ||
+      booking.razorpayOrderId !== orderId ||
+      booking.holdExpiresAtEpoch <= nowEpoch ||
+      booking.paymentStatus === 'CAPTURED'
+    ) {
+      throw new AppError(409, 'The payment failure does not match an active booking.', 'BOOKING_CONFLICT');
+    }
+    booking.paymentStatus = 'FAILED';
+    booking.razorpayPaymentId = paymentId;
+    booking.paymentFailureCode = failureCode || 'PAYMENT_FAILED';
+    booking.updatedAt = new Date(nowEpoch * 1000).toISOString();
+    return structuredClone(booking);
+  }
+
+  async recordLatePaymentCapture(bookingId, { orderId, paymentId, capturedAt }) {
+    const booking = this.bookings.get(bookingId);
+    if (!booking || booking.razorpayOrderId !== orderId) return false;
+    if (booking.paymentStatus === 'CAPTURED' && booking.razorpayPaymentId === paymentId) return true;
+    if (!['EXPIRED', 'CANCELLED'].includes(booking.status)) return false;
+    booking.paymentStatus = 'CAPTURED';
+    booking.razorpayPaymentId = paymentId;
+    booking.paymentCapturedAt = capturedAt;
+    booking.updatedAt = capturedAt;
+    return true;
+  }
+
+  async hasWebhookEvent(eventId) {
+    return this.webhookEvents.has(eventId);
+  }
+
+  async recordWebhookEvent(eventId, details) {
+    if (this.webhookEvents.has(eventId)) return false;
+    this.webhookEvents.set(eventId, structuredClone(details));
+    return true;
   }
 
   async getBooking(bookingId) {
@@ -417,14 +597,20 @@ export class MemoryRepository {
     return structuredClone(user);
   }
 
-  async cancelBooking(bookingId, nights) {
+  async cancelBooking(bookingId, nights, expectedStatus = 'CONFIRMED') {
     const booking = this.bookings.get(bookingId);
     if (!booking) throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
     if (booking.status === 'CANCELLED') return structuredClone(booking);
-    if (booking.status !== 'CONFIRMED') {
+    if (booking.status !== expectedStatus) {
       throw new AppError(409, 'This booking cannot be cancelled.', 'INVALID_BOOKING_TRANSITION');
     }
-    if (booking.checkIn <= new Date().toISOString().slice(0, 10)) {
+    if (
+      expectedStatus === 'PENDING_PAYMENT' &&
+      booking.holdExpiresAtEpoch <= Math.floor(Date.now() / 1000)
+    ) {
+      throw new AppError(409, 'The payment hold has expired.', 'PAYMENT_HOLD_EXPIRED');
+    }
+    if (expectedStatus === 'CONFIRMED' && booking.checkIn <= new Date().toISOString().slice(0, 10)) {
       throw new AppError(409, 'A stay that has started cannot be cancelled online.', 'CANCELLATION_CLOSED');
     }
 
@@ -433,7 +619,11 @@ export class MemoryRepository {
     for (const night of nights) {
       const key = `${night.roomId}#${night.date}`;
       const reservation = this.reservations.get(key);
-      if (reservation?.bookingId === bookingId) reservation.status = 'RELEASED';
+      if (reservation?.bookingId === bookingId) {
+        reservation.status = 'RELEASED';
+        delete reservation.holdExpiresAtEpoch;
+        delete reservation.ttl;
+      }
     }
     return structuredClone(booking);
   }
