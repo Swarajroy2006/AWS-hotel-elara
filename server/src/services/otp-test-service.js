@@ -16,7 +16,7 @@ const minimumCodeAgeSeconds = 180;
 const resendCooldownSeconds = 60;
 const maxAttempts = 5;
 const unconfirmedDeliveryMessage =
-  'IndiaHost did not confirm delivery. If you received the code, enter it below; otherwise, wait for the resend timer before trying again.';
+  'DLT PROVIDER did not confirm delivery. If you received the code, enter it below; otherwise, wait for the resend timer before trying again.';
 
 function currentEpoch(clock) {
   return Math.floor(clock() / 1000);

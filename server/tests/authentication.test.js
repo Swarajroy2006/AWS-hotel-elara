@@ -894,7 +894,7 @@ test('IndiaHost provider sends encoded GET parameters over HTTPS and accepts onl
       purpose: 'verify-phone',
     }),
     (error) => error.code === 'SMS_DELIVERY_FAILED' &&
-      error.message === 'The IndiaHost SMS balance is insufficient. Recharge the provider account.'
+      error.message === 'The DLT PROVIDER SMS balance is insufficient. Recharge the provider account.'
   );
 
   const invalidMobileProvider = createIndiaHostProvider({
@@ -909,7 +909,7 @@ test('IndiaHost provider sends encoded GET parameters over HTTPS and accepts onl
       code: '123456',
       purpose: 'test',
     }),
-    (error) => error.message === 'IndiaHost rejected the mobile number. It expects +91 followed by 10 digits.'
+    (error) => error.message === 'DLT PROVIDER rejected the mobile number. It expects +91 followed by 10 digits.'
   );
 
   const emptyResponseProvider = createIndiaHostProvider({
@@ -925,7 +925,7 @@ test('IndiaHost provider sends encoded GET parameters over HTTPS and accepts onl
       purpose: 'test',
     }),
     (error) => error.code === 'SMS_DELIVERY_UNCONFIRMED' &&
-      error.message === 'IndiaHost returned HTTP 200 without a body. Delivery could not be confirmed.'
+      error.message === 'DLT PROVIDER returned HTTP 200 without a body. Delivery could not be confirmed.'
   );
 
   const unrecognizedResponseProvider = createIndiaHostProvider({
@@ -941,7 +941,7 @@ test('IndiaHost provider sends encoded GET parameters over HTTPS and accepts onl
       purpose: 'test',
     }),
     (error) => error.code === 'SMS_DELIVERY_UNCONFIRMED' &&
-      error.message === 'IndiaHost returned HTTP 200 with an unrecognized response. Delivery could not be confirmed.'
+      error.message === 'DLT PROVIDER returned HTTP 200 with an unrecognized response. Delivery could not be confirmed.'
   );
 
   const invalidKeyProvider = createIndiaHostProvider({
@@ -956,7 +956,7 @@ test('IndiaHost provider sends encoded GET parameters over HTTPS and accepts onl
       code: '123456',
       purpose: 'test',
     }),
-    (error) => error.message === 'IndiaHost rejected the configured user or API key. Check the server-side IndiaHost credentials.'
+    (error) => error.message === 'DLT PROVIDER rejected the configured user or API key. Check the server-side DLT PROVIDER credentials.'
   );
 
   const missingParameterProvider = createIndiaHostProvider({
@@ -971,7 +971,7 @@ test('IndiaHost provider sends encoded GET parameters over HTTPS and accepts onl
       code: '123456',
       purpose: 'test',
     }),
-    (error) => error.message === 'IndiaHost rejected the request because a required value is missing. Check the server configuration.'
+    (error) => error.message === 'DLT PROVIDER rejected the request because a required value is missing. Check the server configuration.'
   );
 });
 
@@ -1012,7 +1012,7 @@ test('IndiaHost provider logs safe response diagnostics and handles HTTP and mal
       code: '123456',
       purpose: 'test',
     }),
-    (error) => error.message === 'IndiaHost returned malformed JSON. Check the provider response format.'
+    (error) => error.message === 'DLT PROVIDER returned malformed JSON. Check the provider response format.'
   );
   assert.equal(logs[1].details.providerCategory, 'malformed_response');
   assert.equal(logs[1].details.responseCategory, 'malformed_json');
@@ -1076,9 +1076,9 @@ test('IndiaHost provider logs safe response diagnostics and handles HTTP and mal
 
 test('IndiaHost provider classifies DNS, TLS, network, and timeout failures without leaking causes', async () => {
   const cases = [
-    { code: 'ENOTFOUND', category: 'dns_failure', message: 'Could not resolve the IndiaHost hostname. Check the API URL and outbound DNS.' },
-    { code: 'ERR_TLS_CERT_ALTNAME_INVALID', category: 'tls_failure', message: 'The TLS connection to IndiaHost failed. Check the HTTPS endpoint and certificate trust.' },
-    { code: 'ECONNRESET', category: 'network_failure', message: 'Could not establish an HTTPS connection to IndiaHost. Check Vercel outbound connectivity and provider availability.' },
+    { code: 'ENOTFOUND', category: 'dns_failure', message: 'Could not resolve the DLT PROVIDER hostname. Check the API URL and outbound DNS.' },
+    { code: 'ERR_TLS_CERT_ALTNAME_INVALID', category: 'tls_failure', message: 'The TLS connection to DLT PROVIDER failed. Check the HTTPS endpoint and certificate trust.' },
+    { code: 'ECONNRESET', category: 'network_failure', message: 'Could not establish an HTTPS connection to DLT PROVIDER. Check Vercel outbound connectivity and provider availability.' },
   ];
 
   for (const item of cases) {

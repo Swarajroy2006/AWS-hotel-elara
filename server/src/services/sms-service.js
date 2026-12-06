@@ -5,19 +5,19 @@ const providerResponses = {
   SUCCESS: { category: 'success' },
   'INVALID KEY': {
     category: 'invalid_credentials',
-    message: 'IndiaHost rejected the configured user or API key. Check the server-side IndiaHost credentials.',
+    message: 'DLT PROVIDER rejected the configured user or API key. Check the server-side DLT PROVIDER credentials.',
   },
   'LOW BALANCE': {
     category: 'insufficient_balance',
-    message: 'The IndiaHost SMS balance is insufficient. Recharge the provider account.',
+    message: 'The DLT PROVIDER SMS balance is insufficient. Recharge the provider account.',
   },
   'INVALID MOBILE': {
     category: 'invalid_mobile',
-    message: 'IndiaHost rejected the mobile number. It expects +91 followed by 10 digits.',
+    message: 'DLT PROVIDER rejected the mobile number. It expects +91 followed by 10 digits.',
   },
   'MISSING PARAM': {
     category: 'missing_parameters',
-    message: 'IndiaHost rejected the request because a required value is missing. Check the server configuration.',
+    message: 'DLT PROVIDER rejected the request because a required value is missing. Check the server configuration.',
   },
 };
 const providerErrorCategories = new Set([
@@ -62,15 +62,15 @@ function networkErrorCategory(error) {
 
 function networkErrorMessage(category, timeoutSeconds) {
   if (category === 'timeout') {
-    return `IndiaHost did not respond within ${timeoutSeconds} seconds. Check provider availability and the configured timeout.`;
+    return `DLT PROVIDER did not respond within ${timeoutSeconds} seconds. Check provider availability and the configured timeout.`;
   }
   if (category === 'dns_failure') {
-    return 'Could not resolve the IndiaHost hostname. Check the API URL and outbound DNS.';
+    return 'Could not resolve the DLT PROVIDER hostname. Check the API URL and outbound DNS.';
   }
   if (category === 'tls_failure') {
-    return 'The TLS connection to IndiaHost failed. Check the HTTPS endpoint and certificate trust.';
+    return 'The TLS connection to DLT PROVIDER failed. Check the HTTPS endpoint and certificate trust.';
   }
-  return 'Could not establish an HTTPS connection to IndiaHost. Check Vercel outbound connectivity and provider availability.';
+  return 'Could not establish an HTTPS connection to DLT PROVIDER. Check Vercel outbound connectivity and provider availability.';
 }
 
 function responseContentType(response) {
@@ -160,7 +160,7 @@ export function createIndiaHostProvider({
           providerCategory: 'invalid_configuration',
           requestDurationMs: duration(),
         });
-        throw createProviderError('The IndiaHost API URL is invalid.', diagnostics);
+        throw createProviderError('The DLT PROVIDER API URL is invalid.', diagnostics);
       }
       if (endpoint.protocol !== 'https:') {
         const diagnostics = makeDiagnostics({
@@ -168,7 +168,7 @@ export function createIndiaHostProvider({
           providerCategory: 'invalid_configuration',
           requestDurationMs: duration(),
         });
-        throw createProviderError('The IndiaHost API endpoint must use HTTPS.', diagnostics);
+        throw createProviderError('The DLT PROVIDER API endpoint must use HTTPS.', diagnostics);
       }
 
       const query = new URLSearchParams({
@@ -217,7 +217,7 @@ export function createIndiaHostProvider({
           requestDurationMs: duration(),
         });
         throw createProviderError(
-          'The IndiaHost response could not be read. Check the provider connection.',
+          'The DLT PROVIDER response could not be read. Check the provider connection.',
           diagnostics
         );
       }
@@ -254,22 +254,22 @@ export function createIndiaHostProvider({
       if (response.status !== 200 && !message) {
         providerCategory = response.status === 429 ? 'rate_limited' : 'http_failure';
         message = responseBodyLength === 0
-          ? `IndiaHost returned HTTP ${response.status} with an empty response body. Check provider status and endpoint.`
-          : `IndiaHost returned HTTP ${response.status}. Check provider status and endpoint.`;
+          ? `DLT PROVIDER returned HTTP ${response.status} with an empty response body. Check provider status and endpoint.`
+          : `DLT PROVIDER returned HTTP ${response.status}. Check provider status and endpoint.`;
       } else if (parsedResponse.category === 'empty_response') {
-        message = `IndiaHost returned HTTP ${response.status} without a body. Its docs associate empty responses with an upstream timeout or unreachable service; check endpoint and ask provider to inspect logs.`;
+        message = `DLT PROVIDER returned HTTP ${response.status} without a body. Its docs associate empty responses with an upstream timeout or unreachable service; check endpoint and ask provider to inspect logs.`;
       } else if (parsedResponse.category === 'malformed_json') {
         providerCategory = 'malformed_response';
-        message = 'IndiaHost returned malformed JSON. Check the provider response format.';
+        message = 'DLT PROVIDER returned malformed JSON. Check the provider response format.';
       } else if (parsedResponse.category === 'unexpected_response') {
-        message = 'IndiaHost returned an unrecognized response. Check the provider response format and status.';
+        message = 'DLT PROVIDER returned an unrecognized response. Check the provider response format and status.';
       }
 
       const diagnostics = makeDiagnostics({
         ...commonDiagnostics,
         providerCategory,
       });
-      throw createProviderError(message || 'IndiaHost did not confirm OTP delivery.', diagnostics);
+      throw createProviderError(message || 'DLT PROVIDER did not confirm OTP delivery.', diagnostics);
     },
   };
 }
@@ -294,7 +294,7 @@ export function createSmsAdapter(provider = indiaHostProvider, {
         }));
         throw new AppError(
           503,
-          'IndiaHost credentials are not configured on the server.',
+          'DLT PROVIDER credentials are not configured on the server.',
           'SMS_DELIVERY_PENDING'
         );
       }
@@ -338,7 +338,7 @@ export function createSmsAdapter(provider = indiaHostProvider, {
         if (response?.accepted !== true ||
           (response.reference !== undefined &&
             (typeof response.reference !== 'string' || !response.reference))) {
-          const error = new AppError(503, 'IndiaHost returned an invalid success result.', 'SMS_DELIVERY_FAILED');
+          const error = new AppError(503, 'DLT PROVIDER returned an invalid success result.', 'SMS_DELIVERY_FAILED');
           error.providerCategory = 'invalid_provider_result';
           error.providerDiagnostics = {
             ...diagnostics,
@@ -382,8 +382,8 @@ export function createSmsAdapter(provider = indiaHostProvider, {
         }
         if (status === 200 && ['empty_response', 'unexpected_response'].includes(category)) {
           const message = category === 'empty_response'
-            ? 'IndiaHost returned HTTP 200 without a body. Delivery could not be confirmed.'
-            : 'IndiaHost returned HTTP 200 with an unrecognized response. Delivery could not be confirmed.';
+            ? 'DLT PROVIDER returned HTTP 200 without a body. Delivery could not be confirmed.'
+            : 'DLT PROVIDER returned HTTP 200 with an unrecognized response. Delivery could not be confirmed.';
           throw new AppError(
             503,
             message,

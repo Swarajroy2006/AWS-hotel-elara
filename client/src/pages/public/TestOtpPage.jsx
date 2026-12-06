@@ -104,8 +104,8 @@ function TestOtpPage() {
             </h1>
             <p className="mt-5 max-w-lg text-base leading-7 text-elara-muted">
               {import.meta.env.DEV
-                ? 'Send a real IndiaHost OTP to an Indian mobile number and verify the code against the server-side database record.'
-                : 'Send a real IndiaHost OTP to an Indian mobile number you can access. Production use requires administrator sign-in.'}
+                ? 'Send a real DLT PROVIDER OTP to an Indian mobile number and verify the code against the server-side database record.'
+                : 'Send a real DLT PROVIDER OTP to an Indian mobile number you can access. Production use requires administrator sign-in.'}
             </p>
 
             <div className="mt-10 border-l-2 border-elara-gold pl-5">

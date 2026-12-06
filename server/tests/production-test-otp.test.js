@@ -76,7 +76,7 @@ test('production SMS tests require an admin but do not require a verified admin 
         sentNumbers.push(phoneNumber);
         if (phoneNumber === '9123456788') {
           return {
-            message: 'IndiaHost did not confirm delivery.',
+            message: 'DLT PROVIDER did not confirm delivery.',
             deliveryStatus: 'unconfirmed',
           };
         }
@@ -135,7 +135,7 @@ test('production SMS tests require an admin but do not require a verified admin 
   assert.equal(unconfirmedResponse.status, 200);
   assert.deepEqual(await unconfirmedResponse.json(), {
     success: false,
-    message: 'IndiaHost did not confirm delivery.',
+    message: 'DLT PROVIDER did not confirm delivery.',
     deliveryStatus: 'unconfirmed',
   });
 
