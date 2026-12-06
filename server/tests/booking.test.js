@@ -47,8 +47,11 @@ test('checkout snapshots the server rate and creates a pending booking without a
 
   assert.equal(booking.status, 'PENDING_PAYMENT');
   assert.equal(booking.paymentStatus, 'CREATED');
-  assert.equal(booking.totalPrice, 126452);
-  assert.equal(booking.paymentAmount, 12645200);
+  assert.equal(booking.pricing.roomSubtotal, 126452);
+  assert.equal(booking.pricing.taxAmount, 22761);
+  assert.equal(booking.pricing.serviceFeeAmount, 6323);
+  assert.equal(booking.totalPrice, 155536);
+  assert.equal(booking.paymentAmount, 15553600);
   assert.equal(booking.pricePerNight, 63226);
   assert.equal(booking.currency, 'INR');
   assert.equal(booking.nights.length, 2);

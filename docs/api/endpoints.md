@@ -162,23 +162,28 @@ Both OTP test pages are enabled by default; set `INDIAHOST_OTP_TEST_PAGE_ENABLED
 | ------------------------------------------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | `GET /rooms`                                      | Public              | Optional `category`, `guests`, `maxPrice`, `bedType`, repeated `amenities`, `sortBy`, and paired `checkIn`/`checkOut` | Active rooms; if dates are present, rooms with an occupied room-night are excluded           |
 | `GET /rooms/:roomId`                              | Public              | Path room ID                                                                                                          | Active room and accessible image URLs                                                        |
-| `GET /rooms/:roomId/availability`                 | Public              | Required `checkIn`, `checkOut`; optional `guests`                                                                     | `{ available, checkIn, checkOut, nights }` or capacity-unavailable reason                    |
+| `POST /rooms/quote`                               | Public              | `{ checkIn, checkOut, roomId \| rooms[], adults?, children?, guests?, promoCode? }`                                   | Server-calculated pricing breakdown (subtotal, promo discount, GST, service fee, total), cancellation policy, and availability |
 | `GET /assets/public/:category/:version/:filename` | Public content only | Safe category, version, and filename path segments                                                                    | Redirects to a fresh short-lived S3 GET URL for an object under the configured public prefix |
 
 Dates must be valid UTC `YYYY-MM-DD`; check-in must be in the future, checkout later than check-in, and stay length is at most 98 nights.
 
 ## Guest bookings
 
-All booking endpoints require a guest session. Booking request fields are `roomId`, `checkIn`, `checkOut`, and integer `guests`; client-supplied prices are ignored/rejected.
+All booking endpoints require a guest session. Booking requests accept either legacy `{ roomId, checkIn, checkOut, guests }` or multi-room `{ checkIn, checkOut, rooms: [{ roomId, adults?, children?, guests? }], adults?, children?, promoCode? }`. Client-supplied prices, taxes, discounts, and totals are ignored/rejected.
 
 | Method / URL | Access | Result |
 |---|---|---|
-| `POST /bookings` | Guest + CSRF | Requires the stored room price to specify INR, calculates total server-side, and atomically creates a `PENDING_PAYMENT` booking with a temporary room-night hold. Unsupported/missing currencies are rejected without conversion. Returns demo checkout details; no provider order is created |
-| `GET /bookings` | Guest | Authenticated guest's booking history only |
-| `GET /bookings/:bookingId` | Owning guest | Booking detail; other guests receive 404 |
-| `POST /bookings/:bookingId/simulate-payment` | Owning guest + CSRF | Accepts `{ "outcome": "success" \| "failure" }`. A success atomically confirms the booking and activates held nights; failure leaves the booking pending and hold active. Neither outcome moves money |
+| `POST /bookings/quote` | Guest | Server-side quote preview for single or multi-room stays with promo, GST, service fee, and cancellation policy |
+| `POST /bookings` | Guest + CSRF | Requires stored room prices in INR, calculates subtotal/promo/GST/service fee server-side, snapshots cancellation policy, and atomically creates a `PENDING_PAYMENT` booking with temporary room-night holds |
+| `GET /bookings` | Guest | Authenticated guest's booking history only (normalized for legacy & multi-room records) |
+| `GET /bookings/:bookingId` | Owning guest | Booking detail including pricing, timeline, invoice ID, and email statuses; other guests receive 404 |
+| `PATCH /bookings/:bookingId` | Owning guest + CSRF | Atomically modifies dates, rooms, guests, or promo code on `PENDING_PAYMENT` or future `CONFIRMED` bookings |
+| `POST /bookings/:bookingId/simulate-payment` | Owning guest + CSRF | Accepts `{ "outcome": "success" \| "failure" }`. Success atomically confirms the booking, activates held nights, generates `invoiceId`, and triggers confirmation email |
 | `POST /bookings/:bookingId/retry-payment` | Owning guest + CSRF | Starts a new demo attempt after a simulated failure while the original room hold remains active |
-| `POST /bookings/:bookingId/cancel` | Owning guest + CSRF | Cancels an active pending-payment hold or an eligible future confirmed stay and releases room-night reservations atomically |
+| `GET /bookings/:bookingId/invoice` | Owning guest | Returns structured itemized invoice with simulated-payment disclaimer |
+| `POST /bookings/:bookingId/resend-confirmation` | Owning guest + CSRF | Resends booking confirmation email and appends to timeline |
+| `POST /bookings/:bookingId/send-reminder` | Owning guest + CSRF | Sends pre-arrival stay reminder email for confirmed bookings |
+| `POST /bookings/:bookingId/cancel` | Owning guest + CSRF | Evaluates cancellation policy (48h free window vs 1-night fee), releases room-night reservations atomically, and sends cancellation email |
 
 Payments are simulated only; no provider credentials, webhook, or external payment request is used. A successful simulation is not evidence that funds were received. `PAYMENT_HOLD_MINUTES` controls the pending room hold (default 15, maximum 60). Room inventory must have explicitly stored INR prices; no USD conversion is performed for missing or non-INR room currency.
 

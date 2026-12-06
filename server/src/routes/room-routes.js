@@ -1,9 +1,19 @@
 import { Router } from 'express';
 import { getAvailability, getRoom, listRooms } from '../services/hotel-service.js';
-import { availabilityQuerySchema, roomListQuerySchema } from '../validators/schemas.js';
+import { quoteBooking } from '../services/booking-payment-service.js';
+import { availabilityQuerySchema, bookingQuoteSchema, roomListQuerySchema } from '../validators/schemas.js';
 import { asyncHandler } from '../utils/async-handler.js';
 
 const router = Router();
+
+router.post(
+  '/quote',
+  asyncHandler(async (request, response) => {
+    const input = bookingQuoteSchema.parse(request.body);
+    const quote = await quoteBooking(request.app.locals.repository, input);
+    response.json({ success: true, quote });
+  })
+);
 
 router.get(
   '/',

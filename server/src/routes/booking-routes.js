@@ -3,7 +3,12 @@ import { createRateLimiter } from "../utils/rate-limit.js";
 import { requireAuth } from "../middleware/auth.js";
 import {
   createBooking,
+  generateBookingInvoice,
+  modifyBooking,
+  quoteBooking,
   retryBookingPayment,
+  sendBookingConfirmationEmail,
+  sendBookingReminderEmail,
   simulateBookingPayment,
 } from '../services/booking-payment-service.js';
 import {
@@ -11,7 +16,12 @@ import {
   getGuestBooking,
   listBookings,
 } from "../services/hotel-service.js";
-import { bookingSchema, simulatedPaymentSchema } from "../validators/schemas.js";
+import {
+  bookingModifySchema,
+  bookingQuoteSchema,
+  bookingSchema,
+  simulatedPaymentSchema,
+} from "../validators/schemas.js";
 import { asyncHandler } from "../utils/async-handler.js";
 
 const router = Router();
@@ -27,6 +37,16 @@ const paymentLimiter = createRateLimiter({
 });
 
 router.use(requireAuth);
+
+router.post(
+  "/quote",
+  bookingLimiter,
+  asyncHandler(async (request, response) => {
+    const input = bookingQuoteSchema.parse(request.body);
+    const quote = await quoteBooking(request.app.locals.repository, input);
+    response.json({ success: true, quote });
+  }),
+);
 
 router.post(
   "/",
@@ -93,6 +113,74 @@ router.post(
     );
     response.json({ success: true, booking });
   })
+);
+
+router.patch(
+  "/:bookingId",
+  bookingLimiter,
+  asyncHandler(async (request, response) => {
+    const input = bookingModifySchema.parse(request.body);
+    const booking = await modifyBooking(
+      request.app.locals.repository,
+      request.params.bookingId,
+      request.user.userId,
+      input,
+    );
+    response.json({ success: true, booking });
+  }),
+);
+
+router.post(
+  "/:bookingId/modify",
+  bookingLimiter,
+  asyncHandler(async (request, response) => {
+    const input = bookingModifySchema.parse(request.body);
+    const booking = await modifyBooking(
+      request.app.locals.repository,
+      request.params.bookingId,
+      request.user.userId,
+      input,
+    );
+    response.json({ success: true, booking });
+  }),
+);
+
+router.get(
+  "/:bookingId/invoice",
+  asyncHandler(async (request, response) => {
+    const invoice = await generateBookingInvoice(
+      request.app.locals.repository,
+      request.params.bookingId,
+      request.user.userId,
+    );
+    response.json({ success: true, invoice });
+  }),
+);
+
+router.post(
+  "/:bookingId/resend-confirmation",
+  paymentLimiter,
+  asyncHandler(async (request, response) => {
+    const booking = await sendBookingConfirmationEmail(
+      request.app.locals.repository,
+      request.params.bookingId,
+      request.user.userId,
+    );
+    response.json({ success: true, booking });
+  }),
+);
+
+router.post(
+  "/:bookingId/send-reminder",
+  paymentLimiter,
+  asyncHandler(async (request, response) => {
+    const booking = await sendBookingReminderEmail(
+      request.app.locals.repository,
+      request.params.bookingId,
+      request.user.userId,
+    );
+    response.json({ success: true, booking });
+  }),
 );
 
 router.post(

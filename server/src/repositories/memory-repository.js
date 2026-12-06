@@ -5,6 +5,13 @@ import {
   matchesAdminBookingFilters,
 } from '../utils/admin-booking-query.js';
 import { decodeCursor, encodeCursor } from '../utils/pagination.js';
+import { createTimelineEvent, getBookingRoomNights } from '../services/booking-domain.js';
+
+function normalizeRoomNightsInput(booking, nightsOrRoomNights = []) {
+  return nightsOrRoomNights.map((item) =>
+    typeof item === 'string' ? { roomId: booking.roomId, date: item } : item
+  );
+}
 
 export class MemoryRepository {
   constructor({ seedRooms = true } = {}) {
@@ -74,12 +81,16 @@ export class MemoryRepository {
       .filter(Boolean);
   }
 
-  async cleanupExpiredHolds(roomId, nights, nowEpoch = Math.floor(Date.now() / 1000)) {
+  async cleanupExpiredHolds(roomIdOrRooms, nights, nowEpoch = Math.floor(Date.now() / 1000)) {
+    const roomIds = Array.isArray(roomIdOrRooms) ? roomIdOrRooms : [roomIdOrRooms];
     const expiredBookingIds = new Set();
-    for (const date of nights) {
-      const reservation = this.reservations.get(`${roomId}#${date}`);
-      if (reservation?.status === 'HELD' && reservation.holdExpiresAtEpoch <= nowEpoch) {
-        expiredBookingIds.add(reservation.bookingId);
+    for (const roomId of roomIds) {
+      if (!roomId) continue;
+      for (const date of nights) {
+        const reservation = this.reservations.get(`${roomId}#${date}`);
+        if (reservation?.status === 'HELD' && reservation.holdExpiresAtEpoch <= nowEpoch) {
+          expiredBookingIds.add(reservation.bookingId);
+        }
       }
     }
 
@@ -89,8 +100,18 @@ export class MemoryRepository {
         booking.status = 'EXPIRED';
         booking.paymentStatus = 'EXPIRED';
         booking.updatedAt = new Date(nowEpoch * 1000).toISOString();
-        for (const date of booking.nights) {
-          const reservation = this.reservations.get(`${booking.roomId}#${date}`);
+        booking.timeline = [
+          ...(Array.isArray(booking.timeline) ? booking.timeline : []),
+          createTimelineEvent({
+            type: 'BOOKING_EXPIRED',
+            label: 'Payment hold expired',
+            description: 'The room hold expired before demo payment was completed.',
+            actorType: 'SYSTEM',
+            timestamp: booking.updatedAt,
+          }),
+        ];
+        for (const night of getBookingRoomNights(booking)) {
+          const reservation = this.reservations.get(`${night.roomId}#${night.date}`);
           if (reservation?.bookingId === bookingId && reservation.status === 'HELD') {
             reservation.status = 'RELEASED';
             reservation.updatedAt = booking.updatedAt;
@@ -99,29 +120,35 @@ export class MemoryRepository {
           }
         }
       } else if (!booking) {
-        for (const date of nights) {
-          const reservation = this.reservations.get(`${roomId}#${date}`);
-          if (
-            reservation?.bookingId === bookingId &&
-            reservation.status === 'HELD' &&
-            reservation.holdExpiresAtEpoch <= nowEpoch
-          ) {
-            reservation.status = 'RELEASED';
-            reservation.updatedAt = new Date(nowEpoch * 1000).toISOString();
-            delete reservation.holdExpiresAtEpoch;
-            delete reservation.ttl;
+        for (const roomId of roomIds) {
+          for (const date of nights) {
+            const reservation = this.reservations.get(`${roomId}#${date}`);
+            if (
+              reservation?.bookingId === bookingId &&
+              reservation.status === 'HELD' &&
+              reservation.holdExpiresAtEpoch <= nowEpoch
+            ) {
+              reservation.status = 'RELEASED';
+              reservation.updatedAt = new Date(nowEpoch * 1000).toISOString();
+              delete reservation.holdExpiresAtEpoch;
+              delete reservation.ttl;
+            }
           }
         }
       }
     }
   }
 
-  async createPendingBooking(booking, nights, nowEpoch = Math.floor(Date.now() / 1000)) {
-    if (this.rooms.get(booking.roomId)?.status !== 'ACTIVE') {
-      throw new AppError(409, 'This room is no longer available for reservation.', 'ROOM_UNAVAILABLE');
+  async createPendingBooking(booking, nightsOrRoomNights, nowEpoch = Math.floor(Date.now() / 1000)) {
+    const roomNights = normalizeRoomNightsInput(booking, nightsOrRoomNights);
+    const roomIds = [...new Set(roomNights.map((night) => night.roomId))];
+    for (const roomId of roomIds) {
+      if (this.rooms.get(roomId)?.status !== 'ACTIVE') {
+        throw new AppError(409, 'This room is no longer available for reservation.', 'ROOM_UNAVAILABLE');
+      }
     }
-    for (const date of nights) {
-      const reservationKey = `${booking.roomId}#${date}`;
+    for (const night of roomNights) {
+      const reservationKey = `${night.roomId}#${night.date}`;
       const existing = this.reservations.get(reservationKey);
       if (
         existing?.status === 'ACTIVE' ||
@@ -132,8 +159,8 @@ export class MemoryRepository {
     }
 
     this.bookings.set(booking.bookingId, structuredClone(booking));
-    for (const date of nights) {
-      this.reservations.set(`${booking.roomId}#${date}`, {
+    for (const night of roomNights) {
+      this.reservations.set(`${night.roomId}#${night.date}`, {
         bookingId: booking.bookingId,
         status: 'HELD',
         holdExpiresAtEpoch: booking.holdExpiresAtEpoch,
@@ -143,7 +170,7 @@ export class MemoryRepository {
     return structuredClone(booking);
   }
 
-  async updatePaymentAttempt(bookingId, attemptId, nowEpoch, expectedAttemptId) {
+  async updatePaymentAttempt(bookingId, attemptId, nowEpoch, expectedAttemptId, { timelineEvent } = {}) {
     const booking = this.bookings.get(bookingId);
     if (
       !booking ||
@@ -156,6 +183,9 @@ export class MemoryRepository {
     booking.paymentAttemptId = attemptId;
     booking.paymentStatus = 'CREATED';
     booking.updatedAt = new Date(nowEpoch * 1000).toISOString();
+    if (timelineEvent) {
+      booking.timeline = [...(Array.isArray(booking.timeline) ? booking.timeline : []), structuredClone(timelineEvent)];
+    }
     delete booking.paymentId;
     delete booking.paymentFailureCode;
     delete booking.simulatedAt;
@@ -166,7 +196,10 @@ export class MemoryRepository {
     return structuredClone(booking);
   }
 
-  async confirmPendingBooking(bookingId, { attemptId, nowEpoch, simulatedAt }) {
+  async confirmPendingBooking(
+    bookingId,
+    { attemptId, nowEpoch, simulatedAt, timelineEvent, invoiceId, confirmationEmailStatus }
+  ) {
     const booking = this.bookings.get(bookingId);
     if (
       booking?.status === 'CONFIRMED' &&
@@ -185,8 +218,9 @@ export class MemoryRepository {
       throw new AppError(409, 'The booking is no longer eligible for payment confirmation.', 'BOOKING_CONFLICT');
     }
 
-    for (const date of booking.nights) {
-      const reservation = this.reservations.get(`${booking.roomId}#${date}`);
+    const roomNights = getBookingRoomNights(booking);
+    for (const night of roomNights) {
+      const reservation = this.reservations.get(`${night.roomId}#${night.date}`);
       if (
         reservation?.bookingId !== bookingId ||
         reservation.status !== 'HELD' ||
@@ -200,8 +234,13 @@ export class MemoryRepository {
     booking.paymentStatus = 'SIMULATED';
     booking.simulatedAt = simulatedAt;
     booking.updatedAt = simulatedAt;
-    for (const date of booking.nights) {
-      const reservation = this.reservations.get(`${booking.roomId}#${date}`);
+    if (invoiceId) booking.invoiceId = invoiceId;
+    if (confirmationEmailStatus) booking.confirmationEmailStatus = confirmationEmailStatus;
+    if (timelineEvent) {
+      booking.timeline = [...(Array.isArray(booking.timeline) ? booking.timeline : []), structuredClone(timelineEvent)];
+    }
+    for (const night of roomNights) {
+      const reservation = this.reservations.get(`${night.roomId}#${night.date}`);
       reservation.status = 'ACTIVE';
       reservation.updatedAt = simulatedAt;
       delete reservation.holdExpiresAtEpoch;
@@ -223,8 +262,18 @@ export class MemoryRepository {
     booking.status = 'EXPIRED';
     booking.paymentStatus = 'EXPIRED';
     booking.updatedAt = new Date(nowEpoch * 1000).toISOString();
-    for (const date of booking.nights) {
-      const reservation = this.reservations.get(`${booking.roomId}#${date}`);
+    booking.timeline = [
+      ...(Array.isArray(booking.timeline) ? booking.timeline : []),
+      createTimelineEvent({
+        type: 'BOOKING_EXPIRED',
+        label: 'Payment hold expired',
+        description: 'The room hold expired before demo payment was completed.',
+        actorType: 'SYSTEM',
+        timestamp: booking.updatedAt,
+      }),
+    ];
+    for (const night of getBookingRoomNights(booking)) {
+      const reservation = this.reservations.get(`${night.roomId}#${night.date}`);
       if (reservation?.bookingId === bookingId && reservation.status === 'HELD') {
         reservation.status = 'RELEASED';
         reservation.updatedAt = booking.updatedAt;
@@ -235,7 +284,7 @@ export class MemoryRepository {
     return true;
   }
 
-  async markPaymentFailed(bookingId, { attemptId, failureCode, nowEpoch }) {
+  async markPaymentFailed(bookingId, { attemptId, failureCode, nowEpoch, timelineEvent }) {
     const booking = this.bookings.get(bookingId);
     if (
       booking?.status === 'PENDING_PAYMENT' &&
@@ -256,6 +305,9 @@ export class MemoryRepository {
     booking.paymentStatus = 'FAILED';
     booking.paymentFailureCode = failureCode || 'PAYMENT_FAILED';
     booking.updatedAt = new Date(nowEpoch * 1000).toISOString();
+    if (timelineEvent) {
+      booking.timeline = [...(Array.isArray(booking.timeline) ? booking.timeline : []), structuredClone(timelineEvent)];
+    }
     return structuredClone(booking);
   }
 
@@ -736,7 +788,7 @@ export class MemoryRepository {
     };
   }
 
-  async cancelBooking(bookingId, nights, expectedStatus = 'CONFIRMED') {
+  async cancelBooking(bookingId, nights, expectedStatus = 'CONFIRMED', cancellationPatch = {}) {
     const booking = this.bookings.get(bookingId);
     if (!booking) throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
     if (booking.status === 'CANCELLED') return structuredClone(booking);
@@ -754,16 +806,90 @@ export class MemoryRepository {
     }
 
     booking.status = 'CANCELLED';
-    booking.updatedAt = new Date().toISOString();
+    booking.updatedAt = cancellationPatch.updatedAt || new Date().toISOString();
+    if (cancellationPatch.cancellation) {
+      booking.cancellation = structuredClone(cancellationPatch.cancellation);
+    }
+    if (cancellationPatch.timeline) {
+      booking.timeline = structuredClone(cancellationPatch.timeline);
+    }
     for (const night of nights) {
       const key = `${night.roomId}#${night.date}`;
       const reservation = this.reservations.get(key);
       if (reservation?.bookingId === bookingId) {
         reservation.status = 'RELEASED';
+        reservation.updatedAt = booking.updatedAt;
         delete reservation.holdExpiresAtEpoch;
         delete reservation.ttl;
       }
     }
+    return structuredClone(booking);
+  }
+
+  async modifyBooking(
+    bookingId,
+    {
+      expectedUpdatedAt,
+      updatedBooking,
+      nightsToRelease = [],
+      nightsToReserve = [],
+      nowEpoch = Math.floor(Date.now() / 1000),
+    }
+  ) {
+    const current = this.bookings.get(bookingId);
+    if (!current) throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
+    if (expectedUpdatedAt && current.updatedAt !== expectedUpdatedAt) {
+      throw new AppError(409, 'The booking changed. Reload and try again.', 'BOOKING_CONFLICT');
+    }
+
+    const roomIdsToReserve = [...new Set(nightsToReserve.map((night) => night.roomId))];
+    for (const roomId of roomIdsToReserve) {
+      if (this.rooms.get(roomId)?.status !== 'ACTIVE') {
+        throw new AppError(409, 'This room is no longer available for reservation.', 'ROOM_UNAVAILABLE');
+      }
+    }
+
+    for (const night of nightsToReserve) {
+      const existing = this.reservations.get(`${night.roomId}#${night.date}`);
+      if (
+        existing &&
+        existing.bookingId !== bookingId &&
+        (existing.status === 'ACTIVE' ||
+          (existing.status === 'HELD' && existing.holdExpiresAtEpoch > nowEpoch))
+      ) {
+        throw new AppError(409, 'One or more selected rooms are unavailable for the updated dates.', 'ROOM_UNAVAILABLE');
+      }
+    }
+
+    const nowIso = updatedBooking.updatedAt || new Date(nowEpoch * 1000).toISOString();
+    for (const night of nightsToRelease) {
+      const reservation = this.reservations.get(`${night.roomId}#${night.date}`);
+      if (reservation?.bookingId === bookingId) {
+        reservation.status = 'RELEASED';
+        reservation.updatedAt = nowIso;
+        delete reservation.holdExpiresAtEpoch;
+        delete reservation.ttl;
+      }
+    }
+
+    const targetReservationStatus = updatedBooking.status === 'PENDING_PAYMENT' ? 'HELD' : 'ACTIVE';
+    for (const night of nightsToReserve) {
+      this.reservations.set(`${night.roomId}#${night.date}`, {
+        bookingId,
+        status: targetReservationStatus,
+        ...(targetReservationStatus === 'HELD' ? { holdExpiresAtEpoch: updatedBooking.holdExpiresAtEpoch } : {}),
+        updatedAt: nowIso,
+      });
+    }
+
+    this.bookings.set(bookingId, structuredClone(updatedBooking));
+    return structuredClone(updatedBooking);
+  }
+
+  async updateBookingFields(bookingId, updates = {}) {
+    const booking = this.bookings.get(bookingId);
+    if (!booking) throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
+    Object.assign(booking, structuredClone(updates));
     return structuredClone(booking);
   }
 

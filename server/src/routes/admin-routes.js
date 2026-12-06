@@ -27,6 +27,10 @@ import {
   processBookingRefund,
 } from "../services/admin-booking-service.js";
 import {
+  generateBookingInvoice,
+  sendBookingReminderEmail,
+} from "../services/booking-payment-service.js";
+import {
   getAdminGuestDetail,
   listAdminGuests,
   updateAdminGuestStatus,
@@ -352,6 +356,34 @@ router.post(
       bookingId,
       input,
       auditContextFromRequest(request),
+    );
+    response.json({ success: true, booking });
+  }),
+);
+
+router.get(
+  "/bookings/:bookingId/invoice",
+  asyncHandler(async (request, response) => {
+    const bookingId = bookingIdSchema.parse(request.params.bookingId);
+    const invoice = await generateBookingInvoice(
+      request.app.locals.repository,
+      bookingId,
+      request.user.userId,
+      { isAdmin: true },
+    );
+    response.json({ success: true, invoice });
+  }),
+);
+
+router.post(
+  "/bookings/:bookingId/send-reminder",
+  asyncHandler(async (request, response) => {
+    const bookingId = bookingIdSchema.parse(request.params.bookingId);
+    const booking = await sendBookingReminderEmail(
+      request.app.locals.repository,
+      bookingId,
+      request.user.userId,
+      { isAdmin: true },
     );
     response.json({ success: true, booking });
   }),

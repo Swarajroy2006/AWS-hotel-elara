@@ -5,6 +5,7 @@ import { recordAuditEvent } from './audit-service.js';
 import { sendBookingCancellation, sendBookingStatusUpdate } from './email-service.js';
 import { defaultRefundProvider } from './refund-provider.js';
 import { errorFields, logger } from '../utils/logger.js';
+import { getBookingRoomNights, normalizeBookingRecord } from './booking-domain.js';
 
 async function notifySafely(sender, message) {
   try {
@@ -96,9 +97,19 @@ export async function getAdminBookingDetail(repository, bookingId) {
       : { logs: [] },
   ]);
 
-  const nightCount = booking.nights?.length || 0;
+  const normalized = normalizeBookingRecord(booking);
+  const nightCount = normalized.nights?.length || 0;
   return {
-    ...presentAdminBookingListItem(booking),
+    ...presentAdminBookingListItem(normalized),
+    rooms: normalized.rooms,
+    adults: normalized.adults,
+    children: normalized.children,
+    promo: normalized.promo,
+    cancellationPolicy: normalized.cancellationPolicy,
+    timeline: normalized.timeline,
+    invoiceId: normalized.invoiceId,
+    confirmationEmailStatus: normalized.confirmationEmailStatus,
+    reminderEmailStatus: normalized.reminderEmailStatus,
     guestProfile: safeUser(guestUser),
     roomSummary: room
       ? {
@@ -111,14 +122,20 @@ export async function getAdminBookingDetail(repository, bookingId) {
         }
       : null,
     pricing: {
-      pricePerNight: booking.pricePerNight,
+      pricePerNight: normalized.pricePerNight,
       nights: nightCount,
-      subtotal: booking.totalPrice,
-      taxAmount: booking.taxAmount || 0,
-      feeAmount: booking.feeAmount || 0,
-      totalPrice: booking.totalPrice,
-      totalAmountPaise: booking.paymentAmount,
-      currency: booking.currency || 'INR',
+      subtotal: normalized.pricing.roomSubtotal,
+      roomSubtotal: normalized.pricing.roomSubtotal,
+      discountAmount: normalized.pricing.discountAmount,
+      taxableAmount: normalized.pricing.taxableAmount,
+      taxAmount: normalized.pricing.taxAmount,
+      feeAmount: normalized.pricing.serviceFeeAmount,
+      serviceFeeAmount: normalized.pricing.serviceFeeAmount,
+      totalPrice: normalized.totalPrice,
+      totalAmount: normalized.pricing.totalAmount,
+      totalAmountPaise: normalized.paymentAmount,
+      currency: normalized.currency || 'INR',
+      lineItems: normalized.pricing.lineItems,
     },
     payment: {
       status: booking.paymentStatus,
@@ -342,7 +359,7 @@ export async function cancelAdminBookingService(
 
   const nowIso = new Date(now()).toISOString();
   const todayUtc = nowIso.slice(0, 10);
-  const allNights = (booking.nights || []).map((date) => ({ roomId: booking.roomId, date }));
+  const allNights = getBookingRoomNights(booking);
   const nightsToRelease =
     booking.status === 'CHECKED_IN'
       ? allNights.filter((night) => night.date >= todayUtc)

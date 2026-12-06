@@ -5,11 +5,17 @@ import { ROUTES } from '../../constants/routes.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import {
   cancelBooking,
+  getBookingInvoice,
   getMyBookings,
+  resendBookingConfirmation,
   retryBookingPayment,
+  sendBookingReminder,
   simulateBookingPayment,
 } from '../../services/api/bookingsService.js';
 import DemoPaymentDialog from '../../components/booking/DemoPaymentDialog.jsx';
+import BookingInvoiceModal from '../../components/booking/BookingInvoiceModal.jsx';
+import BookingModifyModal from '../../components/booking/BookingModifyModal.jsx';
+import BookingTimeline from '../../components/booking/BookingTimeline.jsx';
 import {
   requestEmailChange,
   requestPhoneChange,
@@ -75,6 +81,9 @@ function GuestAccountPage() {
   const [activeBooking, setActiveBooking] = useState('');
   const [demoCheckout, setDemoCheckout] = useState(null);
   const [paymentSubmitting, setPaymentSubmitting] = useState(false);
+  const [invoiceModal, setInvoiceModal] = useState(null);
+  const [modifyingBooking, setModifyingBooking] = useState(null);
+  const [expandedTimelines, setExpandedTimelines] = useState({});
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [photoPreview, setPhotoPreview] = useState('');
@@ -231,8 +240,19 @@ function GuestAccountPage() {
   };
 
   const cancelStay = async (booking) => {
+    const isWithinFreeWindow =
+      booking.status === 'PENDING_PAYMENT' ||
+      !booking.cancellationPolicy?.freeCancellationUntil ||
+      new Date().toISOString() <= booking.cancellationPolicy.freeCancellationUntil;
     const action = booking.status === 'PENDING_PAYMENT' ? 'Cancel this payment hold' : 'Cancel the stay';
-    if (!window.confirm(`${action} at ${booking.roomName}?`)) return;
+    const penaltyHint =
+      booking.status === 'CONFIRMED' && !isWithinFreeWindow && booking.cancellationPolicy?.penaltyValue
+        ? `\n\nNote: Free cancellation window has passed. A policy fee of ${formatCurrency(
+            booking.cancellationPolicy.penaltyValue,
+            booking.currency || 'INR'
+          )} applies.`
+        : '';
+    if (!window.confirm(`${action} at ${booking.roomName}?${penaltyHint}`)) return;
     setActiveBooking(booking.bookingId);
     setError('');
     setNotice('');
@@ -247,6 +267,57 @@ function GuestAccountPage() {
     } finally {
       setActiveBooking('');
     }
+  };
+
+  const openInvoice = async (booking) => {
+    setActiveBooking(booking.bookingId);
+    setError('');
+    try {
+      const invoice = await getBookingInvoice(booking.bookingId);
+      setInvoiceModal(invoice);
+    } catch (requestError) {
+      setError(requestError.response?.data?.error?.message || 'The invoice could not be loaded.');
+    } finally {
+      setActiveBooking('');
+    }
+  };
+
+  const handleResendConfirmation = async (booking) => {
+    setActiveBooking(booking.bookingId);
+    setError('');
+    setNotice('');
+    try {
+      const updated = await resendBookingConfirmation(booking.bookingId);
+      setBookings((items) =>
+        items.map((item) => (item.bookingId === updated.bookingId ? updated : item))
+      );
+      setNotice('Confirmation email sent.');
+    } catch (requestError) {
+      setError(requestError.response?.data?.error?.message || 'Confirmation email could not be sent.');
+    } finally {
+      setActiveBooking('');
+    }
+  };
+
+  const handleSendReminder = async (booking) => {
+    setActiveBooking(booking.bookingId);
+    setError('');
+    setNotice('');
+    try {
+      const updated = await sendBookingReminder(booking.bookingId);
+      setBookings((items) =>
+        items.map((item) => (item.bookingId === updated.bookingId ? updated : item))
+      );
+      setNotice('Stay reminder email sent.');
+    } catch (requestError) {
+      setError(requestError.response?.data?.error?.message || 'Stay reminder email could not be sent.');
+    } finally {
+      setActiveBooking('');
+    }
+  };
+
+  const toggleTimeline = (bookingId) => {
+    setExpandedTimelines((prev) => ({ ...prev, [bookingId]: !prev[bookingId] }));
   };
 
   const continuePayment = async (booking) => {
@@ -295,58 +366,183 @@ function GuestAccountPage() {
     }
   };
 
-  const renderBooking = (booking) => (
-    <article key={booking.bookingId} className="border-b elara-hairline py-6 last:border-b-0">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-        <div>
-          <h3 className="font-display text-2xl text-elara-dark">{booking.roomName}</h3>
-          <p className="mt-1 text-sm text-elara-muted">
-            {formatDate(booking.checkIn)} – {formatDate(booking.checkOut)} · {booking.guestCount}{' '}
-            {booking.guestCount === 1 ? 'guest' : 'guests'}
-          </p>
+  const renderBooking = (booking) => {
+    const currency = booking.pricing?.currency || booking.currency || 'INR';
+    const totalAmount = booking.pricing?.totalAmount ?? booking.totalPrice;
+    const holdActive =
+      booking.status === 'PENDING_PAYMENT' &&
+      booking.holdExpiresAtEpoch > Math.floor(Date.now() / 1000);
+    const canModify =
+      holdActive || (booking.status === 'CONFIRMED' && booking.checkIn > today());
+    const showTimeline = Boolean(expandedTimelines[booking.bookingId]);
+
+    return (
+      <article key={booking.bookingId} className="border-b elara-hairline py-6 last:border-b-0">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+          <div>
+            <h3 className="font-display text-2xl text-elara-dark">{booking.roomName}</h3>
+            <p className="mt-1 text-sm text-elara-muted">
+              {formatDate(booking.checkIn)} – {formatDate(booking.checkOut)} · {booking.guestCount}{' '}
+              {booking.guestCount === 1 ? 'guest' : 'guests'}
+              {booking.adults !== undefined && (
+                <span>
+                  {' '}
+                  ({booking.adults} {booking.adults === 1 ? 'adult' : 'adults'}
+                  {booking.children > 0 ? `, ${booking.children} ${booking.children === 1 ? 'child' : 'children'}` : ''})
+                </span>
+              )}
+            </p>
+            {Array.isArray(booking.rooms) && booking.rooms.length > 1 && (
+              <ul className="mt-2 space-y-0.5 text-xs text-elara-muted">
+                {booking.rooms.map((r) => (
+                  <li key={r.roomId}>
+                    • {r.roomName} ({r.guestCount} guests · {formatCurrency(r.pricePerNight, currency)}/night)
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <span className="w-fit rounded-sm border border-elara-forest/20 px-3 py-1 text-xs font-medium text-elara-forest">
+            {bookingStatusLabel[booking.status] || booking.status}
+          </span>
         </div>
-        <span className="w-fit rounded-sm border border-elara-forest/20 px-3 py-1 text-xs font-medium text-elara-forest">
-          {bookingStatusLabel[booking.status] || booking.status}
-        </span>
-      </div>
-      <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
-        <div className="text-sm text-elara-muted">
-          <p>Booking reference: {booking.bookingId.slice(0, 8).toUpperCase()}</p>
-          <p className="mt-1 text-elara-dark">
-            {booking.nights.length} {booking.nights.length === 1 ? 'night' : 'nights'} ·{' '}
-            {formatCurrency(booking.totalPrice, booking.currency || 'USD')}
-          </p>
-          <p className="mt-1">
-            Payment: {paymentStatusLabel[booking.paymentStatus] || 'Not applicable'}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-3">
-          {booking.status === 'PENDING_PAYMENT' &&
-            booking.holdExpiresAtEpoch > Math.floor(Date.now() / 1000) && (
+
+        <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
+          <div className="space-y-1 text-sm text-elara-muted">
+            <p>
+              Booking reference: <span className="font-medium text-elara-dark">{booking.bookingId.slice(0, 8).toUpperCase()}</span>
+              {booking.invoiceId && <span> · Invoice: {booking.invoiceId}</span>}
+            </p>
+            <p className="text-elara-dark">
+              {booking.nights.length} {booking.nights.length === 1 ? 'night' : 'nights'} · Total{' '}
+              <span className="font-medium">{formatCurrency(totalAmount, currency)}</span>
+              {booking.pricing && (booking.pricing.taxAmount > 0 || booking.pricing.serviceFeeAmount > 0) && (
+                <span className="text-xs text-elara-muted">
+                  {' '}
+                  (Room {formatCurrency(booking.pricing.roomSubtotal, currency)}
+                  {booking.pricing.discountAmount > 0
+                    ? ` − Promo ${booking.promo?.code} ${formatCurrency(booking.pricing.discountAmount, currency)}`
+                    : ''}
+                  {` + GST ${formatCurrency(booking.pricing.taxAmount, currency)} + Fee ${formatCurrency(booking.pricing.serviceFeeAmount, currency)}`}
+                  )
+                </span>
+              )}
+            </p>
+            <p>
+              Payment: {paymentStatusLabel[booking.paymentStatus] || 'Not applicable'}
+            </p>
+            {booking.status === 'CONFIRMED' && (
+              <p className="text-xs">
+                Confirmation email: <span className="font-medium">{booking.confirmationEmailStatus || 'PENDING'}</span> ·
+                Reminder email: <span className="font-medium">{booking.reminderEmailStatus || 'PENDING'}</span>
+              </p>
+            )}
+            {booking.cancellationPolicy?.summary && ['PENDING_PAYMENT', 'CONFIRMED'].includes(booking.status) && (
+              <p className="text-xs text-elara-muted">{booking.cancellationPolicy.summary}</p>
+            )}
+            {booking.cancellation && (
+              <p className="text-xs text-red-800">
+                Cancelled on {formatDate(booking.cancellation.cancelledAt?.slice(0, 10))}
+                {booking.cancellation.penaltyAmount > 0
+                  ? ` · Policy fee: ${formatCurrency(booking.cancellation.penaltyAmount, currency)}`
+                  : ' · Free cancellation'}
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-wrap gap-2.5">
+            {holdActive && (
               <button
                 type="button"
                 onClick={() => continuePayment(booking)}
                 disabled={activeBooking === booking.bookingId}
                 className="rounded-sm bg-elara-forest px-4 py-2 text-sm text-white hover:bg-elara-forest/90 disabled:opacity-60"
               >
-                {activeBooking === booking.bookingId ? 'Demo payment is open…' : 'Continue to demo payment'}
+                {activeBooking === booking.bookingId
+                  ? 'Demo payment is open…'
+                  : booking.paymentStatus === 'FAILED'
+                    ? 'Retry demo payment'
+                    : 'Continue to demo payment'}
               </button>
             )}
-          {((booking.status === 'CONFIRMED' && booking.checkIn > today()) ||
-            booking.status === 'PENDING_PAYMENT') && (
+            {canModify && (
+              <button
+                type="button"
+                onClick={() => setModifyingBooking(booking)}
+                disabled={activeBooking === booking.bookingId}
+                className="rounded-sm border border-elara-forest/30 px-3.5 py-2 text-sm text-elara-forest hover:bg-elara-ivory disabled:opacity-60"
+              >
+                Modify stay
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => cancelStay(booking)}
+              onClick={() => openInvoice(booking)}
               disabled={activeBooking === booking.bookingId}
-              className="rounded-sm border border-red-300 px-4 py-2 text-sm text-red-800 hover:bg-red-50 disabled:opacity-60"
+              className="rounded-sm border border-elara-forest/30 px-3.5 py-2 text-sm text-elara-dark hover:bg-elara-ivory disabled:opacity-60"
             >
-              {activeBooking === booking.bookingId ? 'Working…' : 'Cancel booking'}
+              View invoice
             </button>
+            {booking.status === 'CONFIRMED' && booking.guest?.email && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => handleResendConfirmation(booking)}
+                  disabled={activeBooking === booking.bookingId}
+                  className="rounded-sm border border-elara-forest/20 px-3 py-2 text-xs text-elara-muted hover:text-elara-dark disabled:opacity-60"
+                >
+                  Resend confirmation
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSendReminder(booking)}
+                  disabled={activeBooking === booking.bookingId}
+                  className="rounded-sm border border-elara-forest/20 px-3 py-2 text-xs text-elara-muted hover:text-elara-dark disabled:opacity-60"
+                >
+                  Send reminder
+                </button>
+              </>
+            )}
+            {((booking.status === 'CONFIRMED' && booking.checkIn > today()) ||
+              booking.status === 'PENDING_PAYMENT') && (
+              <button
+                type="button"
+                onClick={() => cancelStay(booking)}
+                disabled={activeBooking === booking.bookingId}
+                className="rounded-sm border border-red-300 px-3.5 py-2 text-sm text-red-800 hover:bg-red-50 disabled:opacity-60"
+              >
+                {activeBooking === booking.bookingId ? 'Working…' : 'Cancel booking'}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {holdActive && booking.paymentStatus === 'FAILED' && (
+          <p className="mt-3 rounded-sm border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
+            Last demo payment attempt failed. Your room hold remains active until{' '}
+            {new Date(booking.holdExpiresAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.
+            Click &ldquo;Retry demo payment&rdquo; to start a fresh attempt.
+          </p>
+        )}
+
+        <div className="mt-4">
+          <button
+            type="button"
+            onClick={() => toggleTimeline(booking.bookingId)}
+            aria-expanded={showTimeline}
+            className="text-xs font-medium text-elara-forest underline underline-offset-4"
+          >
+            {showTimeline ? 'Hide status timeline' : `View status timeline (${booking.timeline?.length || 0})`}
+          </button>
+          {showTimeline && (
+            <div className="mt-3 rounded-sm bg-elara-ivory/60 p-4">
+              <BookingTimeline timeline={booking.timeline} />
+            </div>
           )}
         </div>
-      </div>
-    </article>
-  );
+      </article>
+    );
+  };
 
   return (
     <div className="mx-auto max-w-4xl space-y-8">
@@ -609,6 +805,22 @@ function GuestAccountPage() {
             </div>
           </div>
         </div>
+      )}
+      {invoiceModal && (
+        <BookingInvoiceModal invoice={invoiceModal} onClose={() => setInvoiceModal(null)} />
+      )}
+      {modifyingBooking && (
+        <BookingModifyModal
+          booking={modifyingBooking}
+          onClose={() => setModifyingBooking(null)}
+          onUpdated={(updated) => {
+            setBookings((items) =>
+              items.map((item) => (item.bookingId === updated.bookingId ? updated : item))
+            );
+            setModifyingBooking(null);
+            setNotice('Your booking has been updated.');
+          }}
+        />
       )}
     </div>
   );

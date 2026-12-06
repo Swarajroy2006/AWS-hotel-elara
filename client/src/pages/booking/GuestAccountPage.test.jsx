@@ -1,0 +1,156 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { describe, expect, it, vi } from 'vitest';
+import GuestAccountPage from './GuestAccountPage.jsx';
+
+const futureCheckIn = new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10);
+const futureCheckOut = new Date(Date.now() + 12 * 86400000).toISOString().slice(0, 10);
+
+const sampleBookings = [
+  {
+    bookingId: 'bk-failed-hold-1',
+    roomId: 'forest-terrace-king',
+    roomName: 'Forest Terrace King',
+    rooms: [
+      {
+        roomId: 'forest-terrace-king',
+        roomName: 'Forest Terrace King',
+        guestCount: 2,
+        adults: 2,
+        children: 0,
+        pricePerNight: 42771,
+        roomSubtotal: 85542,
+      },
+    ],
+    checkIn: futureCheckIn,
+    checkOut: futureCheckOut,
+    nights: [futureCheckIn, futureCheckOut],
+    guestCount: 2,
+    adults: 2,
+    children: 0,
+    totalPrice: 105217,
+    currency: 'INR',
+    pricing: {
+      currency: 'INR',
+      roomSubtotal: 85542,
+      discountAmount: 0,
+      taxAmount: 15398,
+      serviceFeeAmount: 4277,
+      totalAmount: 105217,
+    },
+    cancellationPolicy: {
+      summary: 'Free cancellation up to 48h before check-in.',
+      freeCancellationUntil: new Date(Date.now() + 8 * 86400000).toISOString(),
+    },
+    status: 'PENDING_PAYMENT',
+    paymentStatus: 'FAILED',
+    holdExpiresAtEpoch: Math.floor(Date.now() / 1000) + 900,
+    holdExpiresAt: new Date(Date.now() + 900000).toISOString(),
+    timeline: [
+      {
+        eventId: 'ev-1',
+        type: 'BOOKING_CREATED',
+        label: 'Reservation hold created',
+        description: 'Held 1 room for 2 nights.',
+        timestamp: new Date().toISOString(),
+      },
+      {
+        eventId: 'ev-2',
+        type: 'PAYMENT_FAILED',
+        label: 'Demo payment failed',
+        description: 'Simulated failure.',
+        timestamp: new Date().toISOString(),
+      },
+    ],
+  },
+];
+
+const mockUser = {
+  userId: 'guest-1',
+  firstName: 'Elara',
+  lastName: 'Guest',
+  email: 'guest@example.com',
+  emailVerified: true,
+};
+const mockRefreshUser = vi.fn();
+
+vi.mock('../../context/AuthContext.jsx', () => ({
+  useAuth: () => ({
+    user: mockUser,
+    refreshUser: mockRefreshUser,
+  }),
+}));
+
+vi.mock('../../services/api/bookingsService.js', () => ({
+  getMyBookings: vi.fn(async () => sampleBookings),
+  retryBookingPayment: vi.fn(async () => ({
+    booking: { ...sampleBookings[0], paymentStatus: 'CREATED' },
+    checkout: {
+      bookingId: 'bk-failed-hold-1',
+      amount: 10521700,
+      currency: 'INR',
+      roomName: 'Forest Terrace King',
+      holdExpiresAt: sampleBookings[0].holdExpiresAt,
+    },
+  })),
+  simulateBookingPayment: vi.fn(async () => ({
+    ...sampleBookings[0],
+    status: 'CONFIRMED',
+    paymentStatus: 'SIMULATED',
+    invoiceId: 'INV-ELARA-202612-BKFAILED',
+  })),
+  getBookingInvoice: vi.fn(async () => ({
+    invoiceId: 'INV-ELARA-202612-BKFAILED',
+    bookingId: 'bk-failed-hold-1',
+    issuedAt: new Date().toISOString(),
+    status: 'PENDING_PAYMENT',
+    simulatedPaymentDisclaimer: 'Simulated demo payment record. No real funds were collected.',
+    hotel: { name: 'Hotel Elara' },
+    guest: { name: 'Elara Guest', email: 'guest@example.com' },
+    stay: { checkIn: futureCheckIn, checkOut: futureCheckOut, nights: 2, guestCount: 2, adults: 2, children: 0 },
+    pricing: {
+      currency: 'INR',
+      totalAmount: 105217,
+      lineItems: [{ code: 'ROOM_1', label: 'Forest Terrace King (2 nights)', amount: 85542 }],
+    },
+  })),
+  cancelBooking: vi.fn(),
+  resendBookingConfirmation: vi.fn(),
+  sendBookingReminder: vi.fn(),
+  modifyBooking: vi.fn(),
+  quoteBooking: vi.fn(),
+}));
+
+vi.mock('../../services/api/roomsService.js', () => ({
+  getRooms: vi.fn(async () => ({ rooms: [] })),
+}));
+
+describe('GuestAccountPage booking management', () => {
+  it('displays payment retry UI, status timeline, and invoice modal', async () => {
+    render(
+      <MemoryRouter initialEntries={['/account?view=bookings']}>
+        <GuestAccountPage />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Forest Terrace King')).toBeInTheDocument();
+    });
+
+    // Payment retry UI is shown for FAILED hold
+    expect(screen.getByRole('button', { name: 'Retry demo payment' })).toBeInTheDocument();
+    expect(screen.getByText(/Last demo payment attempt failed/i)).toBeInTheDocument();
+
+    // Status timeline toggle
+    fireEvent.click(screen.getByRole('button', { name: /View status timeline \(2\)/i }));
+    expect(screen.getByText('Reservation hold created')).toBeInTheDocument();
+    expect(screen.getByText('Demo payment failed')).toBeInTheDocument();
+
+    // Invoice modal
+    fireEvent.click(screen.getByRole('button', { name: 'View invoice' }));
+    await waitFor(() => {
+      expect(screen.getByRole('dialog', { name: 'INV-ELARA-202612-BKFAILED' })).toBeInTheDocument();
+    });
+    expect(screen.getByText(/No real funds were collected/i)).toBeInTheDocument();
+  });
+});
