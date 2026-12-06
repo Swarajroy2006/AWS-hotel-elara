@@ -180,7 +180,9 @@ export function createApp({
       ? error.message
       : 'An unexpected server error occurred. Please try again.';
     if (status >= 500) {
-      const loggedError = error.cause || error;
+      const loggedError = error instanceof AppError && error.code.startsWith('RAZORPAY_')
+        ? { name: error.name, code: error.code, message: error.message }
+        : error.cause || error;
       logger.error('http.error', { requestId: _request.id, httpStatusCode: status, ...errorFields(loggedError) });
     }
     response.status(status).json({ success: false, error: { code, message } });

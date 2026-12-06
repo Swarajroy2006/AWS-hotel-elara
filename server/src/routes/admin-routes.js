@@ -79,6 +79,7 @@ router.post(
     const { amount } = adminTestPaymentOrderSchema.parse(request.body);
     const checkout = await createAdminTestPaymentOrder(amount, request.user, {
       paymentService: request.app.locals.paymentService,
+      requestId: request.id,
     });
     response.status(201).json({ success: true, checkout });
   })

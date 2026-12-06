@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { MemoryRepository } from '../src/repositories/memory-repository.js';
 import { createApp } from '../src/app.js';
 import {
@@ -17,6 +17,28 @@ import {
   bookingSchema,
   paymentVerificationSchema,
 } from '../src/validators/schemas.js';
+import { startTestServer } from './server-harness.js';
+
+const TEST_PAYMENT_CONFIG = {
+  mode: 'test',
+  razorpayKeyId: 'rzp_test_key_id',
+  razorpayKeySecret: 'test_api_secret_do_not_log',
+  razorpayWebhookSecret: 'test_webhook_secret_do_not_log',
+};
+
+function createFailingRazorpayService(providerError, logs = []) {
+  return createRazorpayService({
+    config: TEST_PAYMENT_CONFIG,
+    logger: {
+      error: (event, fields) => logs.push({ event, fields }),
+    },
+    clientFactory: (options) => {
+      assert.equal(options.key_id, TEST_PAYMENT_CONFIG.razorpayKeyId);
+      assert.equal(options.key_secret, TEST_PAYMENT_CONFIG.razorpayKeySecret);
+      return { orders: { create: async () => { throw providerError; } } };
+    },
+  });
+}
 
 function hmac(secret, value) {
   return createHmac('sha256', secret).update(value).digest('hex');
@@ -179,6 +201,8 @@ test('admin test payment creates an INR order and verifies captured payment serv
 
   assert.equal(orderRequests[0].amount, 450000);
   assert.equal(orderRequests[0].currency, 'INR');
+  assert.ok(orderRequests[0].receipt.length <= 40);
+  assert.match(orderRequests[0].receipt, /^admin-[a-f0-9]{32}$/);
   assert.match(orderRequests[0].testPaymentId, /^[0-9a-f-]{36}$/);
   assert.equal(checkout.keyId, 'rzp_test_public_key');
   assert.deepEqual(payment, {
@@ -267,11 +291,19 @@ test('official SDK wrapper uses test credentials and verifies checkout and webho
     currency: 'INR',
     receipt: 'receipt_test_1',
     bookingId: 'booking-test',
+    requestId: 'not-an-order-field',
   });
   const callbackSignature = hmac(secret, `${order.id}|pay_test_1`);
   const rawBody = Buffer.from('{"event":"payment.captured"}');
 
   assert.equal(order.id, 'order_test_1');
+  assert.deepEqual(requests[0], {
+    amount: 12500,
+    currency: 'INR',
+    receipt: 'receipt_test_1',
+    partial_payment: false,
+    notes: { purpose: 'booking', bookingId: 'booking-test' },
+  });
   assert.equal(requests[0].partial_payment, false);
   assert.equal(requests[0].notes.bookingId, 'booking-test');
   assert.equal(service.getCheckoutKeyId(), 'rzp_test_key_id');
@@ -279,6 +311,294 @@ test('official SDK wrapper uses test credentials and verifies checkout and webho
   assert.equal(service.verifyCheckoutSignature(order.id, 'pay_test_1', '00'), false);
   assert.equal(service.verifyWebhookSignature(rawBody, hmac(webhookSecret, rawBody)), true);
   assert.equal(service.verifyWebhookSignature(rawBody, 'bad-signature'), false);
+});
+
+test('Razorpay order creation classifies provider authentication and request errors', async () => {
+  const cases = [
+    {
+      providerError: {
+        statusCode: 401,
+        error: {
+          code: 'AUTHENTICATION_ERROR',
+          source: 'business',
+          step: 'authentication',
+          reason: 'incorrect_api_credentials',
+          description: 'Sensitive provider response must not be exposed.',
+        },
+      },
+      code: 'RAZORPAY_AUTHENTICATION_FAILED',
+      status: 503,
+    },
+    {
+      providerError: {
+        statusCode: 400,
+        error: { code: 'BAD_REQUEST_ERROR', source: 'business', step: 'validation', reason: 'input_validation_failed' },
+      },
+      code: 'RAZORPAY_INVALID_REQUEST',
+      status: 502,
+    },
+    {
+      providerError: {
+        statusCode: 404,
+        error: { code: 'BAD_REQUEST_ERROR' },
+      },
+      code: 'RAZORPAY_INVALID_REQUEST',
+      status: 502,
+    },
+  ];
+
+  for (const { providerError, code, status } of cases) {
+    const logs = [];
+    const service = createFailingRazorpayService(providerError, logs);
+    await assert.rejects(
+      service.createOrder({
+        amount: 12500,
+        currency: 'INR',
+        receipt: 'receipt_test_1',
+        requestId: 'order-correlation-1',
+      }),
+      (error) => error.code === code &&
+        error.status === status &&
+        error.cause === providerError
+    );
+    assert.deepEqual(logs[0], {
+      event: 'razorpay.order_create_failed',
+      fields: {
+        requestId: 'order-correlation-1',
+        errorName: 'ProviderError',
+        httpStatus: providerError.statusCode,
+        providerErrorCode: providerError.error.code,
+        providerErrorSource: providerError.error.source,
+        providerErrorStep: providerError.error.step,
+        providerErrorReason: providerError.error.reason,
+        category: code === 'RAZORPAY_AUTHENTICATION_FAILED' ? 'authentication' : 'invalid_request',
+      },
+    });
+  }
+});
+
+test('Razorpay order creation distinguishes DNS failures and timeouts', async () => {
+  const networkError = new Error('DNS diagnostic must remain internal.');
+  networkError.code = 'ENOTFOUND';
+  const timeoutError = new Error('Timeout diagnostic must remain internal.');
+  timeoutError.code = 'ETIMEDOUT';
+
+  for (const { providerError, code, status } of [
+    { providerError: networkError, code: 'RAZORPAY_DNS_ERROR', status: 503 },
+    { providerError: timeoutError, code: 'RAZORPAY_TIMEOUT', status: 504 },
+  ]) {
+    const logs = [];
+    const service = createFailingRazorpayService(providerError, logs);
+    await assert.rejects(
+      service.createOrder({
+        amount: 12500,
+        currency: 'INR',
+        receipt: 'receipt_test_1',
+        requestId: 'order-correlation-2',
+      }),
+      (error) => error.code === code && error.status === status && error.cause === providerError
+    );
+    assert.equal(logs[0].fields.errorName, 'Error');
+    assert.equal(logs[0].fields.category, code === 'RAZORPAY_DNS_ERROR' ? 'dns_failure' : 'timeout');
+  }
+});
+
+test('Razorpay order creation distinguishes network and service failures', async () => {
+  const networkError = new Error('Connection details remain internal.');
+  networkError.code = 'ECONNRESET';
+  const cases = [
+    { providerError: networkError, code: 'RAZORPAY_NETWORK_ERROR', category: 'network_failure' },
+    {
+      providerError: { statusCode: 503, error: { code: 'SERVER_ERROR' } },
+      code: 'RAZORPAY_SERVICE_ERROR',
+      category: 'service_error',
+    },
+  ];
+
+  for (const { providerError, code, category } of cases) {
+    const logs = [];
+    const service = createFailingRazorpayService(providerError, logs);
+    await assert.rejects(
+      service.createOrder({
+        amount: 12500,
+        currency: 'INR',
+        receipt: 'receipt_test_1',
+        requestId: 'order-correlation-4',
+      }),
+      (error) => error.code === code
+    );
+    assert.equal(logs[0].fields.category, category);
+  }
+});
+
+test('Razorpay rejects malformed order data and logs only safe failure fields', async () => {
+  const sensitiveValues = [
+    TEST_PAYMENT_CONFIG.razorpayKeySecret,
+    TEST_PAYMENT_CONFIG.razorpayWebhookSecret,
+    'Bearer private-authorization-header',
+    'cardholder@example.test',
+    '4111111111111111',
+  ];
+  const logs = [];
+  const service = createRazorpayService({
+    config: TEST_PAYMENT_CONFIG,
+    logger: { error: (event, fields) => logs.push({ event, fields }) },
+    clientFactory: () => ({
+      orders: {
+        create: async () => ({
+          id: 'order_test_1',
+          amount: 1,
+          currency: 'INR',
+          status: 'created',
+          description: sensitiveValues.join(' '),
+        }),
+      },
+    }),
+  });
+
+  await assert.rejects(
+    service.createOrder({
+      amount: 12500,
+      currency: 'INR',
+      receipt: 'receipt_test_1',
+      requestId: 'order-correlation-3',
+    }),
+    (error) => error.code === 'RAZORPAY_ORDER_INVALID' &&
+      error.cause instanceof Error
+  );
+  assert.equal(logs[0].event, 'razorpay.order_create_failed');
+  assert.equal(logs[0].fields.requestId, 'order-correlation-3');
+  assert.equal(logs[0].fields.category, 'invalid_order_response');
+  assert.doesNotMatch(JSON.stringify(logs), /test_api_secret_do_not_log|test_webhook_secret_do_not_log|Authorization|cardholder@example\.test|4111111111111111/);
+});
+
+test('order creation enforces Test Mode credentials and API request constraints', async () => {
+  const invalidConfigurations = [
+    { ...TEST_PAYMENT_CONFIG, mode: 'live' },
+    { ...TEST_PAYMENT_CONFIG, razorpayKeyId: 'rzp_live_key_id' },
+    { ...TEST_PAYMENT_CONFIG, razorpayKeySecret: '' },
+  ];
+  for (const config of invalidConfigurations) {
+    let clientCreated = false;
+    const service = createRazorpayService({
+      config,
+      clientFactory: () => {
+        clientCreated = true;
+        throw new Error('The SDK client must not be created.');
+      },
+    });
+    await assert.rejects(
+      service.createOrder({ amount: 100, currency: 'INR', receipt: 'receipt' }),
+      (error) => error.code === (
+        config.mode !== 'test' || !config.razorpayKeyId.startsWith('rzp_test_')
+          ? 'PAYMENT_MODE_UNSUPPORTED'
+          : 'PAYMENT_NOT_CONFIGURED'
+      )
+    );
+    assert.equal(clientCreated, false);
+  }
+
+  let requests = 0;
+  const service = createRazorpayService({
+    config: TEST_PAYMENT_CONFIG,
+    clientFactory: () => ({
+      orders: { create: async () => { requests += 1; } },
+    }),
+  });
+  for (const input of [
+    { amount: 0, currency: 'INR', receipt: 'receipt' },
+    { amount: 100, currency: 'USD', receipt: 'receipt', testPaymentId: 'test-id' },
+    { amount: 100, currency: 'INR', receipt: 'r'.repeat(41) },
+  ]) {
+    await assert.rejects(
+      service.createOrder(input),
+      (error) => error.code === 'INVALID_PAYMENT_ORDER'
+    );
+  }
+  assert.equal(requests, 0);
+});
+
+test('admin test-payment API returns a safe categorized error and correlates provider logs', async (context) => {
+  const providerError = {
+    statusCode: 401,
+    error: {
+      code: 'AUTHENTICATION_ERROR',
+      source: 'business',
+      step: 'authentication',
+      reason: 'incorrect_api_credentials',
+      description: [
+        TEST_PAYMENT_CONFIG.razorpayKeySecret,
+        TEST_PAYMENT_CONFIG.razorpayWebhookSecret,
+        'Bearer private-authorization-header',
+        'cardholder@example.test',
+      ].join(' '),
+    },
+  };
+  const paymentLogs = [];
+  const paymentService = createFailingRazorpayService(providerError, paymentLogs);
+  const csrfToken = 'test-csrf-token';
+  const repository = {
+    async getUserById() {
+      return {
+        userId: 'admin-test-user',
+        role: 'ADMIN',
+        accountStatus: 'ACTIVE',
+        authVersion: 0,
+        firstName: 'Test',
+        lastName: 'Admin',
+        email: 'admin@example.test',
+      };
+    },
+  };
+  const app = createApp({
+    repository,
+    authService: {
+      async getSession() {
+        return {
+          userId: 'admin-test-user',
+          authVersion: 0,
+          expiresAtEpoch: Math.floor(Date.now() / 1000) + 60,
+          lastActivityAt: new Date().toISOString(),
+          csrfHash: createHash('sha256').update(csrfToken).digest('hex'),
+        };
+      },
+    },
+    paymentService,
+  });
+  const { baseUrl } = await startTestServer(context, app);
+  const capturedErrors = [];
+  const originalConsoleError = console.error;
+  console.error = (...args) => capturedErrors.push(args.join(' '));
+  try {
+    const response = await fetch(`${baseUrl}/api/admin/test-payments/order`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: 'http://localhost:5173',
+        cookie: `elara_session=test-session; elara_csrf=${csrfToken}`,
+        'x-csrf-token': csrfToken,
+        'x-request-id': 'test-order-request-42',
+      },
+      body: JSON.stringify({ amount: 100 }),
+    });
+    const responseBody = await response.text();
+
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get('x-request-id'), 'test-order-request-42');
+    assert.equal(JSON.parse(responseBody).error.code, 'RAZORPAY_AUTHENTICATION_FAILED');
+    assert.match(JSON.parse(responseBody).error.message, /Test Mode payment credentials/);
+    assert.equal(paymentLogs[0].fields.requestId, 'test-order-request-42');
+    assert.doesNotMatch(
+      responseBody,
+      /test_api_secret_do_not_log|test_webhook_secret_do_not_log|Authorization|cardholder@example\.test|incorrect_api_credentials|stack/i
+    );
+    assert.doesNotMatch(
+      `${responseBody}\n${capturedErrors.join('\n')}\n${JSON.stringify(paymentLogs)}`,
+      /test_api_secret_do_not_log|test_webhook_secret_do_not_log|private-authorization-header|cardholder@example\.test|at createOrder/i
+    );
+  } finally {
+    console.error = originalConsoleError;
+  }
 });
 
 test('missing test credentials fail checkout without creating an order', async () => {

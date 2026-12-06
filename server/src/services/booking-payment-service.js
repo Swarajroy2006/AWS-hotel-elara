@@ -290,7 +290,7 @@ export async function verifyBookingPayment(
 export async function createAdminTestPaymentOrder(
   amount,
   admin,
-  { paymentService = razorpayService } = {}
+  { paymentService = razorpayService, requestId } = {}
 ) {
   const paymentAmount = amount * 100;
   if (!Number.isSafeInteger(amount) || amount < 1 || !Number.isSafeInteger(paymentAmount)) {
@@ -303,6 +303,7 @@ export async function createAdminTestPaymentOrder(
     currency: 'INR',
     receipt: `admin-${testPaymentId.replace(/-/g, '')}`,
     testPaymentId,
+    requestId,
   });
   return {
     keyId: paymentService.getCheckoutKeyId(),
