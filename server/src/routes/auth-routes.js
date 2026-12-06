@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
+import multer from 'multer';
 import { optionalAuth, requireAuth } from '../middleware/auth.js';
 import { environment } from '../config/environment.js';
 import { asyncHandler } from '../utils/async-handler.js';
@@ -21,6 +22,8 @@ import {
   bootstrapAdminSchema,
 } from '../validators/schemas.js';
 import { safeUser } from '../services/auth-service.js';
+import { deleteProfilePhoto, getProfilePhotoUrl, uploadProfilePhoto } from '../services/s3-service.js';
+import { AppError } from '../utils/app-error.js';
 
 const router = Router();
 const authLimiter = rateLimit({
@@ -34,6 +37,31 @@ const otpLimiter = rateLimit({
   limit: 8,
   standardHeaders: 'draft-8',
   legacyHeaders: false,
+});
+
+const profilePhotoLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 10,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+});
+const profilePhotoUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: Math.min(environment.s3.uploadMaxBytes, 5 * 1024 * 1024),
+    files: 1,
+    fields: 0,
+    parts: 1,
+    fieldNameSize: 100,
+    headerPairs: 100,
+  },
+  fileFilter(_request, file, callback) {
+    if (!['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(file.mimetype)) {
+      callback(new AppError(400, 'Upload a JPEG, PNG, WebP, or AVIF profile photo.', 'INVALID_IMAGE_TYPE'));
+      return;
+    }
+    callback(null, true);
+  },
 });
 
 const sessionCookieOptions = (maxAge) => ({
@@ -308,6 +336,7 @@ router.get(
       success: true,
       authenticated: true,
       profile: safeUser(request.user),
+      profilePhotoUrl: await getProfilePhotoUrl(request.user.profilePhoto, request.user.userId),
       isAdmin: request.user.role === 'ADMIN',
     });
   })
@@ -323,6 +352,66 @@ router.patch(
       profileSchema.parse(request.body)
     );
     response.json({ success: true, profile });
+  })
+);
+
+router.post(
+  '/me/profile-photo',
+  requireAuth,
+  profilePhotoLimiter,
+  profilePhotoUpload.single('photo'),
+  asyncHandler(async (request, response) => {
+    if (!request.file) {
+      throw new AppError(400, 'Choose a profile photo to upload.', 'PROFILE_PHOTO_REQUIRED');
+    }
+    const repository = authRepository(request);
+    const previousPhoto = request.user.profilePhoto || null;
+    const uploadedPhoto = await uploadProfilePhoto(request.user.userId, request.file);
+    try {
+      const profile = await authService(request).updateProfilePhoto(
+        repository,
+        request.user.userId,
+        uploadedPhoto
+      );
+      if (previousPhoto?.key) {
+        try {
+          await deleteProfilePhoto(previousPhoto.key, request.user.userId);
+        } catch (error) {
+          console.warn('Previous profile photo cleanup failed.', { code: error?.code, name: error?.name });
+        }
+      }
+      const profilePhotoUrl = await getProfilePhotoUrl(uploadedPhoto, request.user.userId);
+      response.status(200).json({ success: true, profile, profilePhotoUrl });
+    } catch (error) {
+      try {
+        await deleteProfilePhoto(uploadedPhoto.key, request.user.userId);
+      } catch (cleanupError) {
+        console.warn('Uncommitted profile photo cleanup failed.', {
+          code: cleanupError?.code,
+          name: cleanupError?.name,
+        });
+      }
+      throw error;
+    }
+  })
+);
+
+router.delete(
+  '/me/profile-photo',
+  requireAuth,
+  profilePhotoLimiter,
+  asyncHandler(async (request, response) => {
+    const repository = authRepository(request);
+    const previousPhoto = request.user.profilePhoto || null;
+    const profile = await authService(request).updateProfilePhoto(
+      repository,
+      request.user.userId,
+      null
+    );
+    if (previousPhoto?.key) {
+      await deleteProfilePhoto(previousPhoto.key, request.user.userId);
+    }
+    response.json({ success: true, profile, profilePhotoUrl: null });
   })
 );
 
