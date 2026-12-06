@@ -2,7 +2,7 @@ export const DEVELOPMENT_ROOMS = [
   {
     roomId: 'elara-canopy-suite',
     name: 'The Elara Canopy Suite',
-    category: 'Signature Suite',
+    category: 'Regular',
     tagline: 'Wrap-around cypress views with travertine soaking sanctuary.',
     description:
       'A quiet upper-wing suite with cedar-framed glass, a private canopy balcony, and a deep travertine soaking tub.',
@@ -25,7 +25,7 @@ export const DEVELOPMENT_ROOMS = [
   {
     roomId: 'forest-terrace-king',
     name: 'Forest Terrace King',
-    category: 'Terrace King',
+    category: 'King',
     tagline: 'Sunlit oak interiors opening onto pine-scented private decks.',
     description:
       'A calm retreat with smoked-oak details, ivory textiles, and direct access to an elevated timber terrace.',
@@ -48,7 +48,7 @@ export const DEVELOPMENT_ROOMS = [
   {
     roomId: 'botanical-garden-pavilion',
     name: 'Botanical Garden Pavilion',
-    category: 'Garden Pavilion',
+    category: 'Queen',
     tagline: 'Ground-level sanctuary beside tranquil olive courtyards.',
     description:
       'A secluded garden residence with a timber fireplace, linen daybeds, and a private walled patio.',
