@@ -1,10 +1,15 @@
 export const ROOM_CATEGORIES = [
   'All Suites & Rooms',
   'Regular',
+  'Accessible',
   'King',
   'Queen',
   'Deluxe',
+  'Deluxe Family',
   'Suite',
+  'Penthouse',
+  'Villa',
+  'Long Stay',
 ];
 
 export const BED_TYPES = ['All Bed Types', 'King Bed', 'Twin Double Beds', 'California King'];

@@ -44,7 +44,7 @@ export const DEMO_ROOMS = [
   {
     roomId: 'demo-regular-accessible-103',
     name: 'Accessible Garden Room',
-    category: 'Regular',
+    category: 'Accessible',
     tagline: 'Thoughtful clearances and step-free access with a garden outlook.',
     description: 'A step-free room designed for ease, with accessible circulation, a roll-in shower, and calm garden views.',
     pricePerNight: 9500,
