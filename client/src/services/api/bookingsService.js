@@ -28,10 +28,10 @@ export async function retryBookingPayment(bookingId) {
   };
 }
 
-export async function verifyBookingPayment(bookingId, payload) {
+export async function simulateBookingPayment(bookingId, outcome) {
   const response = await httpClient.post(
-    `/bookings/${encodeURIComponent(bookingId)}/verify-payment`,
-    payload
+    `/bookings/${encodeURIComponent(bookingId)}/simulate-payment`,
+    { outcome }
   );
   return response.data.booking;
 }

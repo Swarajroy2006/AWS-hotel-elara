@@ -4,14 +4,14 @@ import { requireAuth } from "../middleware/auth.js";
 import {
   createBooking,
   retryBookingPayment,
-  verifyBookingPayment,
+  simulateBookingPayment,
 } from '../services/booking-payment-service.js';
 import {
   cancelBooking,
   getGuestBooking,
   listBookings,
 } from "../services/hotel-service.js";
-import { bookingSchema, paymentVerificationSchema } from "../validators/schemas.js";
+import { bookingSchema, simulatedPaymentSchema } from "../validators/schemas.js";
 import { asyncHandler } from "../utils/async-handler.js";
 
 const router = Router();
@@ -39,8 +39,7 @@ router.post(
         ...input,
         userId: request.user.userId,
         profile: request.user,
-      },
-      { paymentService: request.app.locals.paymentService }
+      }
     );
     response.status(201).json({ success: true, ...result });
   }),
@@ -75,24 +74,22 @@ router.post(
     const result = await retryBookingPayment(
       request.app.locals.repository,
       request.params.bookingId,
-      request.user.userId,
-      { paymentService: request.app.locals.paymentService }
+      request.user.userId
     );
     response.json({ success: true, ...result });
   })
 );
 
 router.post(
-  '/:bookingId/verify-payment',
+  '/:bookingId/simulate-payment',
   paymentLimiter,
   asyncHandler(async (request, response) => {
-    const input = paymentVerificationSchema.parse(request.body);
-    const booking = await verifyBookingPayment(
+    const { outcome } = simulatedPaymentSchema.parse(request.body);
+    const booking = await simulateBookingPayment(
       request.app.locals.repository,
       request.params.bookingId,
       request.user.userId,
-      input,
-      { paymentService: request.app.locals.paymentService }
+      outcome
     );
     response.json({ success: true, booking });
   })
