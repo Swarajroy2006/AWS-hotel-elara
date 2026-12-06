@@ -13,12 +13,9 @@ import { environment } from '../config/environment.js';
 import { normalizeRoomPrice } from '../utils/currency.js';
 import {
   sendBookingCancellation,
-  sendBookingConfirmation,
   sendBookingStatusUpdate,
 } from './email-service.js';
 import { errorFields, logger } from '../utils/logger.js';
-
-const MAX_GUESTS = 12;
 
 async function notifySafely(sender, message) {
   try {
@@ -108,6 +105,8 @@ export async function listRooms(repository, filters = {}) {
   }
   if (filters.checkIn && filters.checkOut) {
     const nights = getNights(filters.checkIn, filters.checkOut);
+    const nowEpoch = Math.floor(Date.now() / 1000);
+    await Promise.all(items.map((room) => repository.cleanupExpiredHolds(room.roomId, nights, nowEpoch)));
     const reservations = await Promise.all(
       items.map((room) => repository.getReservations(room.roomId, nights))
     );
@@ -135,6 +134,7 @@ export async function getAvailability(repository, { roomId, checkIn, checkOut, g
   if (guests && Number(guests) > room.maxOccupancy) {
     return { available: false, reason: 'CAPACITY_EXCEEDED' };
   }
+  await repository.cleanupExpiredHolds(roomId, nights, Math.floor(Date.now() / 1000));
   const reservations = await repository.getReservations(roomId, nights);
   return {
     available: !reservations.some((reservation) => reservation.status === 'ACTIVE'),
@@ -261,51 +261,6 @@ export async function removeRoomImage(repository, roomId, key) {
   return { deleted: true };
 }
 
-export async function createBooking(
-  repository,
-  { roomId, checkIn, checkOut, guests, userId, userSub, profile },
-  { emailSender = sendBookingConfirmation } = {}
-) {
-  const nights = getNights(checkIn, checkOut);
-  const storedRoom = await repository.getRoom(roomId);
-  if (!storedRoom || storedRoom.status !== 'ACTIVE') throw new AppError(404, 'Room not found.', 'ROOM_NOT_FOUND');
-  const room = normalizeRoomPrice(storedRoom);
-  const guestCount = Number(guests);
-  if (!Number.isInteger(guestCount) || guestCount < 1 || guestCount > Math.min(room.maxOccupancy, MAX_GUESTS)) {
-    throw new AppError(400, 'Guest count exceeds this room capacity.', 'INVALID_GUEST_COUNT');
-  }
-  const reservations = await repository.getReservations(roomId, nights);
-  if (reservations.some((reservation) => reservation.status === 'ACTIVE')) {
-    throw new AppError(409, 'The room is no longer available for these dates.', 'ROOM_UNAVAILABLE');
-  }
-  const createdAt = new Date().toISOString();
-  const booking = {
-    bookingId: randomUUID(),
-    userId: userId || userSub,
-    guest: {
-      email: profile?.email || '',
-      firstName: profile?.firstName || '',
-      lastName: profile?.lastName || '',
-    },
-    roomId,
-    roomName: room.name,
-    roomCategory: room.category,
-    checkIn,
-    checkOut,
-    nights,
-    guestCount,
-    pricePerNight: room.pricePerNight,
-    totalPrice: room.pricePerNight * nights.length,
-    currency: 'INR',
-    status: 'CONFIRMED',
-    createdAt,
-    updatedAt: createdAt,
-  };
-  const created = await repository.createBooking(booking, nights);
-  await notifySafely(emailSender, bookingEmailMessage(created));
-  return created;
-}
-
 export async function listBookings(repository, options) {
   return repository.listBookings(options);
 }
@@ -329,16 +284,27 @@ export async function cancelBooking(
     throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
   }
   if (booking.status === 'CANCELLED') return booking;
-  if (booking.status !== 'CONFIRMED') {
+  if (!['CONFIRMED', 'PENDING_PAYMENT'].includes(booking.status)) {
     throw new AppError(409, 'This booking cannot be cancelled.', 'INVALID_BOOKING_TRANSITION');
   }
-  if (booking.checkIn <= new Date().toISOString().slice(0, 10)) {
+  if (booking.status === 'CONFIRMED' && booking.checkIn <= new Date().toISOString().slice(0, 10)) {
     throw new AppError(409, 'A stay that has started cannot be cancelled online.', 'CANCELLATION_CLOSED');
   }
+  const expectedStatus = booking.status;
+  const nights = booking.nights.map((date) => ({ roomId: booking.roomId, date }));
   try {
+    if (expectedStatus === 'PENDING_PAYMENT') {
+      await repository.cleanupExpiredHolds(booking.roomId, booking.nights, Math.floor(Date.now() / 1000));
+      const current = await repository.getBooking(bookingId);
+      if (current?.status === 'CANCELLED') return current;
+      if (current?.status !== 'PENDING_PAYMENT') {
+        throw new AppError(409, 'This booking cannot be cancelled.', 'INVALID_BOOKING_TRANSITION');
+      }
+    }
     const cancelled = await repository.cancelBooking(
       bookingId,
-      booking.nights.map((date) => ({ roomId: booking.roomId, date }))
+      nights,
+      expectedStatus
     );
     await notifySafely(emailSender, bookingEmailMessage(cancelled));
     return cancelled;
@@ -365,7 +331,10 @@ export async function updateAdminBooking(
     });
   }
   if (status !== 'COMPLETED') {
-    throw new AppError(400, 'Administrators may mark confirmed stays completed or cancel them.', 'INVALID_BOOKING_STATUS');
+    throw new AppError(400, 'Administrators may cancel bookings or complete confirmed stays.', 'INVALID_BOOKING_STATUS');
+  }
+  if (booking.status !== 'CONFIRMED') {
+    throw new AppError(409, 'Only confirmed bookings can be completed.', 'INVALID_BOOKING_TRANSITION');
   }
   if (booking.checkOut > new Date().toISOString().slice(0, 10)) {
     throw new AppError(409, 'A booking cannot be completed before check-out.', 'STAY_NOT_COMPLETED');
@@ -404,8 +373,13 @@ export async function getDashboardStats(repository) {
     confirmedBookings: byStatus('CONFIRMED'),
     cancelledBookings: byStatus('CANCELLED'),
     completedBookings: byStatus('COMPLETED'),
-    pendingBookings: byStatus('PENDING'),
+    pendingBookings: byStatus('PENDING_PAYMENT'),
+    expiredBookings: byStatus('EXPIRED'),
     recentBookings: bookings.slice(0, 8),
-    paymentProcessing: false,
+    paymentMode: environment.payment.mode,
+    paymentConfigured: Boolean(
+      environment.payment.razorpayKeyId.startsWith('rzp_test_') &&
+      environment.payment.razorpayKeySecret
+    ),
   };
 }

@@ -33,8 +33,16 @@ Example booking response (`201 Created`):
     "guestCount": 2,
     "pricePerNight": 240,
     "totalPrice": 720,
-    "currency": "USD",
-    "status": "CONFIRMED"
+    "currency": "INR",
+    "paymentAmount": 72000,
+    "paymentStatus": "CREATED",
+    "status": "PENDING_PAYMENT"
+  },
+  "checkout": {
+    "keyId": "rzp_test_public_key_id",
+    "orderId": "order_test_123",
+    "amount": 72000,
+    "currency": "INR"
   }
 }
 ```
@@ -81,14 +89,18 @@ Validation constraints are enforced server-side:
 
 ```mermaid
 stateDiagram-v2
-		[*] --> CONFIRMED: booking created and room-nights reserved
+		[*] --> PENDING_PAYMENT: Test Mode order created and room-nights held
+		PENDING_PAYMENT --> CONFIRMED: server verifies captured payment before hold expiry
+		PENDING_PAYMENT --> EXPIRED: hold expires
+		PENDING_PAYMENT --> CANCELLED: guest/admin cancels
 		CONFIRMED --> CANCELLED: guest/admin before check-in
 		CONFIRMED --> COMPLETED: admin on/after check-out
 		CANCELLED --> [*]
+		EXPIRED --> [*]
 		COMPLETED --> [*]
 ```
 
-There is no payment or pending-approval state. Cancelled and completed bookings are terminal; repeating a cancellation returns the existing cancelled booking.
+Payment state is stored separately as `CREATED`, `FAILED`, `CAPTURED`, or `EXPIRED`. Cancelled and completed bookings are terminal; repeating a cancellation returns the existing cancelled booking. Only a server-verified captured Test Mode payment can confirm a booking.
 
 ## Pagination and filtering
 
@@ -159,12 +171,18 @@ Dates must be valid UTC `YYYY-MM-DD`; check-in must be in the future, checkout l
 
 All booking endpoints require a guest session. Booking request fields are `roomId`, `checkIn`, `checkOut`, and integer `guests`; client-supplied prices are ignored/rejected.
 
-| Method / URL                       | Access       | Result                                                                                                                       |
-| ---------------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------- |
-| `POST /bookings`                   | Guest        | Rechecks dates, room capacity and room-night keys; transactionally confirms the booking and returns a server-priced snapshot |
-| `GET /bookings`                    | Guest        | Authenticated guest's booking history only                                                                                   |
-| `GET /bookings/:bookingId`         | Owning guest | Booking detail; other guests receive 404                                                                                     |
-| `POST /bookings/:bookingId/cancel` | Owning guest | Cancels an eligible future confirmed stay and releases room-night reservations idempotently                                  |
+| Method / URL | Access | Result |
+|---|---|---|
+| `POST /bookings` | Guest + CSRF | Requires the stored room price to specify INR, calculates total server-side, creates a Razorpay Test Mode order, and atomically creates a `PENDING_PAYMENT` booking with a temporary room-night hold. Unsupported/missing currencies are rejected without conversion. Returns safe checkout fields and the public key ID only |
+| `GET /bookings` | Guest | Authenticated guest's booking history only |
+| `GET /bookings/:bookingId` | Owning guest | Booking detail; other guests receive 404 |
+| `POST /bookings/:bookingId/verify-payment` | Owning guest + CSRF | Requires `razorpay_order_id`, `razorpay_payment_id`, and `razorpay_signature`; verifies the HMAC, fetches payment state from Razorpay, checks order/amount/currency/captured status, then atomically confirms the booking and activates held nights |
+| `POST /bookings/:bookingId/retry-payment` | Owning guest + CSRF | Reuses the current order or creates a new Test Mode order after a failed attempt while the original room hold remains active |
+| `POST /bookings/:bookingId/cancel` | Owning guest + CSRF | Cancels an active pending-payment hold or an eligible future confirmed stay and releases room-night reservations atomically |
+
+`POST /webhooks/razorpay` is mounted at the API root as `/api/webhooks/razorpay`. It accepts a raw JSON body, requires `X-Razorpay-Signature` and `x-razorpay-event-id`, verifies the signature with `RAZORPAY_WEBHOOK_SECRET`, fetches payment state from Razorpay, and deduplicates events. Configure `payment.captured` and `payment.failed` in the Razorpay Test Mode dashboard. It does not use guest cookies or CSRF; the HMAC is its authentication. Razorpay may retry non-2xx responses.
+
+Payments are test-only. Set `PAYMENT_MODE=test`, `RAZORPAY_KEY_ID` to a key beginning with `rzp_test_`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, and `PAYMENT_HOLD_MINUTES` (default 15). Do not provide live keys. Missing credentials return an explicit configuration error and never bypass payment. The API secret and webhook secret remain server-side. Room inventory must have explicitly stored INR prices; no USD conversion is performed for missing or non-INR room currency.
 
 ## Admin
 
@@ -183,9 +201,9 @@ All admin endpoints require an unexpired, non-revoked session and the account's 
 | `POST /admin/rooms/:roomId/images`        | Multipart `image`                         | Validates and uploads JPEG/PNG/WebP/AVIF to S3, stores its key and metadata                                                 |
 | `DELETE /admin/rooms/:roomId/images`      | `{ key }`                                 | Removes an image attached to the named room                                                                                 |
 | `GET /admin/bookings`                     | Optional `status`, `from`, `to`, `search` | Search/filter booking and guest snapshots                                                                                   |
-| `PATCH /admin/bookings/:bookingId/status` | `{ status: "CANCELLED" \| "COMPLETED" }`  | Cancels eligible future bookings or marks a checked-out booking completed                                                   |
+| `PATCH /admin/bookings/:bookingId/status` | `{ status: "CANCELLED" \| "COMPLETED" }` | Cancels eligible future bookings or marks a checked-out booking completed                                                   |
 
-No payment endpoint or payment integration exists. Admin transitions and booking rules are described in [the database schema](../database/schema.md).
+Administrators may cancel pending-payment bookings but cannot confirm them or mark them paid. Only server-verified captured Test Mode payments can confirm a booking. Admin transitions and booking rules are described in [the database schema](../database/schema.md).
 
 ## Rate limits and validation
 

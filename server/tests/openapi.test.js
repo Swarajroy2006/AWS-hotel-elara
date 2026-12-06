@@ -47,7 +47,10 @@ test("OpenAPI document has valid version, operations, responses, and local refer
     "/rooms/{roomId}/availability",
     "/bookings",
     "/bookings/{bookingId}",
+    "/bookings/{bookingId}/retry-payment",
+    "/bookings/{bookingId}/verify-payment",
     "/bookings/{bookingId}/cancel",
+    "/webhooks/razorpay",
     "/admin/dashboard",
     "/admin/rooms",
     "/admin/rooms/{roomId}",
@@ -84,9 +87,17 @@ test("contract documents auth, errors, booking lifecycle, and unpaginated list b
   );
   assert.ok(contract.components.schemas.ErrorResponse.properties.error);
   assert.deepEqual(contract.components.schemas.Booking.properties.status.enum, [
+    "PENDING_PAYMENT",
     "CONFIRMED",
     "CANCELLED",
+    "EXPIRED",
     "COMPLETED",
+  ]);
+  assert.deepEqual(contract.components.schemas.Booking.properties.paymentStatus.enum, [
+    "CREATED",
+    "FAILED",
+    "CAPTURED",
+    "EXPIRED",
   ]);
 
   const guestBookings = contract.paths["/bookings"].get;

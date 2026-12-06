@@ -3,7 +3,13 @@ import { Link, useSearchParams } from 'react-router-dom';
 import Button from '../../components/common/Button.jsx';
 import { ROUTES } from '../../constants/routes.js';
 import { useAuth } from '../../context/AuthContext.jsx';
-import { cancelBooking, getMyBookings } from '../../services/api/bookingsService.js';
+import {
+  cancelBooking,
+  getMyBookings,
+  retryBookingPayment,
+  verifyBookingPayment,
+} from '../../services/api/bookingsService.js';
+import { openRazorpayCheckout } from '../../services/payments/razorpayCheckout.js';
 import {
   requestEmailChange,
   requestPhoneChange,
@@ -30,6 +36,19 @@ const maskPhone = (value) => value
   : 'Not added';
 const photoTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
 const initials = (user) => `${user?.firstName?.[0] || ''}${user?.lastName?.[0] || ''}`.toUpperCase() || 'G';
+const bookingStatusLabel = {
+  PENDING_PAYMENT: 'Pending payment',
+  CONFIRMED: 'Confirmed',
+  EXPIRED: 'Expired',
+  CANCELLED: 'Cancelled',
+  COMPLETED: 'Completed',
+};
+const paymentStatusLabel = {
+  CREATED: 'Pending',
+  FAILED: 'Failed',
+  CAPTURED: 'Successful · Test Mode',
+  EXPIRED: 'Expired',
+};
 
 function GuestAccountPage() {
   const { user, refreshUser } = useAuth();
@@ -136,7 +155,9 @@ function GuestAccountPage() {
   }, [resendCountdown]);
 
   const upcoming = useMemo(
-    () => bookings.filter((booking) => booking.checkOut >= today() && booking.status === 'CONFIRMED'),
+    () => bookings.filter((booking) =>
+      booking.checkOut >= today() && ['CONFIRMED', 'PENDING_PAYMENT'].includes(booking.status)
+    ),
     [bookings]
   );
   const history = useMemo(
@@ -207,7 +228,8 @@ function GuestAccountPage() {
   };
 
   const cancelStay = async (booking) => {
-    if (!window.confirm(`Cancel the stay at ${booking.roomName}?`)) return;
+    const action = booking.status === 'PENDING_PAYMENT' ? 'Cancel this payment hold' : 'Cancel the stay';
+    if (!window.confirm(`${action} at ${booking.roomName}?`)) return;
     setActiveBooking(booking.bookingId);
     setError('');
     setNotice('');
@@ -224,6 +246,43 @@ function GuestAccountPage() {
     }
   };
 
+  const continuePayment = async (booking) => {
+    setActiveBooking(booking.bookingId);
+    setError('');
+    setNotice('');
+    try {
+      const { checkout } = await retryBookingPayment(booking.bookingId);
+      await openRazorpayCheckout(checkout, {
+        onSuccess: async (result) => {
+          const updated = await verifyBookingPayment(booking.bookingId, result);
+          if (updated.status !== 'CONFIRMED' || updated.paymentStatus !== 'CAPTURED') {
+            throw new Error('Payment could not be verified. The booking remains unconfirmed.');
+          }
+          setBookings((items) =>
+            items.map((item) => (item.bookingId === updated.bookingId ? updated : item))
+          );
+          setNotice('Test payment captured and booking confirmed.');
+          setActiveBooking('');
+        },
+        onFailure: () => {
+          setError('Payment was not completed. The booking remains unconfirmed.');
+          setActiveBooking('');
+        },
+        onDismiss: () => {
+          setActiveBooking('');
+          setNotice('Payment window closed. The room hold remains active until it expires.');
+        },
+      });
+    } catch (requestError) {
+      setError(
+        requestError.response?.data?.error?.message ||
+          requestError.message ||
+          'Test payment could not be started.'
+      );
+      setActiveBooking('');
+    }
+  };
+
   const renderBooking = (booking) => (
     <article key={booking.bookingId} className="border-b elara-hairline py-6 last:border-b-0">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
@@ -235,7 +294,7 @@ function GuestAccountPage() {
           </p>
         </div>
         <span className="w-fit rounded-sm border border-elara-forest/20 px-3 py-1 text-xs font-medium text-elara-forest">
-          {booking.status.toLowerCase()}
+          {bookingStatusLabel[booking.status] || booking.status}
         </span>
       </div>
       <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
@@ -245,17 +304,34 @@ function GuestAccountPage() {
             {booking.nights.length} {booking.nights.length === 1 ? 'night' : 'nights'} ·{' '}
             {formatCurrency(booking.totalPrice, booking.currency || 'USD')}
           </p>
+          <p className="mt-1">
+            Payment: {paymentStatusLabel[booking.paymentStatus] || 'Not applicable'}
+          </p>
         </div>
-        {booking.status === 'CONFIRMED' && booking.checkIn > today() && (
-          <button
-            type="button"
-            onClick={() => cancelStay(booking)}
-            disabled={activeBooking === booking.bookingId}
-            className="rounded-sm border border-red-300 px-4 py-2 text-sm text-red-800 hover:bg-red-50 disabled:opacity-60"
-          >
-            {activeBooking === booking.bookingId ? 'Cancelling…' : 'Cancel booking'}
-          </button>
-        )}
+        <div className="flex flex-wrap gap-3">
+          {booking.status === 'PENDING_PAYMENT' &&
+            booking.holdExpiresAtEpoch > Math.floor(Date.now() / 1000) && (
+              <button
+                type="button"
+                onClick={() => continuePayment(booking)}
+                disabled={activeBooking === booking.bookingId}
+                className="rounded-sm bg-elara-forest px-4 py-2 text-sm text-white hover:bg-elara-forest/90 disabled:opacity-60"
+              >
+                {activeBooking === booking.bookingId ? 'Checkout is open…' : 'Continue to Test Mode payment'}
+              </button>
+            )}
+          {((booking.status === 'CONFIRMED' && booking.checkIn > today()) ||
+            booking.status === 'PENDING_PAYMENT') && (
+            <button
+              type="button"
+              onClick={() => cancelStay(booking)}
+              disabled={activeBooking === booking.bookingId}
+              className="rounded-sm border border-red-300 px-4 py-2 text-sm text-red-800 hover:bg-red-50 disabled:opacity-60"
+            >
+              {activeBooking === booking.bookingId ? 'Working…' : 'Cancel booking'}
+            </button>
+          )}
+        </div>
       </div>
     </article>
   );
@@ -457,7 +533,9 @@ function GuestAccountPage() {
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <h2 className="font-display text-2xl text-elara-dark">Your bookings</h2>
-              <p className="mt-1 text-sm text-elara-muted">Payment processing is not available online.</p>
+              <p className="mt-1 text-sm text-elara-muted">
+                Simulated Razorpay payments use Test Mode only. No real money is charged.
+              </p>
             </div>
             <Button to={ROUTES.ROOMS} variant="outline" size="sm">
               Browse rooms

@@ -4,6 +4,8 @@ dotenv.config();
 
 const nodeEnv = process.env.NODE_ENV || 'development';
 const otpTestPageEnabled = boolean(process.env.INDIAHOST_OTP_TEST_PAGE_ENABLED, true);
+const paymentMode = (process.env.PAYMENT_MODE || 'test').trim().toLowerCase();
+const razorpayKeyId = (process.env.RAZORPAY_KEY_ID || '').trim();
 
 function list(value, fallback = []) {
   return value
@@ -70,6 +72,14 @@ export const environment = Object.freeze({
     roomsIndex: process.env.DYNAMODB_ROOMS_INDEX || 'GSI1',
     guestBookingsIndex: process.env.DYNAMODB_GUEST_BOOKINGS_INDEX || 'GSI1',
     adminBookingsIndex: process.env.DYNAMODB_ADMIN_BOOKINGS_INDEX || 'GSI2',
+    paymentOrdersIndex: process.env.DYNAMODB_PAYMENT_ORDERS_INDEX || 'GSI3',
+  },
+  payment: {
+    mode: paymentMode,
+    razorpayKeyId,
+    razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET || '',
+    razorpayWebhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || '',
+    holdMinutes: positiveInteger(process.env.PAYMENT_HOLD_MINUTES, 15, 'PAYMENT_HOLD_MINUTES'),
   },
   auth: {
     hmacSecret: process.env.AUTH_HMAC_SECRET || '',
@@ -164,6 +174,20 @@ export const environment = Object.freeze({
   },
 });
 
+export function validatePaymentEnvironment(config = environment) {
+  const invalid = [];
+  if (config.payment.mode !== 'test') {
+    invalid.push('PAYMENT_MODE=test (live payments are not supported)');
+  }
+  if (config.payment.razorpayKeyId && !/^rzp_test_[A-Za-z0-9]+$/.test(config.payment.razorpayKeyId)) {
+    invalid.push('RAZORPAY_KEY_ID (must be a Razorpay Test Mode key beginning with rzp_test_)');
+  }
+  if (config.payment.holdMinutes > 60) {
+    invalid.push('PAYMENT_HOLD_MINUTES (must not exceed 60)');
+  }
+  if (invalid.length) throw new Error(`Invalid payment configuration: ${invalid.join(', ')}.`);
+}
+
 function validateS3AssetSettings(config) {
   const invalid = [];
   if (!/^[a-z0-9-]+$/.test(config.s3.publicAssetPrefix)) {
@@ -178,6 +202,7 @@ function validateS3AssetSettings(config) {
   if (invalid.length) throw new Error(`Invalid S3 configuration: ${invalid.join(', ')}.`);
 }
 
+validatePaymentEnvironment(environment);
 validateS3AssetSettings(environment);
 
 export function validateProductionEnvironment(config = environment) {
