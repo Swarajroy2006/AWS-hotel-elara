@@ -5,6 +5,11 @@ import { PUBLIC_NAV_LINKS, ROUTES } from '../../constants/routes.js';
 import { HOTEL_INFO } from '../../constants/hotelInfo.js';
 import { cn } from '../../utils/cn.js';
 import Button from '../common/Button.jsx';
+import { useAuth } from '../../context/AuthContext.jsx';
+
+function initials(user) {
+  return `${user?.firstName?.[0] || ''}${user?.lastName?.[0] || ''}`.toUpperCase() || 'G';
+}
 
 /**
  * Primary public navigation bar with transparent hero overlay on Home
@@ -12,6 +17,7 @@ import Button from '../common/Button.jsx';
  */
 export function Navbar() {
   const { pathname } = useLocation();
+  const { user } = useAuth();
   const isHome = pathname === ROUTES.HOME;
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -141,7 +147,7 @@ export function Navbar() {
 
         <div className="hidden lg:flex items-center gap-4">
           <Link
-            to={ROUTES.LOGIN}
+            to={user ? ROUTES.GUEST_ACCOUNT : ROUTES.LOGIN}
             className={cn(
               'inline-flex items-center gap-1.5 font-ui text-xs font-medium uppercase tracking-[0.14em] transition-colors',
               overHero
@@ -149,8 +155,12 @@ export function Navbar() {
                 : 'text-elara-charcoal hover:text-elara-forest'
             )}
           >
-            <User className="h-3.5 w-3.5" aria-hidden="true" />
-            Sign In
+            {user?.profilePhotoUrl ? (
+              <img src={user.profilePhotoUrl} alt="" className="h-7 w-7 rounded-full object-cover" />
+            ) : user ? (
+              <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-elara-forest text-[10px] font-semibold text-elara-ivory">{initials(user)}</span>
+            ) : <User className="h-3.5 w-3.5" aria-hidden="true" />}
+            {user ? 'Account' : 'Sign In'}
           </Link>
           <Link
             to={ROUTES.ADMIN_LOGIN}

@@ -22,7 +22,7 @@ The browser never accesses DynamoDB or receives AWS credentials. Hotel pages, ro
 
 - `server/src/routes/`: HTTP paths and request/response mapping.
 - `server/src/validators/`: server-side request schemas.
-- `server/src/services/`: authentication, OTP delivery, password/session management, booking, room, dashboard, and S3 operations.
+- `server/src/services/`: authentication, OTP delivery, password/session management, booking, room, dashboard, S3 operations, and authenticated Cloudinary profile-photo storage.
 - `server/src/repositories/`: DynamoDB and development-only memory persistence.
 - `server/src/middleware/`: session authentication, role authorization, trusted-origin and CSRF checks.
 - `server/src/config/`: environment parsing and DynamoDB/S3 SDK clients.

@@ -154,6 +154,13 @@ export const environment = Object.freeze({
       'S3_PRESIGNED_URL_TTL_SECONDS'
     ),
   },
+  cloudinary: {
+    cloudName: process.env.CLOUDINARY_CLOUD_NAME || '',
+    apiKey: process.env.CLOUDINARY_API_KEY || '',
+    apiSecret: process.env.CLOUDINARY_API_SECRET || '',
+    profilePhotoUploadPreset: process.env.CLOUDINARY_PROFILE_PHOTO_UPLOAD_PRESET || 'hotel_elara_profile_photos',
+    profilePhotoMaxBytes: 5242880,
+  },
 });
 
 function validateS3AssetSettings(config) {
@@ -210,6 +217,9 @@ export function validateProductionEnvironment(config = environment) {
     }
   }
   if (!config.s3.bucketName) invalid.push('S3_BUCKET_NAME');
+  if (!config.cloudinary.cloudName) invalid.push('CLOUDINARY_CLOUD_NAME');
+  if (!config.cloudinary.apiKey) invalid.push('CLOUDINARY_API_KEY');
+  if (!config.cloudinary.apiSecret) invalid.push('CLOUDINARY_API_SECRET');
 
   if (invalid.length) {
     throw new Error(`Invalid production configuration: ${invalid.join(', ')}.`);

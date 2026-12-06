@@ -87,12 +87,13 @@ The server reads:
 | `SMTP_FROM`, `SMTP_FROM_NAME`, `EMAIL_ENABLED` | Shared sender identity and email-delivery switch |
 | `INDIAHOST_OTP_API_URL`, `INDIAHOST_OTP_USERNAME`, `INDIAHOST_OTP_KEY`, `INDIAHOST_OTP_TIMEOUT_SECONDS` | Server-only IndiaHost SMS OTP configuration; delivery activates when username and key are set |
 | `INDIAHOST_OTP_TEST_PAGE_ENABLED` | Enables `/testotp` and `/test-email-otp`; defaults to `true`, and `false` disables both |
-| `S3_BUCKET_NAME`, `S3_UPLOAD_MAX_BYTES` | Private S3 bucket and upload size cap |
+| `S3_BUCKET_NAME`, `S3_UPLOAD_MAX_BYTES` | Existing private S3 bucket and room-image upload cap |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `CLOUDINARY_PROFILE_PHOTO_UPLOAD_PRESET` | Server-only Cloudinary credentials and signed upload preset for authenticated profile photos |
 | `S3_PUBLIC_ASSET_PREFIX`, `S3_PUBLIC_ASSET_VERSION`, `S3_PRESIGNED_URL_TTL_SECONDS` | Public-object prefix/version and short-lived read URL limit |
 
 An environment variable is configuration only; it does not prove that the AWS resource or external delivery provider exists.
 
-When `NODE_ENV=production`, the API fails at startup if DynamoDB region/table, exact HTTPS `CLIENT_ORIGINS`, a 32-byte `AUTH_HMAC_SECRET`, the selected provider's credentials, sender, or `S3_BUCKET_NAME` is missing or invalid. When email is disabled, the selected provider's credentials may be empty. This checks configuration only; it does not verify AWS access, email delivery, or deployed resources.
+When `NODE_ENV=production`, the API fails at startup if DynamoDB region/table, exact HTTPS `CLIENT_ORIGINS`, a 32-byte `AUTH_HMAC_SECRET`, the selected provider's credentials, sender, `S3_BUCKET_NAME`, or the three Cloudinary credentials is missing or invalid. When email is disabled, the selected provider's credentials may be empty. This checks configuration only; it does not verify AWS access, Cloudinary access, email delivery, or deployed resources.
 
 ## Vercel deployment
 
@@ -130,6 +131,7 @@ React communicates with Express through `/api`; only backend repositories access
 - [API endpoints](./docs/api/endpoints.md)
 - [AWS and delivery setup](./docs/aws/setup.md)
 - [S3 asset storage rollout, migration, and rollback](./docs/aws/s3-asset-storage-setup.md)
+- [Cloudinary profile photo setup and deployment](./docs/cloudinary-profile-photos.md)
 
 The existing table keys and indexes are unchanged. User, contact uniqueness, OTP, session, and bootstrap records use additional item key patterns in that same table. Existing accounts can be imported with the old subject preserved as `userId`, requiring fresh password reset and verification; bookings are not rewritten or deleted. See the [safe migration instructions](./docs/aws/setup.md#existing-accounts-and-bookings).
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import Button from '../../components/common/Button.jsx';
 import { ROUTES } from '../../constants/routes.js';
@@ -10,6 +10,8 @@ import {
   updateCurrentProfile,
   verifyEmailChange,
   verifyPhoneChange,
+  uploadProfilePhoto,
+  removeProfilePhoto,
 } from '../../services/api/authService.js';
 import { formatCurrency } from '../../utils/formatters.js';
 
@@ -26,6 +28,8 @@ const maskEmail = (value) => {
 const maskPhone = (value) => value
   ? `${'*'.repeat(Math.max(0, value.length - 4))}${value.slice(-4)}`
   : 'Not added';
+const photoTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
+const initials = (user) => `${user?.firstName?.[0] || ''}${user?.lastName?.[0] || ''}`.toUpperCase() || 'G';
 
 function GuestAccountPage() {
   const { user, refreshUser } = useAuth();
@@ -51,6 +55,62 @@ function GuestAccountPage() {
   const [activeBooking, setActiveBooking] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [photoPreview, setPhotoPreview] = useState('');
+  const [photoFile, setPhotoFile] = useState(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const photoInputRef = useRef(null);
+
+  useEffect(() => () => {
+    if (photoPreview) URL.revokeObjectURL(photoPreview);
+  }, [photoPreview]);
+
+  const selectPhoto = (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setError('');
+    setNotice('');
+    if (!photoTypes.includes(file.type)) return setError('Choose a JPEG, PNG, WebP, or AVIF image.');
+    if (file.size > 5 * 1024 * 1024) return setError('Profile photos must be 5 MB or smaller.');
+    const nextUrl = URL.createObjectURL(file);
+    const image = new Image();
+    image.onload = () => {
+      setPhotoPreview(nextUrl);
+      setPhotoFile(file);
+    };
+    image.onerror = () => {
+      URL.revokeObjectURL(nextUrl);
+      setError('This image could not be previewed. Choose another file.');
+    };
+    image.src = nextUrl;
+  };
+
+  const savePhoto = async () => {
+    if (!photoFile) return;
+    setPhotoBusy(true); setError(''); setNotice('');
+    try {
+      await uploadProfilePhoto(photoFile);
+      await refreshUser();
+      setPhotoFile(null);
+      setPhotoPreview('');
+      setNotice('Profile photo saved.');
+    } catch (requestError) {
+      setError(requestError.response?.data?.error?.message || 'The profile photo could not be saved.');
+    } finally { setPhotoBusy(false); }
+  };
+
+  const deletePhoto = async () => {
+    setPhotoBusy(true); setError(''); setNotice('');
+    try {
+      await removeProfilePhoto();
+      await refreshUser();
+      setConfirmRemove(false);
+      setNotice('Profile photo removed.');
+    } catch (requestError) {
+      setError(requestError.response?.data?.error?.message || 'The profile photo could not be removed.');
+    } finally { setPhotoBusy(false); }
+  };
 
   useEffect(() => {
     getMyBookings()
@@ -240,7 +300,23 @@ function GuestAccountPage() {
       )}
 
       {currentView === 'profile' ? (
-        <section className="max-w-2xl rounded-sm border elara-hairline bg-white p-6 sm:p-8">
+        <section className="grid gap-6 rounded-sm border elara-hairline bg-white p-5 sm:p-8 lg:grid-cols-[minmax(15rem,0.75fr)_minmax(0,1.35fr)]">
+          <aside className="rounded-sm bg-elara-dark p-6 text-center text-elara-ivory">
+            <div className="mx-auto flex h-36 w-36 items-center justify-center overflow-hidden rounded-full border-4 border-elara-gold/70 bg-elara-forest font-display text-5xl text-elara-gold shadow-[0_14px_35px_rgba(0,0,0,0.22)]">
+              {photoPreview || user.profilePhotoUrl ? <img src={photoPreview || user.profilePhotoUrl} alt="Profile preview" className="h-full w-full object-cover" /> : initials(user)}
+            </div>
+            <p className="mt-5 font-display text-2xl">{user.firstName} {user.lastName}</p>
+            <p className="mt-1 break-words text-sm text-elara-ivory/70">{user.email || 'Guest account'}</p>
+            <p className="mt-5 inline-flex items-center gap-2 text-xs text-elara-gold"><span className="h-2 w-2 rounded-full bg-elara-gold" />{user.emailVerified ? 'Verified account' : 'Verification pending'}</p>
+            <div className="mt-6 flex flex-col gap-2">
+              <input ref={photoInputRef} type="file" accept={photoTypes.join(',')} onChange={selectPhoto} className="sr-only" />
+              <Button type="button" variant="gold" size="md" className="w-full" onClick={() => photoInputRef.current?.click()} disabled={photoBusy}>{user.profilePhotoUrl ? 'Change photo' : 'Add photo'}</Button>
+              {photoFile && <Button type="button" variant="outline" size="md" className="w-full border-elara-ivory/40 text-elara-ivory hover:bg-elara-ivory/10" onClick={savePhoto} disabled={photoBusy}>{photoBusy ? 'Saving…' : 'Save photo'}</Button>}
+              {user.profilePhotoUrl && !photoFile && <button type="button" className="py-2 text-sm text-elara-ivory/70 underline underline-offset-4 hover:text-elara-gold" onClick={() => setConfirmRemove(true)} disabled={photoBusy}>Remove photo</button>}
+            </div>
+            <p className="mt-5 text-xs leading-relaxed text-elara-ivory/55">JPEG, PNG, WebP or AVIF · up to 5 MB</p>
+          </aside>
+          <div>
           <h2 className="font-display text-2xl text-elara-dark">Account Security &amp; Contact Information</h2>
           <h3 className="mt-6 font-display text-xl text-elara-dark">Personal details</h3>
           <form onSubmit={saveProfile} className="mt-6 space-y-5">
@@ -374,6 +450,7 @@ function GuestAccountPage() {
               {savingProfile ? 'Saving…' : 'Save profile'}
             </Button>
           </form>
+          </div>
         </section>
       ) : (
         <section className="rounded-sm border elara-hairline bg-white p-6 sm:p-8">
@@ -418,6 +495,18 @@ function GuestAccountPage() {
             </>
           )}
         </section>
+      )}
+      {confirmRemove && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-elara-dark/60 p-4" role="presentation">
+          <div role="dialog" aria-modal="true" aria-labelledby="remove-photo-title" className="w-full max-w-md rounded-sm bg-elara-ivory p-6 shadow-2xl">
+            <h2 id="remove-photo-title" className="font-display text-2xl text-elara-dark">Remove profile photo?</h2>
+            <p className="mt-3 text-sm leading-relaxed text-elara-muted">Your account will use your initials until you add another photo.</p>
+            <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+              <Button type="button" variant="outline" onClick={() => setConfirmRemove(false)} disabled={photoBusy}>Keep photo</Button>
+              <Button type="button" variant="primary" onClick={deletePhoto} disabled={photoBusy}>{photoBusy ? 'Removing…' : 'Remove photo'}</Button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
