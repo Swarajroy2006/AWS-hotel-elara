@@ -1,8 +1,8 @@
-import { Router } from 'express';
-import multer from 'multer';
-import rateLimit from 'express-rate-limit';
-import { environment } from '../config/environment.js';
-import { requireAdmin, requireAuth } from '../middleware/auth.js';
+import { Router } from "express";
+import multer from "multer";
+import { createRateLimiter } from "../utils/rate-limit.js";
+import { environment } from "../config/environment.js";
+import { requireAdmin, requireAuth } from "../middleware/auth.js";
 import {
   addRoomImage,
   archiveRoom,
@@ -14,16 +14,21 @@ import {
   setRoomStatus,
   updateAdminBooking,
   updateRoom,
-} from '../services/hotel-service.js';
-import { roomSchema, userIdSchema, userRoleSchema } from '../validators/schemas.js';
-import { asyncHandler } from '../utils/async-handler.js';
-import { AppError } from '../utils/app-error.js';
+} from "../services/hotel-service.js";
+import {
+  adminBookingListQuerySchema,
+  roomSchema,
+  userIdSchema,
+  userRoleSchema,
+} from "../validators/schemas.js";
+import { asyncHandler } from "../utils/async-handler.js";
+import { AppError } from "../utils/app-error.js";
 
 const router = Router();
-const uploadLimiter = rateLimit({
+const uploadLimiter = createRateLimiter({
   windowMs: 60 * 60 * 1000,
   limit: 30,
-  standardHeaders: 'draft-8',
+  standardHeaders: "draft-8",
   legacyHeaders: false,
 });
 const upload = multer({
@@ -37,8 +42,18 @@ const upload = multer({
     headerPairs: 100,
   },
   fileFilter(_request, file, callback) {
-    if (!['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(file.mimetype)) {
-      callback(new AppError(400, 'Upload a JPEG, PNG, WebP, or AVIF room image.', 'INVALID_IMAGE_TYPE'));
+    if (
+      !["image/jpeg", "image/png", "image/webp", "image/avif"].includes(
+        file.mimetype,
+      )
+    ) {
+      callback(
+        new AppError(
+          400,
+          "Upload a JPEG, PNG, WebP, or AVIF room image.",
+          "INVALID_IMAGE_TYPE",
+        ),
+      );
       return;
     }
     callback(null, true);
@@ -48,115 +63,144 @@ const upload = multer({
 router.use(requireAuth, requireAdmin);
 
 router.patch(
-  '/users/:userId/role',
+  "/users/:userId/role",
   asyncHandler(async (request, response) => {
     const profile = await request.app.locals.authService.setUserRole(
       request.app.locals.authRepository,
       request.user.userId,
       userIdSchema.parse(request.params.userId),
-      userRoleSchema.parse(request.body).role
+      userRoleSchema.parse(request.body).role,
     );
     response.json({ success: true, profile });
-  })
+  }),
 );
 
 router.get(
-  '/dashboard',
+  "/dashboard",
   asyncHandler(async (request, response) => {
     const stats = await getDashboardStats(request.app.locals.repository);
     response.json({ success: true, stats });
-  })
+  }),
 );
 
 router.get(
-  '/rooms',
+  "/rooms",
   asyncHandler(async (request, response) => {
     const rooms = await request.app.locals.repository.listRooms();
-    response.json({ success: true, rooms: await Promise.all(rooms.map((room) => getRoom(request.app.locals.repository, room.roomId, { admin: true }))) });
-  })
+    response.json({
+      success: true,
+      rooms: await Promise.all(
+        rooms.map((room) =>
+          getRoom(request.app.locals.repository, room.roomId, { admin: true }),
+        ),
+      ),
+    });
+  }),
 );
 
 router.post(
-  '/rooms',
+  "/rooms",
   asyncHandler(async (request, response) => {
-    const room = await createRoom(request.app.locals.repository, roomSchema.parse(request.body));
+    const room = await createRoom(
+      request.app.locals.repository,
+      roomSchema.parse(request.body),
+    );
     response.status(201).json({ success: true, room });
-  })
+  }),
 );
 
 router.get(
-  '/rooms/:roomId',
+  "/rooms/:roomId",
   asyncHandler(async (request, response) => {
-    const room = await getRoom(request.app.locals.repository, request.params.roomId, { admin: true });
+    const room = await getRoom(
+      request.app.locals.repository,
+      request.params.roomId,
+      { admin: true },
+    );
     response.json({ success: true, room });
-  })
+  }),
 );
 
 router.put(
-  '/rooms/:roomId',
+  "/rooms/:roomId",
   asyncHandler(async (request, response) => {
     const data = roomSchema.omit({ roomId: true }).parse(request.body);
-    const room = await updateRoom(request.app.locals.repository, request.params.roomId, data);
+    const room = await updateRoom(
+      request.app.locals.repository,
+      request.params.roomId,
+      data,
+    );
     response.json({ success: true, room });
-  })
+  }),
 );
 
 router.delete(
-  '/rooms/:roomId',
+  "/rooms/:roomId",
   asyncHandler(async (request, response) => {
-    const room = await archiveRoom(request.app.locals.repository, request.params.roomId);
+    const room = await archiveRoom(
+      request.app.locals.repository,
+      request.params.roomId,
+    );
     response.json({ success: true, room });
-  })
+  }),
 );
 
 router.patch(
-  '/rooms/:roomId/status',
+  "/rooms/:roomId/status",
   asyncHandler(async (request, response) => {
     const status = request.body?.status;
-    if (!['ACTIVE', 'ARCHIVED'].includes(status)) {
-      throw new AppError(400, 'Status must be ACTIVE or ARCHIVED.', 'INVALID_ROOM_STATUS');
+    if (!["ACTIVE", "ARCHIVED"].includes(status)) {
+      throw new AppError(
+        400,
+        "Status must be ACTIVE or ARCHIVED.",
+        "INVALID_ROOM_STATUS",
+      );
     }
     const room = await setRoomStatus(
       request.app.locals.repository,
       request.params.roomId,
-      status
+      status,
     );
     response.json({ success: true, room });
-  })
+  }),
 );
 
 router.post(
-  '/rooms/:roomId/images',
+  "/rooms/:roomId/images",
   uploadLimiter,
-  upload.single('image'),
+  upload.single("image"),
   asyncHandler(async (request, response) => {
     const room = await addRoomImage(
       request.app.locals.repository,
       request.params.roomId,
       request.file,
-      request.user.userId
+      request.user.userId,
     );
     response.status(201).json({ success: true, room });
-  })
+  }),
 );
 
 router.delete(
-  '/rooms/:roomId/images',
+  "/rooms/:roomId/images",
   asyncHandler(async (request, response) => {
     const result = await removeRoomImage(
       request.app.locals.repository,
       request.params.roomId,
-      request.body?.key
+      request.body?.key,
     );
     response.json({ success: true, ...result });
-  })
+  }),
 );
 
 router.get(
-  '/bookings',
+  "/bookings",
   asyncHandler(async (request, response) => {
-    const bookings = await listBookings(request.app.locals.repository, { limit: 10000 });
-    const { status, from, to, search } = request.query;
+    const bookings = await listBookings(request.app.locals.repository, {
+      limit: 10000,
+    });
+    const { status, from, to, search } = adminBookingListQuerySchema.parse(
+      request.query,
+    );
     const filtered = bookings.filter((booking) => {
       if (status && booking.status !== status) return false;
       if (from && booking.checkIn < from) return false;
@@ -171,30 +215,34 @@ router.get(
           booking.roomName,
         ]
           .filter(Boolean)
-          .join(' ')
+          .join(" ")
           .toLowerCase();
         if (!haystack.includes(needle)) return false;
       }
       return true;
     });
     response.json({ success: true, bookings: filtered });
-  })
+  }),
 );
 
 router.patch(
-  '/bookings/:bookingId/status',
+  "/bookings/:bookingId/status",
   asyncHandler(async (request, response) => {
     const status = request.body?.status;
-    if (!['CANCELLED', 'COMPLETED'].includes(status)) {
-      throw new AppError(400, 'Status must be CANCELLED or COMPLETED.', 'INVALID_BOOKING_STATUS');
+    if (!["CANCELLED", "COMPLETED"].includes(status)) {
+      throw new AppError(
+        400,
+        "Status must be CANCELLED or COMPLETED.",
+        "INVALID_BOOKING_STATUS",
+      );
     }
     const booking = await updateAdminBooking(
       request.app.locals.repository,
       request.params.bookingId,
-      status
+      status,
     );
     response.json({ success: true, booking });
-  })
+  }),
 );
 
 export default router;
