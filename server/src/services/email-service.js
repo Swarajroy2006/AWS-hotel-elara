@@ -3,6 +3,7 @@ import { environment } from '../config/environment.js';
 import { AppError } from '../utils/app-error.js';
 
 let transporter;
+let brevoFetch = (...args) => globalThis.fetch(...args);
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (character) => ({
@@ -15,40 +16,61 @@ function escapeHtml(value) {
 }
 
 function requireEmailConfiguration() {
-  const { host, port, secure, user, pass, from } = environment.smtp;
+  const provider = environment.email.provider || environment.smtp.provider || 'ses';
+  const { host, port, secure, user, pass, from, fromName } = environment.smtp;
   if (!environment.email.enabled) {
     throw new AppError(503, 'Email delivery is disabled.', 'EMAIL_DELIVERY_DISABLED');
   }
   const missing = [];
-  if (!host) missing.push('SMTP_HOST');
   if (!from) missing.push('SMTP_FROM');
-  if (!user) missing.push('SMTP_USER');
-  if (!pass) missing.push('SMTP_PASS');
+  if (provider === 'brevo-api') {
+    if (!environment.email.brevoApiKey) missing.push('BREVO_API_KEY');
+  } else {
+    const hostSetting = provider === 'brevo-smtp' ? 'BREVO_SMTP_HOST' : 'SMTP_HOST';
+    const userSetting = provider === 'brevo-smtp' ? 'BREVO_SMTP_USER' : 'SMTP_USER';
+    const passSetting = provider === 'brevo-smtp' ? 'BREVO_SMTP_KEY' : 'SMTP_PASS';
+    if (!host) missing.push(hostSetting);
+    if (!user) missing.push(userSetting);
+    if (!pass) missing.push(passSetting);
+  }
   if (missing.length) {
     throw new AppError(
       503,
-      `SMTP configuration is incomplete: ${missing.join(', ')}.`,
+      `Email configuration is incomplete: ${missing.join(', ')}.`,
       'EMAIL_CONFIGURATION_ERROR'
     );
   }
-  if (port === 587 && secure) {
+  if (provider !== 'brevo-api' && port === 587 && secure) {
     throw new AppError(
       503,
       'SMTP secure mode must be false when using STARTTLS on port 587.',
       'EMAIL_CONFIGURATION_ERROR'
     );
   }
-  if (port === 465 && !secure) {
+  if (provider !== 'brevo-api' && port === 465 && !secure) {
     throw new AppError(
       503,
       'SMTP secure mode must be true when using implicit TLS on port 465.',
       'EMAIL_CONFIGURATION_ERROR'
     );
   }
-  return { host, port, secure, user, pass, from };
+  return {
+    provider,
+    host,
+    port,
+    secure,
+    user,
+    pass,
+    from,
+    fromName,
+    apiKey: environment.email.brevoApiKey,
+  };
 }
 
 export function createSmtpTransporter(config = requireEmailConfiguration()) {
+  if (config.provider === 'brevo-api') {
+    throw new AppError(503, 'SMTP transport is not used by the Brevo API provider.', 'EMAIL_PROVIDER_MISMATCH');
+  }
   return nodemailer.createTransport({
     host: config.host,
     port: config.port,
@@ -71,8 +93,84 @@ export function setSmtpTransporterForTests(value) {
   transporter = value || undefined;
 }
 
-export async function verifySmtpConnection() {
+export function setBrevoFetchForTests(value) {
+  brevoFetch = value || ((...args) => globalThis.fetch(...args));
+}
+
+async function brevoRequest(path, { apiKey, ...options }) {
+  try {
+    return await brevoFetch(`https://api.brevo.com/v3${path}`, {
+      ...options,
+      headers: {
+        accept: 'application/json',
+        'api-key': apiKey,
+        ...(options.headers || {}),
+      },
+      signal: AbortSignal.timeout(10000),
+    });
+  } catch (error) {
+    const timedOut = error?.name === 'TimeoutError' || error?.name === 'AbortError';
+    throw new AppError(
+      503,
+      timedOut ? 'The email provider request timed out.' : 'The email provider is unavailable.',
+      'EMAIL_PROVIDER_CONNECTION_FAILED'
+    );
+  }
+}
+
+function brevoResponseError(status, operation) {
+  if (status === 401 || status === 403) {
+    return new AppError(503, 'Brevo API authentication failed.', 'BREVO_API_AUTHENTICATION_FAILED');
+  }
+  if (status === 429) {
+    return new AppError(503, 'Brevo API rate limit reached.', 'EMAIL_PROVIDER_RATE_LIMITED');
+  }
+  return new AppError(
+    503,
+    operation === 'verify' ? 'Brevo API verification failed.' : 'Brevo rejected the email request.',
+    operation === 'verify' ? 'EMAIL_PROVIDER_CONNECTION_FAILED' : 'EMAIL_DELIVERY_FAILED'
+  );
+}
+
+async function verifyBrevoApi(config) {
+  const response = await brevoRequest('/account', { method: 'GET', apiKey: config.apiKey });
+  if (!response.ok) throw brevoResponseError(response.status, 'verify');
+  return { verified: true };
+}
+
+async function sendBrevoApiEmail(config, { to, subject, text, html, replyTo }) {
+  const payload = {
+    sender: { name: config.fromName, email: config.from },
+    to: [{ email: to }],
+    subject,
+    textContent: text,
+    htmlContent: html,
+    ...(replyTo ? { replyTo: { email: replyTo } } : {}),
+  };
+  const response = await brevoRequest('/smtp/email', {
+    method: 'POST',
+    apiKey: config.apiKey,
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) throw brevoResponseError(response.status, 'send');
+
+  let result;
+  try {
+    result = await response.json();
+  } catch {
+    throw new AppError(503, 'Brevo accepted the request without a valid response.', 'EMAIL_DELIVERY_FAILED');
+  }
+  if (typeof result?.messageId !== 'string' || !result.messageId) {
+    throw new AppError(503, 'Brevo accepted the request without a message ID.', 'EMAIL_DELIVERY_FAILED');
+  }
+  return { messageId: result.messageId, accepted: [to] };
+}
+
+export async function verifyEmailProvider() {
   if (!environment.email.enabled) return { verified: false, reason: 'disabled' };
+  const config = requireEmailConfiguration();
+  if (config.provider === 'brevo-api') return verifyBrevoApi(config);
   try {
     await getSmtpTransporter().verify();
     return { verified: true };
@@ -80,6 +178,8 @@ export async function verifySmtpConnection() {
     throw smtpDeliveryError(error);
   }
 }
+
+export const verifySmtpConnection = verifyEmailProvider;
 
 function smtpDeliveryError(error) {
   if (error?.code === 'EAUTH') {
@@ -132,6 +232,9 @@ function wrapTemplate({ subject, title, intro, bodyRows = [], callout = '' }) {
 export async function sendEmail({ to, subject, text, html, replyTo }) {
   if (!to) throw new AppError(400, 'An email recipient is required.', 'EMAIL_RECIPIENT_REQUIRED');
   const config = requireEmailConfiguration();
+  if (config.provider === 'brevo-api') {
+    return sendBrevoApiEmail(config, { to, subject, text, html, replyTo });
+  }
   let result;
   try {
     result = await getSmtpTransporter().sendMail({
@@ -173,6 +276,25 @@ export async function sendRegistrationOtp({ to, firstName, code, purpose = 'veri
     subject: template.subject,
     text: `${template.text}\n\n${otpNotice}`,
     html,
+  });
+}
+
+export async function sendTestOtpEmail({ to, code }) {
+  const template = wrapTemplate({
+    subject: 'Hotel Elara email delivery test',
+    title: 'Your test verification code',
+    intro: 'Use this code to verify that this inbox can receive email from Hotel Elara.',
+    callout: code,
+  });
+  const notice = 'This test code expires in five minutes. It is for email delivery testing only.';
+  return sendEmail({
+    to,
+    subject: template.subject,
+    text: `${template.text}\n\n${notice}`,
+    html: template.html.replace(
+      '<p style="font-size:13px;line-height:1.6;color:#68756d;margin-top:24px">',
+      `<p style="font-size:13px;line-height:1.6;color:#68756d;margin-top:24px">${escapeHtml(notice)}</p><p style="font-size:13px;line-height:1.6;color:#68756d;margin-top:12px">`
+    ),
   });
 }
 

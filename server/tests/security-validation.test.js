@@ -14,6 +14,7 @@ test('production startup requires DynamoDB, secure origins, auth, SMTP, and S3 c
     aws: { region: 'ap-south-1' },
     dynamodb: { tableName: 'hotel-elara-main' },
     auth: { hmacSecret: 'a'.repeat(32) },
+    email: { ...environment.email, provider: 'ses', brevoApiKey: '' },
     smtp: { host: 'smtp.example.com', from: 'hotel@example.com', user: 'smtp-user', pass: 'smtp-pass' },
     s3: { ...environment.s3, bucketName: 'hotel-elara-images' },
   };
@@ -31,7 +32,30 @@ test('production startup requires DynamoDB, secure origins, auth, SMTP, and S3 c
   };
   assert.throws(
     () => validateProductionEnvironment(invalidConfig),
-    /DATA_STORE=dynamodb.*AWS_REGION.*DYNAMODB_TABLE_NAME.*AUTH_HMAC_SECRET.*CLIENT_ORIGINS.*SMTP_HOST.*SMTP_FROM.*SMTP_USER and SMTP_PASS.*S3_BUCKET_NAME/
+    /DATA_STORE=dynamodb.*AWS_REGION.*DYNAMODB_TABLE_NAME.*AUTH_HMAC_SECRET.*CLIENT_ORIGINS.*SMTP_FROM.*SMTP_HOST.*SMTP_USER and SMTP_PASS \(SES credentials\).*S3_BUCKET_NAME/
+  );
+});
+
+test('production startup requires a Brevo API key instead of SMTP credentials for API delivery', () => {
+  const apiConfig = {
+    ...environment,
+    nodeEnv: 'production',
+    dataStore: 'dynamodb',
+    clientOrigins: ['https://hotel.example.com'],
+    aws: { region: 'ap-south-1' },
+    dynamodb: { tableName: 'hotel-elara-main' },
+    auth: { hmacSecret: 'a'.repeat(32) },
+    email: { ...environment.email, provider: 'brevo-api', brevoApiKey: 'test-api-key' },
+    smtp: { ...environment.smtp, provider: 'brevo-api', host: '', from: 'hotel@example.com', user: '', pass: '' },
+    s3: { ...environment.s3, bucketName: 'hotel-elara-images' },
+  };
+  assert.doesNotThrow(() => validateProductionEnvironment(apiConfig));
+  assert.throws(
+    () => validateProductionEnvironment({
+      ...apiConfig,
+      email: { ...apiConfig.email, brevoApiKey: '' },
+    }),
+    /BREVO_API_KEY/
   );
 });
 

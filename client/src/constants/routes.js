@@ -16,6 +16,7 @@ export const ROUTES = {
   REGISTER: '/register',
   FORGOT_PASSWORD: '/forgot-password',
   TEST_OTP: '/testotp',
+  TEST_EMAIL_OTP: '/test-email-otp',
   GUEST_ACCOUNT: '/account',
   ADMIN_DASHBOARD: '/admin',
 };

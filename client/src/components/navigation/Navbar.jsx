@@ -62,7 +62,7 @@ export function Navbar() {
               overHero ? 'text-elara-gold-light' : 'text-elara-muted'
             )}
           >
-            Carmel-by-the-Sea
+            Academic Project
           </span>
         </Link>
 

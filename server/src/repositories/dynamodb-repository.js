@@ -41,8 +41,8 @@ function contactHash(value) {
   return createHash('sha256').update(value).digest('hex');
 }
 
-function testOtpKey(phoneHash) {
-  return { PK: `TESTOTP#${phoneHash}`, SK: 'CHALLENGE' };
+function testOtpKey(destinationHash) {
+  return { PK: `TESTOTP#${destinationHash}`, SK: 'CHALLENGE' };
 }
 
 function conditionalAppError(error, message, code) {
@@ -505,11 +505,11 @@ export class DynamoRepository {
     return result.Item || null;
   }
 
-  async getTestOtpChallenge(phoneHash) {
+  async getTestOtpChallenge(destinationHash) {
     const result = await dynamoDocumentClient.send(
       new GetCommand({
         TableName: tableName,
-        Key: testOtpKey(phoneHash),
+        Key: testOtpKey(destinationHash),
         ConsistentRead: true,
       })
     );
@@ -521,7 +521,7 @@ export class DynamoRepository {
       TableName: tableName,
       Item: {
         ...challenge,
-        ...testOtpKey(challenge.phoneHash),
+        ...testOtpKey(challenge.destinationHash || challenge.phoneHash),
         ttl: challenge.expiresAtEpoch,
       },
     };
@@ -553,7 +553,7 @@ export class DynamoRepository {
           TableName: tableName,
           Item: {
             ...challenge,
-            ...testOtpKey(challenge.phoneHash),
+            ...testOtpKey(challenge.destinationHash || challenge.phoneHash),
             ttl: challenge.expiresAtEpoch,
           },
           ConditionExpression: 'challengeId = :expected',
@@ -565,12 +565,12 @@ export class DynamoRepository {
     }
   }
 
-  async discardTestOtpChallenge(phoneHash, challengeId) {
+  async discardTestOtpChallenge(destinationHash, challengeId) {
     try {
       await dynamoDocumentClient.send(
         new DeleteCommand({
           TableName: tableName,
-          Key: testOtpKey(phoneHash),
+          Key: testOtpKey(destinationHash),
           ConditionExpression: 'challengeId = :challengeId',
           ExpressionAttributeValues: { ':challengeId': challengeId },
         })
@@ -580,12 +580,12 @@ export class DynamoRepository {
     }
   }
 
-  async reserveTestOtpResend({ phoneHash, challengeId, nowEpoch, cooldownSeconds, maxAttempts }) {
+  async reserveTestOtpResend({ destinationHash, phoneHash, challengeId, nowEpoch, cooldownSeconds, maxAttempts }) {
     try {
       const result = await dynamoDocumentClient.send(
         new UpdateCommand({
           TableName: tableName,
-          Key: testOtpKey(phoneHash),
+          Key: testOtpKey(destinationHash || phoneHash),
           UpdateExpression: 'SET lastSentAtEpoch = :now',
           ConditionExpression:
             'challengeId = :challengeId AND expiresAtEpoch > :now AND lastSentAtEpoch <= :cutoff AND attempts < :max AND attribute_not_exists(verifiedAt)',
@@ -607,12 +607,12 @@ export class DynamoRepository {
     }
   }
 
-  async incrementTestOtpAttempts({ phoneHash, challengeId, nowEpoch, maxAttempts }) {
+  async incrementTestOtpAttempts({ destinationHash, phoneHash, challengeId, nowEpoch, maxAttempts }) {
     try {
       const result = await dynamoDocumentClient.send(
         new UpdateCommand({
           TableName: tableName,
-          Key: testOtpKey(phoneHash),
+          Key: testOtpKey(destinationHash || phoneHash),
           UpdateExpression: 'ADD attempts :one',
           ConditionExpression:
             'challengeId = :challengeId AND expiresAtEpoch > :now AND attempts < :max AND attribute_not_exists(verifiedAt)',
@@ -634,13 +634,14 @@ export class DynamoRepository {
     }
   }
 
-  async consumeTestOtpChallenge({ phoneHash, challengeId, otpHash, nowEpoch, maxAttempts }) {
+  async consumeTestOtpChallenge({ destinationHash, phoneHash, challengeId, otpHash, nowEpoch, maxAttempts }) {
     try {
       const result = await dynamoDocumentClient.send(
         new UpdateCommand({
           TableName: tableName,
-          Key: testOtpKey(phoneHash),
-          UpdateExpression: 'SET verifiedAt = :nowIso, ttl = :now REMOVE encryptedOtp',
+          Key: testOtpKey(destinationHash || phoneHash),
+          UpdateExpression: 'SET verifiedAt = :nowIso, #ttl = :now REMOVE encryptedOtp',
+          ExpressionAttributeNames: { '#ttl': 'ttl' },
           ConditionExpression:
             'challengeId = :challengeId AND otpHash = :otpHash AND expiresAtEpoch > :now AND attempts < :max AND attribute_not_exists(verifiedAt)',
           ExpressionAttributeValues: {
@@ -737,7 +738,7 @@ export class DynamoRepository {
     updates = {},
     incrementAuthVersion = false,
   }) {
-    const challengeNames = { '#consumedAt': 'consumedAt' };
+    const challengeNames = { '#consumedAt': 'consumedAt', '#ttl': 'ttl' };
     const challengeValues = {
       ':now': nowEpoch,
       ':nowIso': new Date(nowEpoch * 1000).toISOString(),
@@ -771,7 +772,7 @@ export class DynamoRepository {
               Update: {
                 TableName: tableName,
                 Key: { PK: `OTP#${userId}`, SK: `${purpose}#${channel}` },
-                UpdateExpression: 'SET #consumedAt = :nowIso, ttl = :ttl',
+                UpdateExpression: 'SET #consumedAt = :nowIso, #ttl = :ttl',
                 ConditionExpression:
                   'challengeId = :challengeId AND otpHash = :otpHash AND expiresAtEpoch > :now AND attempts < :max AND attribute_not_exists(consumedAt)',
                 ExpressionAttributeNames: challengeNames,
@@ -845,9 +846,10 @@ export class DynamoRepository {
         Update: {
           TableName: tableName,
           Key: { PK: `OTP#${userId}`, SK: `${purpose}#${channel}` },
-          UpdateExpression: 'SET consumedAt = :nowIso, ttl = :now',
+          UpdateExpression: 'SET #consumedAt = :nowIso, #ttl = :now',
           ConditionExpression:
             'challengeId = :challengeId AND otpHash = :otpHash AND expiresAtEpoch > :now AND attempts < :max AND attribute_not_exists(consumedAt)',
+          ExpressionAttributeNames: { '#consumedAt': 'consumedAt', '#ttl': 'ttl' },
           ExpressionAttributeValues: {
             ':now': nowEpoch,
             ':nowIso': nowIso,

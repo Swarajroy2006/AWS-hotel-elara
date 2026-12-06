@@ -149,6 +149,8 @@ test('adding an email to a phone-only DynamoDB user atomically creates the new c
 
   assert.deepEqual(transaction.map((item) => Object.keys(item)[0]), ['Put', 'Update', 'Update']);
   assert.match(transaction[0].Put.Item.PK, /^UNIQUE#EMAIL#/);
+  assert.equal(transaction[1].Update.ExpressionAttributeNames['#ttl'], 'ttl');
+  assert.match(transaction[1].Update.UpdateExpression, /#ttl = :now/);
 });
 
 test('createUser reports the winning unique contact after a concurrent transaction conflict', async (context) => {
@@ -257,6 +259,34 @@ test('test OTP resend and verification updates are conditional and consume encry
   assert.match(requests[0].input.ConditionExpression, /attribute_not_exists\(verifiedAt\)/);
   assert.match(requests[1].input.UpdateExpression, /REMOVE encryptedOtp/);
   assert.match(requests[1].input.ConditionExpression, /otpHash = :otpHash/);
+  assert.equal(requests[1].input.ExpressionAttributeNames['#ttl'], 'ttl');
+  assert.match(requests[1].input.UpdateExpression, /#ttl = :now/);
+});
+
+test('DynamoDB auth OTP consumption aliases reserved TTL in the challenge update', async (context) => {
+  let transaction;
+  const user = { userId: 'guest-id' };
+  context.mock.method(dynamoDocumentClient, 'send', async (command) => {
+    if (command.constructor.name === 'TransactWriteCommand') {
+      transaction = command.input.TransactItems;
+      return {};
+    }
+    return { Item: user };
+  });
+
+  await new DynamoRepository().consumeOtpChallenge({
+    userId: user.userId,
+    purpose: 'verify-email',
+    channel: 'email',
+    challengeId: 'challenge-1',
+    otpHash: 'opaque-hash',
+    nowEpoch: 1_800_000_000,
+    maxAttempts: 5,
+  });
+
+  const challengeUpdate = transaction[0].Update;
+  assert.equal(challengeUpdate.ExpressionAttributeNames['#ttl'], 'ttl');
+  assert.match(challengeUpdate.UpdateExpression, /#ttl = :ttl/);
 });
 
 test('DynamoDB admin promotion is conditional on account verification and a password hash', async (context) => {

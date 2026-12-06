@@ -6,10 +6,14 @@ import { ZodError } from 'zod';
 import { environment } from './config/environment.js';
 import { createRepository } from './repositories/index.js';
 import { authService as defaultAuthService } from './services/auth-service.js';
-import { testOtpService as defaultTestOtpService } from './services/otp-test-service.js';
+import {
+  testEmailOtpService as defaultTestEmailOtpService,
+  testOtpService as defaultTestOtpService,
+} from './services/otp-test-service.js';
 import { requireTrustedOrigin } from './middleware/csrf.js';
 import authRoutes from './routes/auth-routes.js';
 import testOtpRoutes from './routes/otp-test-routes.js';
+import testEmailOtpRoutes from './routes/email-otp-test-routes.js';
 import roomRoutes from './routes/room-routes.js';
 import bookingRoutes from './routes/booking-routes.js';
 import adminRoutes from './routes/admin-routes.js';
@@ -20,6 +24,7 @@ export function createApp({
   repository = createRepository(),
   authService = defaultAuthService,
   testOtpService = defaultTestOtpService,
+  testEmailOtpService = defaultTestEmailOtpService,
 } = {}) {
   const app = express();
   app.disable('x-powered-by');
@@ -28,6 +33,7 @@ export function createApp({
   app.locals.authRepository = repository;
   app.locals.authService = authService;
   app.locals.testOtpService = testOtpService;
+  app.locals.testEmailOtpService = testEmailOtpService;
 
   app.use(
     cors({
@@ -63,6 +69,7 @@ export function createApp({
   });
   app.use('/api/auth', authRoutes);
   app.use('/api/test-otp', testOtpRoutes);
+  app.use('/api/test-email-otp', testEmailOtpRoutes);
   app.use('/api/rooms', roomRoutes);
   app.use('/api/bookings', bookingRoutes);
   app.use('/api/assets', assetRoutes);

@@ -34,12 +34,21 @@ Authentication uses opaque, HTTP-only same-site session cookies backed by Dynamo
 
 ## SMS delivery test
 
-The test page requires `INDIAHOST_OTP_TEST_PAGE_ENABLED=true` and `DATA_STORE=dynamodb`. In development, requests must originate from loopback. In production, the page and endpoints require an authenticated administrator session but allow any valid Indian mobile number. Sends are rate-limited per IP and per number; use only numbers you control or have permission to test.
+Both OTP test pages are enabled by default; set `INDIAHOST_OTP_TEST_PAGE_ENABLED=false` to disable them. `DATA_STORE=dynamodb` is required. In development, requests must originate from loopback. In production, the pages and endpoints require an authenticated administrator session. For SMS, use only numbers you control or have permission to test.
 
 | Method / URL | Access | Request | Result |
 |---|---|---|---|
 | `POST /test-otp/send` | Development loopback, or production administrator | `{ phoneNumber }` (10 Indian digits) | Sends a six-digit SMS OTP; resends after one minute, reusing the code for the first three minutes before issuing a replacement |
 | `POST /test-otp/verify` | Development loopback, or production administrator | `{ phoneNumber, code }` | Verifies and consumes the OTP; maximum five attempts |
+
+## Email delivery test
+
+`INDIAHOST_OTP_TEST_PAGE_ENABLED` also controls the email test page. `DATA_STORE=dynamodb` is required. In development, requests must originate from loopback. In production, the page and endpoints require an authenticated administrator session. Use only email addresses you control or have permission to test. Provider acceptance does not guarantee inbox placement; check the inbox and spam folder.
+
+| Method / URL | Access | Request | Result |
+|---|---|---|---|
+| `POST /test-email-otp/send` | Development loopback, or production administrator | `{ email }` | Sends a six-digit email OTP; resends after one minute, reusing the code for the first three minutes before issuing a replacement |
+| `POST /test-email-otp/verify` | Development loopback, or production administrator | `{ email, code }` | Verifies and consumes the OTP; maximum five attempts |
 
 ## Public rooms
 

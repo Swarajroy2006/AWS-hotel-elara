@@ -31,7 +31,7 @@ npm run dev
 
 The client uses `http://localhost:5173`; the API listens on `http://localhost:5000`. The memory repository starts with three sample rooms and loses its data on restart. Do not use it in production.
 
-To use `/testotp` locally, set `NODE_ENV=development`, `DATA_STORE=dynamodb`, and `INDIAHOST_OTP_TEST_PAGE_ENABLED=true` in `server\.env`, with AWS access and IndiaHost credentials configured. The page is intentionally unavailable with the in-memory store.
+To use `/testotp` or `/test-email-otp` locally, set `NODE_ENV=development` and `DATA_STORE=dynamodb` in `server\.env`, with AWS access configured. Both pages are enabled by default and restricted to loopback requests; set `INDIAHOST_OTP_TEST_PAGE_ENABLED=false` to disable them. SMS delivery also requires IndiaHost credentials.
 
 Useful commands:
 
@@ -48,7 +48,7 @@ Backend tests use Node's built-in test runner. There is no configured lint scrip
 
 ### Amazon SES email delivery
 
-Email OTP and booking notifications use Amazon SES through Nodemailer SMTP only. Guest registration verifies the primary email with an OTP, and guest sign-in defaults to email OTP while retaining password sign-in as an alternative. SES SMTP credentials must be generated separately in AWS, are server-side secrets, and must not be confused with AWS access keys. Set `SMTP_HOST=email-smtp.ap-south-1.amazonaws.com`, `SMTP_PORT=587`, `SMTP_SECURE=false`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM=no-reply@hotelelara.xyz`, and `SMTP_FROM_NAME=Hotel Elara`.
+Email OTP and booking notifications use the selected server-side provider: Amazon SES SMTP (default), Brevo SMTP, or Brevo's transactional email API. Guest registration verifies the primary email with an OTP, and guest sign-in defaults to email OTP while retaining password sign-in as an alternative. SES SMTP credentials must be generated separately in AWS, are server-side secrets, and must not be confused with AWS access keys. Set `EMAIL_PROVIDER=ses`, `SMTP_HOST=email-smtp.ap-south-1.amazonaws.com`, `SMTP_PORT=587`, `SMTP_SECURE=false`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM=no-reply@hotelelara.xyz`, and `SMTP_FROM_NAME=Hotel Elara` to use SES.
 
 - Verify the `hotelelara.xyz` SES domain identity and DKIM records in `ap-south-1`.
 - Configure and verify the custom MAIL FROM domain, such as `mail.hotelelara.xyz`, in SES.
@@ -80,15 +80,19 @@ The server reads:
 | `AUTH_REQUIRE_MOBILE_VERIFICATION`, `AUTH_LOGIN_MAX_ATTEMPTS`, `AUTH_LOGIN_LOCKOUT_SECONDS` | Optional mobile verification requirement and progressive login lockout policy; registration always requires email OTP |
 | `ARGON2_MEMORY_COST_KIB`, `ARGON2_TIME_COST`, `ARGON2_PARALLELISM` | Argon2id parameters |
 | `ADMIN_BOOTSTRAP_TOKEN` | One-time, server-only token for initial admin provisioning |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `SMTP_FROM_NAME` | Nodemailer SMTP connection and sender configuration |
+| `EMAIL_PROVIDER` | Active email provider: `ses` (default), `brevo-smtp`, or `brevo-api`; legacy `SMTP_PROVIDER` is still supported |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS` | Amazon SES SMTP settings |
+| `BREVO_SMTP_HOST`, `BREVO_SMTP_PORT`, `BREVO_SMTP_SECURE`, `BREVO_SMTP_USER`, `BREVO_SMTP_KEY` | Brevo SMTP settings for `EMAIL_PROVIDER=brevo-smtp`; use the SMTP key |
+| `BREVO_API_KEY` | Brevo transactional email API key for `EMAIL_PROVIDER=brevo-api` |
+| `SMTP_FROM`, `SMTP_FROM_NAME`, `EMAIL_ENABLED` | Shared sender identity and email-delivery switch |
 | `INDIAHOST_OTP_API_URL`, `INDIAHOST_OTP_USERNAME`, `INDIAHOST_OTP_KEY`, `INDIAHOST_OTP_TIMEOUT_SECONDS` | Server-only IndiaHost SMS OTP configuration; delivery activates when username and key are set |
-| `INDIAHOST_OTP_TEST_PAGE_ENABLED` | Enables `/testotp` in development (loopback only) or production (admin-only); defaults to `false` |
+| `INDIAHOST_OTP_TEST_PAGE_ENABLED` | Enables `/testotp` and `/test-email-otp`; defaults to `true`, and `false` disables both |
 | `S3_BUCKET_NAME`, `S3_UPLOAD_MAX_BYTES` | Private S3 bucket and upload size cap |
 | `S3_PUBLIC_ASSET_PREFIX`, `S3_PUBLIC_ASSET_VERSION`, `S3_PRESIGNED_URL_TTL_SECONDS` | Public-object prefix/version and short-lived read URL limit |
 
 An environment variable is configuration only; it does not prove that the AWS resource or external delivery provider exists.
 
-When `NODE_ENV=production`, the API fails at startup if DynamoDB region/table, exact HTTPS `CLIENT_ORIGINS`, a 32-byte `AUTH_HMAC_SECRET`, SMTP host/from, or `S3_BUCKET_NAME` is missing or invalid. When `EMAIL_ENABLED=true`, both SES SMTP credentials are required; when email is disabled, both may be empty. This checks configuration only; it does not verify AWS access, SMTP delivery, or deployed resources.
+When `NODE_ENV=production`, the API fails at startup if DynamoDB region/table, exact HTTPS `CLIENT_ORIGINS`, a 32-byte `AUTH_HMAC_SECRET`, the selected provider's credentials, sender, or `S3_BUCKET_NAME` is missing or invalid. When email is disabled, the selected provider's credentials may be empty. This checks configuration only; it does not verify AWS access, email delivery, or deployed resources.
 
 ## Vercel deployment
 
@@ -96,9 +100,9 @@ The root [vercel.json](./vercel.json) deploys the `client` Vite service and `ser
 
 Set the custom domain `hotelelara.xyz` under the Vercel project's **Settings > Domains**, then configure the DNS records Vercel shows for the apex domain. Add Vercel environment variables at the project level; they are shared with both services. For the Production environment, set `CLIENT_ORIGINS=https://hotelelara.xyz` exactly. If `www.hotelelara.xyz` is also assigned to the project and will serve the app, include `https://www.hotelelara.xyz` as another comma-separated origin.
 
-Set `VITE_API_BASE_URL=/api` in Vercel project environment variables for Production (and Preview if used). Vite embeds this value at build time, so redeploy after changing it. Never set it to `http://localhost:5000/api` in Vercel. Configure the backend's production variables at the same project level: `DATA_STORE=dynamodb`, `AWS_REGION`, `DYNAMODB_TABLE_NAME`, a 32-byte-or-longer `AUTH_HMAC_SECRET`, SES SMTP settings, and `S3_BUCKET_NAME`. The API uses the AWS SDK credential provider chain, so configure Vercel-compatible AWS credentials or federation with least-privilege access to the table and bucket. Keep credentials and other secrets in Vercel's encrypted environment-variable settings, never in `VITE_*` variables.
+Set `VITE_API_BASE_URL=/api` in Vercel project environment variables for Production (and Preview if used). Vite embeds this value at build time, so redeploy after changing it. Never set it to `http://localhost:5000/api` in Vercel. Configure the backend's production variables at the same project level: `DATA_STORE=dynamodb`, `AWS_REGION`, `DYNAMODB_TABLE_NAME`, a 32-byte-or-longer `AUTH_HMAC_SECRET`, `SMTP_FROM`, `SMTP_FROM_NAME`, `EMAIL_ENABLED=true`, `EMAIL_PROVIDER`, the selected provider's credentials, and `S3_BUCKET_NAME`. For SES, use `EMAIL_PROVIDER=ses` with `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, and `SMTP_PASS`. To use Brevo's API, set `EMAIL_PROVIDER=brevo-api` and `BREVO_API_KEY`. Alternatively, Brevo SMTP uses `EMAIL_PROVIDER=brevo-smtp` with `BREVO_SMTP_HOST=smtp-relay.brevo.com`, `BREVO_SMTP_PORT=587`, `BREVO_SMTP_SECURE=false`, `BREVO_SMTP_USER`, and `BREVO_SMTP_KEY`. Set the sender verified with that provider. The API uses the AWS SDK credential provider chain, so configure Vercel-compatible AWS credentials or federation with least-privilege access to the table and bucket. Keep credentials and other secrets in Vercel's encrypted environment-variable settings, never in `VITE_*` variables.
 
-To enable the production SMS test page, configure server-side `INDIAHOST_OTP_API_URL=https://otp.indiahost.org/send_otp.php`, `INDIAHOST_OTP_USERNAME`, `INDIAHOST_OTP_KEY`, `INDIAHOST_OTP_TIMEOUT_SECONDS=10`, and `INDIAHOST_OTP_TEST_PAGE_ENABLED=true` in Vercel. The page requires an administrator session and can send to any valid Indian mobile number. IP and per-number rate limits apply; only test numbers you control or have permission to use. OTP challenge records use the existing DynamoDB table and its `ttl` cleanup setting; no separate table is needed.
+The production `/testotp` and `/test-email-otp` pages are enabled by default and require an administrator session plus `DATA_STORE=dynamodb`. Set `INDIAHOST_OTP_TEST_PAGE_ENABLED=false` to disable both. SMS delivery additionally requires the IndiaHost settings above. Both pages use IP and destination rate limits; test only addresses and numbers you control or have permission to use. OTP challenge records use the existing DynamoDB table and its `ttl` cleanup setting; no separate table is needed.
 
 ## AWS setup
 
@@ -112,7 +116,7 @@ To enable the production SMS test page, configure server-side `INDIAHOST_OTP_API
 
 3. Configure `DYNAMODB_TABLE_NAME=hotel-elara-main`, the S3 output as `S3_BUCKET_NAME`, `AWS_REGION`, and `DATA_STORE=dynamodb` on the API server.
 4. Give the API runtime role least-privilege access to the named table and its indexes for `GetItem`, `PutItem`, `UpdateItem`, `DeleteItem`, `BatchGetItem`, `Query`, and `TransactWriteItems`. Attach the S3 policy from the `S3AssetAccessPolicyArn` stack output; it limits access to room and public asset object prefixes.
-5. Configure the SMTP provider and secure auth secrets on the server. Follow [AWS and delivery setup](./docs/aws/setup.md) for DLT requirements and account migration.
+5. Configure the email provider and secure auth secrets on the server. Follow [AWS and delivery setup](./docs/aws/setup.md) for DLT requirements and account migration.
 6. Configure `CLIENT_ORIGINS` with the exact deployed frontend origin. Never use `*` with credentialed requests.
 
 No AWS resources are created or verified as part of application code changes. Existing identity-service resources are not deleted.

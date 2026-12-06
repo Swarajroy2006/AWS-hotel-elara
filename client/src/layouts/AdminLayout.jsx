@@ -6,7 +6,9 @@ import {
   Globe,
   LayoutDashboard,
   LogOut,
+  Mail,
   Menu,
+  Smartphone,
   UserRound,
   X,
 } from 'lucide-react';
@@ -77,6 +79,40 @@ function AdminLayout({ children }) {
             </NavLink>
           ))}
         </nav>
+
+        <div className="border-t border-elara-ivory/10 px-4 py-4">
+          <p className="px-4 pb-2 font-ui text-[10px] uppercase tracking-[0.15em] text-elara-ivory/50">
+            Delivery tests
+          </p>
+          <nav aria-label="OTP delivery tests" className="space-y-1">
+            <NavLink
+              to={ROUTES.TEST_OTP}
+              onClick={() => setSidebarOpen(false)}
+              className={({ isActive }) => cn(
+                'flex w-full items-center gap-3 rounded-sm border-l-2 px-4 py-3 text-left font-ui text-xs uppercase tracking-[0.12em] transition-colors',
+                isActive
+                  ? 'border-elara-gold bg-elara-forest text-elara-ivory'
+                  : 'border-transparent text-elara-ivory/70 hover:bg-elara-ivory/10'
+              )}
+            >
+              <Smartphone className="h-4 w-4 text-elara-gold" aria-hidden="true" />
+              <span>SMS OTP test</span>
+            </NavLink>
+            <NavLink
+              to={ROUTES.TEST_EMAIL_OTP}
+              onClick={() => setSidebarOpen(false)}
+              className={({ isActive }) => cn(
+                'flex w-full items-center gap-3 rounded-sm border-l-2 px-4 py-3 text-left font-ui text-xs uppercase tracking-[0.12em] transition-colors',
+                isActive
+                  ? 'border-elara-gold bg-elara-forest text-elara-ivory'
+                  : 'border-transparent text-elara-ivory/70 hover:bg-elara-ivory/10'
+              )}
+            >
+              <Mail className="h-4 w-4 text-elara-gold" aria-hidden="true" />
+              <span>Email OTP test</span>
+            </NavLink>
+          </nav>
+        </div>
       </div>
 
       <div className="space-y-2 border-t border-elara-ivory/15 p-4">
