@@ -67,6 +67,10 @@ async function createVerifiedUser({ repository, service, deliveries }, input = r
   await service.register(repository, input);
   const emailCode = deliveries.email.at(-1).code;
   await service.verifyEmail(repository, { email: input.email, code: emailCode });
+  const phoneCode = deliveries.sms.at(-1)?.code;
+  if (input.phoneNumber && phoneCode) {
+    await service.verifyPhone(repository, { email: input.email, code: phoneCode });
+  }
   return repository.getUserByEmail(input.email.toLowerCase());
 }
 
@@ -103,14 +107,13 @@ test('Argon2id hashes passwords and verifies them without storing plaintext', as
   assert.equal(validatePassword('short'), false);
 });
 
-test('guest registration sends email OTP only and consumes it once', async () => {
+test('guest registration sends email and mobile OTPs and consumes each code once', async () => {
   const state = fixture();
   const input = registration();
   await state.service.register(state.repository, input);
   const stored = await state.repository.getUserByEmail(input.email.toLowerCase());
 
   assert.equal(state.deliveries.email.length, 1);
-  assert.equal(state.deliveries.sms.length, 0);
   assert.equal(state.deliveries.sms.length, 1);
   const phoneChallenge = await state.repository.getOtpChallenge(
     stored.userId,
@@ -136,6 +139,17 @@ test('guest registration sends email OTP only and consumes it once', async () =>
     state.service.verifyEmail(state.repository, {
       email: input.email,
       code: state.deliveries.email[0].code,
+    }),
+    (error) => error.code === 'OTP_INVALID'
+  );
+  await state.service.verifyPhone(state.repository, {
+    email: input.email,
+    code: state.deliveries.sms[0].code,
+  });
+  await assert.rejects(
+    state.service.verifyPhone(state.repository, {
+      email: input.email,
+      code: state.deliveries.sms[0].code,
     }),
     (error) => error.code === 'OTP_INVALID'
   );
@@ -272,8 +286,8 @@ test('mobile provider failure is reported as pending without blocking email veri
   const result = await service.register(repository, input);
   const user = await repository.getUserByEmail(input.email.toLowerCase());
 
-  assert.equal(result.mobileDelivery, 'disabled');
-  assert.equal(smsCalls, 0);
+  assert.equal(result.mobileDelivery, 'pending');
+  assert.equal(smsCalls, 1);
   assert.equal(repository.otpChallenges.has(`${user.userId}#verify-phone#sms`), false);
   await service.verifyEmail(repository, { email: input.email, code: emailCode });
 });
@@ -511,6 +525,42 @@ test('phone registration and OTP login routes set the standard authenticated ses
   assert.equal(loginResponse.status, 200);
   assert.match(loginResponse.headers.get('set-cookie'), /elara_session=/);
   assert.equal((await loginResponse.json()).profile.phoneNumber, contact);
+});
+
+test('email registration and OTP login routes verify the registered contact', async (context) => {
+  const state = fixture();
+  const { baseUrl } = await createApi(context, state);
+  const contact = 'email-route@example.test';
+  const registrationResponse = await fetch(`${baseUrl}/auth/register`, requestOptions('POST', {
+    firstName: 'Elara',
+    lastName: 'Guest',
+    email: contact,
+    primaryChannel: 'email',
+    password: validPassword,
+  }));
+  assert.equal(registrationResponse.status, 201);
+
+  const registrationCode = state.deliveries.email.at(-1).code;
+  const verificationResponse = await fetch(
+    `${baseUrl}/auth/verify-registration`,
+    requestOptions('POST', { channel: 'email', contact, code: registrationCode })
+  );
+  assert.equal(verificationResponse.status, 200);
+  assert.equal((await verificationResponse.json()).profile.emailVerified, true);
+
+  const sendResponse = await fetch(
+    `${baseUrl}/auth/login/send-otp`,
+    requestOptions('POST', { channel: 'email', contact })
+  );
+  assert.equal(sendResponse.status, 200);
+  const loginCode = state.deliveries.email.at(-1).code;
+  const loginResponse = await fetch(
+    `${baseUrl}/auth/login/verify-otp`,
+    requestOptions('POST', { channel: 'email', contact, code: loginCode })
+  );
+  assert.equal(loginResponse.status, 200);
+  assert.match(loginResponse.headers.get('set-cookie'), /elara_session=/);
+  assert.equal((await loginResponse.json()).profile.email, contact);
 });
 
 test('OTP expiry and five-attempt brute-force limit are enforced', async () => {
