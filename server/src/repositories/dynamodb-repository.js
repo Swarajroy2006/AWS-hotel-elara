@@ -8,6 +8,7 @@ import {
   TransactWriteCommand,
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb';
+import { DescribeTableCommand } from '@aws-sdk/client-dynamodb';
 import { environment } from '../config/environment.js';
 import { dynamoDocumentClient } from '../config/aws.config.js';
 import { AppError } from '../utils/app-error.js';
@@ -52,6 +53,10 @@ function conditionalAppError(error, message, code) {
 }
 
 export class DynamoRepository {
+  async healthCheck() {
+    const result = await dynamoDocumentClient.send(new DescribeTableCommand({ TableName: tableName }));
+    return result.Table?.TableStatus === 'ACTIVE';
+  }
   async listRooms() {
     return queryAll({
       TableName: tableName,
