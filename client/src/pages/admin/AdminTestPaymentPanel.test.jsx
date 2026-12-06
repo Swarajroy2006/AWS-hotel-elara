@@ -1,38 +1,38 @@
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import AdminTestPaymentPanel from './AdminTestPaymentPanel.jsx';
 import { renderWithProviders } from '../../test/test-utils.jsx';
 
 describe('AdminTestPaymentPanel', () => {
-  it('explains that payment outcomes are simulated without offering a payment action', () => {
-    renderWithProviders(
-      <AdminTestPaymentPanel
-        onRefresh={vi.fn()}
-        refreshing={false}
-      />
-    );
+  it('lets an admin enter an amount, choose success, and see an explicit simulated result', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<AdminTestPaymentPanel />);
 
-    expect(screen.getByText('Payment simulation is active')).toBeInTheDocument();
-    expect(screen.getByText('None')).toBeInTheDocument();
-    expect(screen.getByText('No')).toBeInTheDocument();
-    expect(screen.getByText(/does not collect money/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /refresh status/i })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /pay|checkout|create booking/i })).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText('Amount (INR)'), '4500');
+    await user.click(screen.getByRole('button', { name: 'Pay' }));
+    expect(screen.getByText('Choose the payment result')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Simulate success' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Payment successful · simulated');
+    expect(screen.getByRole('status')).toHaveTextContent('₹4,500');
+    expect(screen.getByRole('status')).toHaveTextContent('No money was charged or transferred');
   });
 
-  it('refreshes the demo status on request', async () => {
+  it('shows a simulated failure and rejects invalid amounts', async () => {
     const user = userEvent.setup();
-    const onRefresh = vi.fn();
-    renderWithProviders(
-      <AdminTestPaymentPanel
-        onRefresh={onRefresh}
-        refreshing={false}
-      />
-    );
+    renderWithProviders(<AdminTestPaymentPanel />);
 
-    expect(screen.getByText('Payment simulation is active')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /refresh status/i }));
-    expect(onRefresh).toHaveBeenCalledOnce();
+    await user.type(screen.getByLabelText('Amount (INR)'), '1200');
+    await user.click(screen.getByRole('button', { name: 'Pay' }));
+    await user.click(screen.getByRole('button', { name: 'Simulate failure' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Payment failed · simulated');
+    expect(screen.getByRole('alert')).toHaveTextContent('No money was charged or transferred');
+
+    await user.click(screen.getByRole('button', { name: 'Test another payment' }));
+    const amountInput = screen.getByLabelText('Amount (INR)');
+    fireEvent.change(amountInput, { target: { value: '1.5' } });
+    fireEvent.submit(amountInput.closest('form'));
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a whole amount greater than zero.');
   });
 });

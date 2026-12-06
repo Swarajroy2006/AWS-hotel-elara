@@ -318,7 +318,7 @@ function AdminDashboardPage() {
                         {booking.guest?.firstName} {booking.guest?.lastName} · {dateLabel(booking.checkIn)} – {dateLabel(booking.checkOut)}
                       </p>
                       <p className="mt-1 text-xs text-elara-muted">
-                        Payment: {booking.paymentStatus?.toLowerCase() || 'not applicable'} · Test Mode
+                        Payment: {booking.paymentStatus?.toLowerCase() || 'not applicable'} · demo only
                       </p>
                     </div>
                     <span className="text-sm text-elara-forest">{booking.status.toLowerCase()}</span>
@@ -492,8 +492,6 @@ function AdminDashboardPage() {
         </section>
       ) : view === 'payments' ? (
         <AdminTestPaymentPanel
-          onRefresh={loadOverview}
-          refreshing={loading}
         />
       ) : (
         <section className="space-y-5">
@@ -541,7 +539,7 @@ function AdminDashboardPage() {
                       <p className="mt-1 text-xs uppercase tracking-wide text-elara-forest">{booking.status.toLowerCase()}</p>
                       {booking.paymentStatus && (
                         <p className="mt-1 text-xs text-elara-muted">
-                          Payment: {booking.paymentStatus.toLowerCase()} · Test Mode
+                          Payment: {booking.paymentStatus.toLowerCase()} · demo only
                         </p>
                       )}
                     </div>

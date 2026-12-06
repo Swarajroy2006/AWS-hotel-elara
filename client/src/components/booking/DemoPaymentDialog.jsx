@@ -44,6 +44,7 @@ function DemoPaymentDialog({ checkout, busy, onOutcome, onClose }) {
             className="w-full"
             onClick={() => onOutcome('success')}
             disabled={busy}
+            autoFocus
           >
             {busy ? 'Saving outcome…' : 'Simulate successful payment'}
           </Button>

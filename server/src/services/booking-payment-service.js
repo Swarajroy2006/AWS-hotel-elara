@@ -146,6 +146,9 @@ export async function simulateBookingPayment(
   outcome,
   { now = Date.now } = {}
 ) {
+  if (!['success', 'failure'].includes(outcome)) {
+    throw new AppError(400, 'Choose a valid demo payment outcome.', 'INVALID_PAYMENT_OUTCOME');
+  }
   let booking = await repository.getBooking(bookingId);
   if (!booking || (booking.userId || booking.userSub) !== userId) {
     throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');

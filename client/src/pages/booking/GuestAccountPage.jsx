@@ -290,8 +290,9 @@ function GuestAccountPage() {
       setError(requestError.response?.data?.error?.message || 'The demo payment could not be recorded.');
       setDemoCheckout(null);
       setActiveBooking('');
+    } finally {
+      setPaymentSubmitting(false);
     }
-    setPaymentSubmitting(false);
   };
 
   const renderBooking = (booking) => (

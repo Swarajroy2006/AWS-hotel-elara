@@ -315,24 +315,24 @@ export class DynamoRepository {
     try {
       const result = await dynamoDocumentClient.send(
         new UpdateCommand({
-        TableName: tableName,
-        Key: { PK: `BOOKING#${bookingId}`, SK: 'META' },
-        UpdateExpression:
-          'SET paymentAttemptId = :attemptId, paymentStatus = :created, updatedAt = :now REMOVE paymentId, paymentFailureCode, simulatedAt, razorpayOrderId, razorpayOrderIds, razorpayPaymentId, paymentCapturedAt, GSI3PK, GSI3SK',
-        ConditionExpression:
-          `#status = :pending AND holdExpiresAtEpoch > :nowEpoch AND (paymentStatus = :failed OR paymentStatus = :created) AND ${attemptCondition}`,
-        ExpressionAttributeNames: { '#status': 'status' },
-        ExpressionAttributeValues: {
-          ':attemptId': attemptId,
-          ':created': 'CREATED',
-          ':failed': 'FAILED',
-          ':pending': 'PENDING_PAYMENT',
-          ...(expectedAttemptId ? { ':previousAttempt': expectedAttemptId } : {}),
-          ':now': now,
-          ':nowEpoch': nowEpoch,
-        },
-        ReturnValues: 'ALL_NEW',
-      })
+          TableName: tableName,
+          Key: { PK: `BOOKING#${bookingId}`, SK: 'META' },
+          UpdateExpression:
+            'SET paymentAttemptId = :attemptId, paymentStatus = :created, updatedAt = :now REMOVE paymentId, paymentFailureCode, simulatedAt, razorpayOrderId, razorpayOrderIds, razorpayPaymentId, paymentCapturedAt, GSI3PK, GSI3SK',
+          ConditionExpression:
+            `#status = :pending AND holdExpiresAtEpoch > :nowEpoch AND (paymentStatus = :failed OR paymentStatus = :created) AND ${attemptCondition}`,
+          ExpressionAttributeNames: { '#status': 'status' },
+          ExpressionAttributeValues: {
+            ':attemptId': attemptId,
+            ':created': 'CREATED',
+            ':failed': 'FAILED',
+            ':pending': 'PENDING_PAYMENT',
+            ...(expectedAttemptId ? { ':previousAttempt': expectedAttemptId } : {}),
+            ':now': now,
+            ':nowEpoch': nowEpoch,
+          },
+          ReturnValues: 'ALL_NEW',
+        })
       );
       return result.Attributes;
     } catch (error) {

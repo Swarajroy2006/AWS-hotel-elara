@@ -129,6 +129,28 @@ test('expired payment holds release all nights and allow another guest to book',
   assert.equal(replacement.booking.status, 'PENDING_PAYMENT');
 });
 
+test('a demo success cannot confirm a booking after its hold expires', async () => {
+  const repository = new MemoryRepository();
+  let timestamp = Date.now();
+  const { booking } = await startBooking(repository, request(), {
+    now: () => timestamp,
+    holdMinutes: 1,
+  });
+  timestamp += 61_000;
+
+  await assert.rejects(
+    simulateBookingPayment(repository, booking.bookingId, 'guest-sub-1', 'success', {
+      now: () => timestamp,
+    }),
+    (error) => error.code === 'PAYMENT_HOLD_EXPIRED'
+  );
+  assert.equal((await repository.getBooking(booking.bookingId)).status, 'EXPIRED');
+  assert.deepEqual(
+    (await repository.getReservations(booking.roomId, booking.nights)).map((item) => item.status),
+    ['RELEASED', 'RELEASED']
+  );
+});
+
 test('a successful demo outcome confirms the active booking and is idempotent', async () => {
   const repository = new MemoryRepository();
   const { booking } = await startBooking(repository);
@@ -283,13 +305,13 @@ test('date validation rejects past check-in and stays over the transaction limit
   );
 });
 
-test('demo payment confirmation does not send a real booking confirmation email', async () => {
+test('unsupported demo outcomes are rejected without changing the pending booking', async () => {
   const repository = new MemoryRepository();
-  const messages = [];
   const { booking } = await startBooking(repository);
-  assert.equal(messages.length, 0);
 
-  const confirmed = await completeDemoPayment(repository, booking);
-  assert.equal(confirmed.status, 'CONFIRMED');
-  assert.equal(messages.length, 0);
+  await assert.rejects(
+    simulateBookingPayment(repository, booking.bookingId, 'guest-sub-1', 'captured'),
+    (error) => error.code === 'INVALID_PAYMENT_OUTCOME'
+  );
+  assert.equal((await repository.getBooking(booking.bookingId)).status, 'PENDING_PAYMENT');
 });

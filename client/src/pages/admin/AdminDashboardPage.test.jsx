@@ -41,7 +41,7 @@ describe('AdminDashboardPage demo payments', () => {
 
     await user.click(await screen.findByRole('link', { name: 'Test payments' }));
 
-    expect(await screen.findByText('Payment simulation is active')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Test payment' })).toBeInTheDocument();
     expect(adminService.getAdminBookings).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: /^(pay|checkout|create booking)/i })).not.toBeInTheDocument();
   });

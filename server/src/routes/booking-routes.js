@@ -74,8 +74,7 @@ router.post(
     const result = await retryBookingPayment(
       request.app.locals.repository,
       request.params.bookingId,
-      request.user.userId,
-      { paymentService: request.app.locals.paymentService }
+      request.user.userId
     );
     response.json({ success: true, ...result });
   })

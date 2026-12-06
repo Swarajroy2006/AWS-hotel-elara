@@ -98,6 +98,8 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
       }
     } catch (error) {
       setRequestError(getApiErrorMessage(error, 'The demo payment could not be recorded.'));
+      setCheckoutOpen(false);
+      setDemoCheckout(null);
     } finally {
       setBookingLoading(false);
     }
@@ -139,7 +141,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
       openCheckout(checkout);
     } catch (error) {
       setRequestError(
-        error.response?.data?.error?.message || 'Test payment could not be restarted.'
+        error.response?.data?.error?.message || 'Demo payment could not be restarted.'
       );
     } finally {
       setBookingLoading(false);
@@ -273,7 +275,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
               className="w-full"
               disabled={bookingLoading}
             >
-              {bookingLoading ? 'Preparing secure checkout…' : user ? 'Continue to payment' : 'Sign in to reserve'}
+              {bookingLoading ? 'Preparing demo checkout…' : user ? 'Continue to demo payment' : 'Sign in to reserve'}
             </Button>
             <p className="text-center text-xs text-green-900">Demo payment only · no money moves</p>
           </div>
