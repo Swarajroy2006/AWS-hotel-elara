@@ -6,9 +6,20 @@ import { ROOM_CATEGORIES } from '../../constants/roomCatalog.js';
 import { ROUTES } from '../../constants/routes.js';
 import { calculateNights, formatCurrency } from '../../utils/formatters.js';
 import Button from '../common/Button.jsx';
-import { getRoomAvailability, createBooking } from '../../services/api/bookingsService.js';
+import {
+  createBooking,
+  getRoomAvailability,
+  retryBookingPayment,
+  verifyBookingPayment,
+} from '../../services/api/bookingsService.js';
 import { getApiErrorMessage } from '../../services/api/request.js';
 import { useAuth } from '../../context/AuthContext.jsx';
+import { openRazorpayCheckout } from '../../services/payments/razorpayCheckout.js';
+
+const formatStayDate = (value) =>
+  new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' }).format(
+    new Date(`${value}T00:00:00.000Z`)
+  );
 
 /**
  * Reusable stay search / availability panel.
@@ -25,6 +36,8 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
   const [bookingLoading, setBookingLoading] = useState(false);
   const [requestError, setRequestError] = useState('');
   const [bookingComplete, setBookingComplete] = useState(false);
+  const [pendingBooking, setPendingBooking] = useState(null);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
 
   const nights = calculateNights(searchCriteria.checkIn, searchCriteria.checkOut);
   const effectiveNights = nights > 0 ? nights : 1;
@@ -46,6 +59,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
     setAvailability(null);
     setRequestError('');
     setBookingComplete(false);
+    setPendingBooking(null);
     setAvailabilityLoading(true);
     getRoomAvailability(room.roomId, {
       checkIn: searchCriteria.checkIn,
@@ -61,6 +75,39 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
       .finally(() => setAvailabilityLoading(false));
   };
 
+  const openCheckout = async (bookingId, checkout) => {
+    setRequestError('');
+    setCheckoutOpen(true);
+    try {
+      await openRazorpayCheckout(checkout, {
+        onSuccess: async (result) => {
+          const booking = await verifyBookingPayment(bookingId, result);
+          if (booking.status !== 'CONFIRMED' || booking.paymentStatus !== 'CAPTURED') {
+            throw new Error('Payment could not be verified. The booking remains unconfirmed.');
+          }
+          setPendingBooking(booking);
+          setBookingComplete(true);
+          setCheckoutOpen(false);
+        },
+        onFailure: () => {
+          setCheckoutOpen(false);
+          setRequestError('Payment was not completed. Your booking is still unconfirmed.');
+        },
+        onDismiss: () => {
+          setCheckoutOpen(false);
+          setRequestError('Payment window closed. Your room is held for a limited time.');
+        },
+      });
+    } catch (error) {
+      setCheckoutOpen(false);
+      setRequestError(
+        error.response?.data?.error?.message ||
+          error.message ||
+          'Razorpay Checkout could not be opened. Your booking is not confirmed.'
+      );
+    }
+  };
+
   const handleBooking = async () => {
     if (!user) {
       navigate(`${ROUTES.LOGIN}?next=${encodeURIComponent(location.pathname)}`);
@@ -69,18 +116,35 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
     setBookingLoading(true);
     setRequestError('');
     try {
-      await createBooking({
+      const { booking, checkout } = await createBooking({
         roomId: room.roomId,
         checkIn: searchCriteria.checkIn,
         checkOut: searchCriteria.checkOut,
         guests: searchCriteria.adults,
       });
-      setBookingComplete(true);
+      setPendingBooking(booking);
+      await openCheckout(booking.bookingId, checkout);
     } catch (error) {
       setRequestError(
         getApiErrorMessage(error, 'Your booking could not be completed. Try again.')
       );
       setAvailability(null);
+    } finally {
+      setBookingLoading(false);
+    }
+  };
+
+  const handleRetryPayment = async () => {
+    if (!pendingBooking) return;
+    setBookingLoading(true);
+    setRequestError('');
+    try {
+      const { checkout } = await retryBookingPayment(pendingBooking.bookingId);
+      await openCheckout(pendingBooking.bookingId, checkout);
+    } catch (error) {
+      setRequestError(
+        error.response?.data?.error?.message || 'Test payment could not be restarted.'
+      );
     } finally {
       setBookingLoading(false);
     }
@@ -123,6 +187,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
                   updateSearchCriteria({ checkIn: e.target.value });
                   setAvailability(null);
                   setBookingComplete(false);
+                  setPendingBooking(null);
                 }}
                 className="w-full rounded-sm border border-elara-forest/20 bg-elara-ivory/60 px-3 py-2.5 text-sm text-elara-dark"
                 required
@@ -144,6 +209,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
                   updateSearchCriteria({ checkOut: e.target.value });
                   setAvailability(null);
                   setBookingComplete(false);
+                  setPendingBooking(null);
                 }}
                 className="w-full rounded-sm border border-elara-forest/20 bg-elara-ivory/60 px-3 py-2.5 text-sm text-elara-dark"
                 required
@@ -165,6 +231,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
                 updateSearchCriteria({ adults: Number(e.target.value) });
                 setAvailability(null);
                 setBookingComplete(false);
+                setPendingBooking(null);
               }}
               className="w-full rounded-sm border border-elara-forest/20 bg-elara-ivory/60 px-3 py-2.5 text-sm text-elara-dark"
             >
@@ -199,9 +266,9 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
           </Button>
         </form>
 
-        {availability?.available && !bookingComplete && (
+        {availability?.available && !pendingBooking && !bookingComplete && (
           <div className="mt-4 space-y-3 rounded-sm border border-green-300 bg-green-50 p-4 text-sm text-green-950">
-            <p>These dates are available. Your total will be recalculated when you reserve.</p>
+            <p>These dates are available. The final total is calculated securely when you reserve.</p>
             <Button
               type="button"
               onClick={handleBooking}
@@ -210,8 +277,33 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
               className="w-full"
               disabled={bookingLoading}
             >
-              {bookingLoading ? 'Confirming stay…' : user ? 'Reserve this suite' : 'Sign in to reserve'}
+              {bookingLoading ? 'Preparing secure checkout…' : user ? 'Continue to payment' : 'Sign in to reserve'}
             </Button>
+            <p className="text-center text-xs text-green-900">Razorpay Test Mode · no real charge</p>
+          </div>
+        )}
+
+        {pendingBooking && !bookingComplete && (
+          <div className="mt-4 space-y-3 rounded-sm border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+            <p>
+              Your room is held until {new Date(pendingBooking.holdExpiresAt).toLocaleTimeString([], {
+                hour: 'numeric',
+                minute: '2-digit',
+              })}. The booking is not confirmed until Razorpay verifies a captured payment.
+            </p>
+            <Button
+              type="button"
+              onClick={handleRetryPayment}
+              variant="primary"
+              size="md"
+              className="w-full"
+              disabled={bookingLoading || checkoutOpen}
+            >
+              {bookingLoading || checkoutOpen ? 'Checkout is open…' : 'Continue to Test Mode payment'}
+            </Button>
+            <Link to={ROUTES.GUEST_ACCOUNT} className="block text-center font-medium underline">
+              View your bookings
+            </Link>
           </div>
         )}
 
@@ -226,9 +318,32 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
           </p>
         )}
         {bookingComplete && (
-          <div role="status" className="mt-4 rounded-sm border border-green-300 bg-green-50 p-4 text-sm text-green-950">
-            Your reservation is confirmed.
-            <Link to={ROUTES.GUEST_ACCOUNT} className="mt-2 block font-medium text-elara-forest underline">
+          <div role="status" aria-labelledby="booking-confirmation-title" className="mt-4 rounded-sm border border-green-300 bg-green-50 p-4 text-sm text-green-950">
+            <p className="font-medium">Hotel Elara · Razorpay Test Mode</p>
+            <h3 id="booking-confirmation-title" className="mt-1 font-display text-xl">
+              Payment captured. Stay confirmed.
+            </h3>
+            <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 border-t border-green-300 pt-3">
+              <dt>Room</dt>
+              <dd className="text-right font-medium">{pendingBooking.roomName}</dd>
+              <dt>Stay</dt>
+              <dd className="text-right font-medium">
+                {formatStayDate(pendingBooking.checkIn)} – {formatStayDate(pendingBooking.checkOut)}
+              </dd>
+              <dt>Guests</dt>
+              <dd className="text-right font-medium">{pendingBooking.guestCount}</dd>
+              <dt>Nights</dt>
+              <dd className="text-right font-medium">{pendingBooking.nights.length}</dd>
+              <dt>Total</dt>
+              <dd className="text-right font-medium">
+                {formatCurrency(pendingBooking.totalPrice, pendingBooking.currency)}
+              </dd>
+              <dt>Payment status</dt>
+              <dd className="text-right font-medium">Successful · Test Mode</dd>
+            </dl>
+            <p className="mt-3 break-all text-xs">Booking reference: {pendingBooking.bookingId}</p>
+            <p className="mt-2 text-xs">This simulated payment does not charge real money.</p>
+            <Link to={ROUTES.GUEST_ACCOUNT} className="mt-3 block font-medium text-elara-forest underline">
               View your bookings
             </Link>
           </div>

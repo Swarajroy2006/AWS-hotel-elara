@@ -1,5 +1,3 @@
-import { USD_TO_INR_RATE } from '../utils/currency.js';
-
 export const DEVELOPMENT_ROOMS = [
   {
     roomId: 'elara-canopy-suite',
@@ -8,7 +6,7 @@ export const DEVELOPMENT_ROOMS = [
     tagline: 'Wrap-around cypress views with travertine soaking sanctuary.',
     description:
       'A quiet upper-wing suite with cedar-framed glass, a private canopy balcony, and a deep travertine soaking tub.',
-    pricePerNight: Math.round(680 * USD_TO_INR_RATE),
+    pricePerNight: 63226,
     currency: 'INR',
     maxOccupancy: 3,
     bedType: 'California King',
@@ -32,7 +30,7 @@ export const DEVELOPMENT_ROOMS = [
     tagline: 'Sunlit oak interiors opening onto pine-scented private decks.',
     description:
       'A calm retreat with smoked-oak details, ivory textiles, and direct access to an elevated timber terrace.',
-    pricePerNight: Math.round(460 * USD_TO_INR_RATE),
+    pricePerNight: 42771,
     currency: 'INR',
     maxOccupancy: 2,
     bedType: 'King Bed',
@@ -56,7 +54,7 @@ export const DEVELOPMENT_ROOMS = [
     tagline: 'Ground-level sanctuary beside tranquil olive courtyards.',
     description:
       'A secluded garden residence with a timber fireplace, linen daybeds, and a private walled patio.',
-    pricePerNight: Math.round(590 * USD_TO_INR_RATE),
+    pricePerNight: 54858,
     currency: 'INR',
     maxOccupancy: 3,
     bedType: 'King Bed',

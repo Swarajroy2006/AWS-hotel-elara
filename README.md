@@ -11,7 +11,8 @@ Hotel Elara is a React/Vite hotel website and Express API. Room discovery, booki
 - Registration verifies email with a six-digit OTP delivered through Nodemailer SMTP. Mobile OTP is sent during registration only when `AUTH_REQUIRE_MOBILE_VERIFICATION=true`; IndiaHost remains available for mobile verification and the SMS test flow.
 - The `/testotp` SMS test page is loopback-only in development and admin-only in production. Production sends can target any valid Indian mobile number and require `INDIAHOST_OTP_TEST_PAGE_ENABLED=true`.
 - No live AWS integration is claimed. AWS resources and credentials must be provisioned and tested separately.
-- The contact form validates fields but does not deliver messages. Payments and chatbot functionality are not implemented.
+- Razorpay Standard Checkout is implemented in Payments Test Mode only. Confirmations require server-side payment verification; live keys are rejected and no real-money flow is implemented.
+- The contact form validates fields but does not deliver messages. Chatbot functionality is not implemented.
 
 ## Local setup
 
@@ -30,6 +31,8 @@ npm run dev
 ```
 
 The client uses `http://localhost:5173`; the API listens on `http://localhost:5000`. The memory repository starts with three sample rooms and loses its data on restart. Do not use it in production.
+
+Razorpay credentials are optional for local startup, but checkout returns a configuration error until valid Test Mode credentials are set. Use `PAYMENT_MODE=test`, an `RAZORPAY_KEY_ID` beginning with `rzp_test_`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET`. `PAYMENT_HOLD_MINUTES` defaults to 15. Room rates must be explicitly stored in INR; rooms with USD or missing currency are rejected rather than converted using an exchange rate. Never use live credentials or add payment secrets to client/Vite variables. See [Razorpay Test Mode setup](./docs/aws/setup.md#razorpay-payments-test-mode).
 
 To use `/testotp` or `/test-email-otp` locally, set `NODE_ENV=development` and `DATA_STORE=dynamodb` in `server\.env`, with AWS access configured. Both pages are enabled by default and restricted to loopback requests; set `INDIAHOST_OTP_TEST_PAGE_ENABLED=false` to disable them. SMS delivery also requires IndiaHost credentials.
 
@@ -63,7 +66,7 @@ Use the checked-in sample files as the source of truth:
 - [server/.env.example](./server/.env.example)
 - [client/.env.example](./client/.env.example)
 
-The client only receives `VITE_API_BASE_URL`, `VITE_APP_NAME`, the development-only `VITE_USE_FIXTURES` flag, and public S3 asset selection (`VITE_USE_S3_ASSETS`, `VITE_S3_PUBLIC_ASSET_VERSION`). Never put AWS, SMTP/SMS, bootstrap, password, or authentication secrets in a Vite variable.
+The client only receives `VITE_API_BASE_URL`, `VITE_APP_NAME`, the development-only `VITE_USE_FIXTURES` flag, and public S3 asset selection (`VITE_USE_S3_ASSETS`, `VITE_S3_PUBLIC_ASSET_VERSION`). Never put AWS, SMTP/SMS, Razorpay, bootstrap, password, or authentication secrets in a Vite variable.
 
 The server reads:
 
@@ -74,12 +77,17 @@ The server reads:
 | `DATA_STORE` | `memory` for local work, `dynamodb` for production |
 | `AWS_REGION` | AWS SDK region; credentials come from the standard AWS credential provider chain or IAM role |
 | `DYNAMODB_TABLE_NAME` | Existing single-table name; CloudFormation template creates `hotel-elara-main` |
-| `DYNAMODB_ROOMS_INDEX`, `DYNAMODB_GUEST_BOOKINGS_INDEX`, `DYNAMODB_ADMIN_BOOKINGS_INDEX` | Index names; template creates `GSI1` and `GSI2` |
+| `DYNAMODB_ROOMS_INDEX`, `DYNAMODB_GUEST_BOOKINGS_INDEX`, `DYNAMODB_ADMIN_BOOKINGS_INDEX`, `DYNAMODB_PAYMENT_ORDERS_INDEX` | Index names; template creates `GSI1`, `GSI2`, and payment-order `GSI3` |
 | `AUTH_HMAC_SECRET` | Server-only secret used to HMAC OTP values; at least 32 bytes |
 | `AUTH_SESSION_TTL_SECONDS`, `AUTH_OTP_TTL_SECONDS`, `AUTH_OTP_MAX_ATTEMPTS`, `AUTH_OTP_RESEND_COOLDOWN_SECONDS` | Session and OTP limits; OTP expiry defaults to 300 seconds and resend cooldown to 180 seconds |
 | `AUTH_REQUIRE_MOBILE_VERIFICATION`, `AUTH_LOGIN_MAX_ATTEMPTS`, `AUTH_LOGIN_LOCKOUT_SECONDS` | Optional mobile verification requirement and progressive login lockout policy; registration always requires email OTP |
 | `ARGON2_MEMORY_COST_KIB`, `ARGON2_TIME_COST`, `ARGON2_PARALLELISM` | Argon2id parameters |
 | `ADMIN_BOOTSTRAP_TOKEN` | One-time, server-only token for initial admin provisioning |
+| `PAYMENT_MODE` | Must be `test`; live mode is rejected |
+| `RAZORPAY_KEY_ID` | Public Razorpay key ID, required prefix `rzp_test_`; returned to the browser only for Checkout |
+| `RAZORPAY_KEY_SECRET` | Server-only Razorpay Test Mode API secret; never exposed to the browser |
+| `RAZORPAY_WEBHOOK_SECRET` | Server-only secret used to verify Razorpay webhook signatures |
+| `PAYMENT_HOLD_MINUTES` | Pending room hold duration (default 15; maximum 60) |
 | `EMAIL_PROVIDER` | Active email provider: `ses` (default), `brevo-smtp`, or `brevo-api`; legacy `SMTP_PROVIDER` is still supported |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS` | Amazon SES SMTP settings |
 | `BREVO_SMTP_HOST`, `BREVO_SMTP_PORT`, `BREVO_SMTP_SECURE`, `BREVO_SMTP_USER`, `BREVO_SMTP_KEY` | Brevo SMTP settings for `EMAIL_PROVIDER=brevo-smtp`; use the SMTP key |
@@ -101,7 +109,7 @@ The root [vercel.json](./vercel.json) deploys the `client` Vite service and `ser
 
 Set the custom domain `hotelelara.xyz` under the Vercel project's **Settings > Domains**, then configure the DNS records Vercel shows for the apex domain. Add Vercel environment variables at the project level; they are shared with both services. For the Production environment, set `CLIENT_ORIGINS=https://hotelelara.xyz` exactly. If `www.hotelelara.xyz` is also assigned to the project and will serve the app, include `https://www.hotelelara.xyz` as another comma-separated origin.
 
-Set `VITE_API_BASE_URL=/api` in Vercel project environment variables for Production (and Preview if used). Vite embeds this value at build time, so redeploy after changing it. Never set it to `http://localhost:5000/api` in Vercel. Configure the backend's production variables at the same project level: `DATA_STORE=dynamodb`, `AWS_REGION`, `DYNAMODB_TABLE_NAME`, a 32-byte-or-longer `AUTH_HMAC_SECRET`, `SMTP_FROM`, `SMTP_FROM_NAME`, `EMAIL_ENABLED=true`, `EMAIL_PROVIDER`, the selected provider's credentials, and `S3_BUCKET_NAME`. For SES, use `EMAIL_PROVIDER=ses` with `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, and `SMTP_PASS`. To use Brevo's API, set `EMAIL_PROVIDER=brevo-api` and `BREVO_API_KEY`. Alternatively, Brevo SMTP uses `EMAIL_PROVIDER=brevo-smtp` with `BREVO_SMTP_HOST=smtp-relay.brevo.com`, `BREVO_SMTP_PORT=587`, `BREVO_SMTP_SECURE=false`, `BREVO_SMTP_USER`, and `BREVO_SMTP_KEY`. Set the sender verified with that provider. The API uses the AWS SDK credential provider chain, so configure Vercel-compatible AWS credentials or federation with least-privilege access to the table and bucket. Keep credentials and other secrets in Vercel's encrypted environment-variable settings, never in `VITE_*` variables.
+Set `VITE_API_BASE_URL=/api` in Vercel project environment variables for Production (and Preview if used). Vite embeds this value at build time, so redeploy after changing it. Never set it to `http://localhost:5000/api` in Vercel. Configure the backend's production variables at the same project level: `DATA_STORE=dynamodb`, `AWS_REGION`, `DYNAMODB_TABLE_NAME`, a 32-byte-or-longer `AUTH_HMAC_SECRET`, `SMTP_FROM`, `SMTP_FROM_NAME`, `EMAIL_ENABLED=true`, `EMAIL_PROVIDER`, the selected provider's credentials, and `S3_BUCKET_NAME`. For SES, use `EMAIL_PROVIDER=ses` with `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, and `SMTP_PASS`. To use Brevo's API, set `EMAIL_PROVIDER=brevo-api` and `BREVO_API_KEY`. Alternatively, Brevo SMTP uses `EMAIL_PROVIDER=brevo-smtp` with `BREVO_SMTP_HOST=smtp-relay.brevo.com`, `BREVO_SMTP_PORT=587`, `BREVO_SMTP_SECURE=false`, `BREVO_SMTP_USER`, and `BREVO_SMTP_KEY`. Set the sender verified with that provider. To enable payments, set only Razorpay Test Mode values and configure the Test Mode webhook at `https://hotelelara.xyz/api/webhooks/razorpay` for `payment.captured` and `payment.failed`. The API uses the AWS SDK credential provider chain, so configure Vercel-compatible AWS credentials or federation with least-privilege access to the table and bucket. Keep credentials and other secrets in Vercel's encrypted environment-variable settings, never in `VITE_*` variables.
 
 The production `/testotp` and `/test-email-otp` pages are enabled by default and require an administrator session plus `DATA_STORE=dynamodb`. Set `INDIAHOST_OTP_TEST_PAGE_ENABLED=false` to disable both. SMS delivery additionally requires the IndiaHost settings above. Both pages use IP and destination rate limits; test only addresses and numbers you control or have permission to use. OTP challenge records use the existing DynamoDB table and its `ttl` cleanup setting; no separate table is needed.
 
@@ -133,9 +141,9 @@ React communicates with Express through `/api`; only backend repositories access
 - [S3 asset storage rollout, migration, and rollback](./docs/aws/s3-asset-storage-setup.md)
 - [Cloudinary profile photo setup and deployment](./docs/cloudinary-profile-photos.md)
 
-The existing table keys and indexes are unchanged. User, contact uniqueness, OTP, session, and bootstrap records use additional item key patterns in that same table. Existing accounts can be imported with the old subject preserved as `userId`, requiring fresh password reset and verification; bookings are not rewritten or deleted. See the [safe migration instructions](./docs/aws/setup.md#existing-accounts-and-bookings).
+The table's primary key is unchanged. User, contact uniqueness, OTP, session, payment-order, and bootstrap records use additional item key patterns in that same table; `GSI3` supports payment-order lookup. Existing accounts can be imported with the old subject preserved as `userId`, requiring fresh password reset and verification; historical bookings are not rewritten or deleted. See the [safe migration instructions](./docs/aws/setup.md#existing-accounts-and-bookings).
 
-Bookings snapshot the nightly price and guest/room details. A DynamoDB transaction conditionally writes the booking, validates that the room is active, and reserves every occupied room-night. Check-in is a future UTC date, checkout is exclusive, and stays are limited to 98 nights so a transaction remains within DynamoDB's 100-action limit.
+Bookings snapshot the nightly price and guest/room details. A DynamoDB transaction creates a pending booking and holds every occupied room-night; the booking becomes confirmed only after the server verifies a captured Test Mode payment and atomically activates the hold. Check-in is a future UTC date, checkout is exclusive, and stays are limited to 98 nights so a transaction remains within DynamoDB's 100-action limit. Expired holds are released synchronously by application requests rather than depending on DynamoDB TTL.
 
 ## Security and operations
 
@@ -143,11 +151,13 @@ Bookings snapshot the nightly price and guest/room details. A DynamoDB transacti
 - Password reset and role changes invalidate prior sessions through the user's `authVersion`.
 - OTP expiry, session expiry, attempt limits, and revocation are checked in application code. DynamoDB TTL is cleanup assistance only.
 - Guest booking reads and cancellation preserve existing owner IDs; imported accounts retain the previous subject as internal `userId`.
+- Payment orders use Razorpay Payments Test Mode only. The backend verifies Checkout HMACs, fetches payment state from Razorpay, checks the stored amount/currency/order, and deduplicates signed webhooks. Missing Test Mode credentials fail checkout; they never confirm a booking.
 - Room images are validated by size, MIME type, and file signature, then stored in private S3. Website media can be synced into versioned S3 keys and enabled through Vite configuration. Browsers receive expiring read URLs, not AWS credentials.
 
 ## Known limitations
 
 - DynamoDB/S3 and SMTP require external configuration and have not been integration-tested against live resources.
 - Mobile OTP delivery uses IndiaHost's documented API and requires valid provider credentials and available balance. Live delivery must be confirmed separately in production.
+- Razorpay API calls and webhooks require separately configured Test Mode credentials and the payment-order `GSI3`; no live transaction or settlement path exists.
 - Importing profile data does not migrate passwords. Users must reset passwords and reverify contact details.
 - The development room seed is not production inventory. Import real room records into DynamoDB before enabling production traffic.

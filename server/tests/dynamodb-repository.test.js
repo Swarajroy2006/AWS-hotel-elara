@@ -64,6 +64,139 @@ test('getReservations fails instead of returning partial data after retry exhaus
   assert.equal(calls, 5);
 });
 
+test('pending booking creation holds 98 nights in one 100-action DynamoDB transaction', async (context) => {
+  let transaction;
+  context.mock.method(dynamoDocumentClient, 'send', async (command) => {
+    transaction = command.input.TransactItems;
+    return {};
+  });
+  const nights = Array.from({ length: 98 }, (_, index) => `2030-01-${String(index + 1).padStart(2, '0')}`);
+  const booking = {
+    bookingId: 'pending-booking',
+    userId: 'guest-1',
+    roomId: 'room-1',
+    status: 'PENDING_PAYMENT',
+    paymentStatus: 'CREATED',
+    razorpayOrderId: 'order_test_1',
+    holdExpiresAtEpoch: 1_800_000_900,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  };
+
+  await new DynamoRepository().createPendingBooking(booking, nights, 1_800_000_000);
+
+  assert.equal(transaction.length, 100);
+  assert.deepEqual(transaction.slice(0, 2).map((item) => Object.keys(item)[0]), ['ConditionCheck', 'Put']);
+  assert.equal(transaction[1].Put.Item.GSI3PK, 'PAYMENT_ORDER#order_test_1');
+  assert.equal(transaction[2].Put.Item.status, 'HELD');
+  assert.equal(transaction[2].Put.Item.holdExpiresAtEpoch, booking.holdExpiresAtEpoch);
+  assert.equal(transaction[2].Put.Item.ttl, undefined);
+  assert.match(transaction[2].Put.ConditionExpression, /:released/);
+});
+
+test('payment confirmation atomically activates held nights only while the hold is valid', async (context) => {
+  const booking = {
+    bookingId: 'pending-booking',
+    roomId: 'room-1',
+    nights: ['2030-01-01', '2030-01-02'],
+    status: 'PENDING_PAYMENT',
+    paymentStatus: 'CREATED',
+    razorpayOrderId: 'order_test_1',
+    holdExpiresAtEpoch: 1_800_000_900,
+  };
+  let transaction;
+  context.mock.method(dynamoDocumentClient, 'send', async (command) => {
+    if (command.constructor.name === 'GetCommand') return { Item: booking };
+    transaction = command.input.TransactItems;
+    booking.status = 'CONFIRMED';
+    booking.paymentStatus = 'CAPTURED';
+    booking.razorpayPaymentId = 'pay_test_1';
+    return {};
+  });
+
+  const result = await new DynamoRepository().confirmPendingBooking('pending-booking', {
+    orderId: 'order_test_1',
+    paymentId: 'pay_test_1',
+    nowEpoch: 1_800_000_000,
+    capturedAt: '2026-01-01T00:00:00.000Z',
+  });
+
+  assert.equal(transaction.length, 3);
+  assert.equal(transaction[0].Update.ExpressionAttributeValues[':pending'], 'PENDING_PAYMENT');
+  assert.match(transaction[0].Update.ConditionExpression, /holdExpiresAtEpoch > :nowEpoch/);
+  assert.equal(transaction[1].Update.ExpressionAttributeValues[':held'], 'HELD');
+  assert.match(transaction[1].Update.ConditionExpression, /bookingId = :bookingId/);
+  assert.equal(result.transitioned, true);
+  assert.equal(result.booking.paymentStatus, 'CAPTURED');
+});
+
+test('expiration releases pending holds transactionally instead of relying on TTL', async (context) => {
+  const booking = {
+    bookingId: 'expired-booking',
+    roomId: 'room-1',
+    nights: ['2030-01-01'],
+    status: 'PENDING_PAYMENT',
+    paymentStatus: 'CREATED',
+    holdExpiresAtEpoch: 1_800_000_000,
+  };
+  let transaction;
+  context.mock.method(dynamoDocumentClient, 'send', async (command) => {
+    if (command.constructor.name === 'GetCommand') return { Item: booking };
+    transaction = command.input.TransactItems;
+    return {};
+  });
+
+  const expired = await new DynamoRepository().expirePendingBooking('expired-booking', 1_800_000_001);
+
+  assert.equal(expired, true);
+  assert.equal(transaction.length, 2);
+  assert.match(transaction[0].Update.ConditionExpression, /holdExpiresAtEpoch <= :nowEpoch/);
+  assert.equal(transaction[0].Update.ExpressionAttributeValues[':expired'], 'EXPIRED');
+  assert.match(transaction[1].Update.UpdateExpression, /:released/);
+  assert.match(transaction[1].Update.ConditionExpression, /#status = :held/);
+});
+
+test('payment order lookup uses GSI3 and returns the strongly-read booking', async (context) => {
+  const booking = { bookingId: 'booking-1', razorpayOrderId: 'order_test_1' };
+  let query;
+  context.mock.method(dynamoDocumentClient, 'send', async (command) => {
+    if (command.constructor.name === 'QueryCommand') {
+      query = command.input;
+      return { Items: [{ bookingId: 'booking-1' }] };
+    }
+    return { Item: booking };
+  });
+
+  const result = await new DynamoRepository().findBookingByOrderId('order_test_1');
+
+  assert.equal(query.IndexName, 'GSI3');
+  assert.equal(query.ExpressionAttributeValues[':order'], 'PAYMENT_ORDER#order_test_1');
+  assert.equal(result, booking);
+});
+
+test('a stale payment retry cannot replace a newer order', async (context) => {
+  const booking = {
+    bookingId: 'booking-1',
+    status: 'PENDING_PAYMENT',
+    holdExpiresAtEpoch: 1_800_000_900,
+    razorpayOrderId: 'order_current',
+  };
+  let writes = 0;
+  context.mock.method(dynamoDocumentClient, 'send', async (command) => {
+    if (command.constructor.name === 'TransactWriteCommand') writes += 1;
+    return { Item: booking };
+  });
+
+  const result = await new DynamoRepository().updatePaymentOrder(
+    'booking-1',
+    'order_stale_retry',
+    1_800_000_000,
+    'order_previous'
+  );
+
+  assert.equal(result.razorpayOrderId, 'order_current');
+  assert.equal(writes, 0);
+});
+
 test('createUser transactionally writes the profile and contact uniqueness locks', async (context) => {
   let transaction;
   context.mock.method(dynamoDocumentClient, 'send', async (command) => {

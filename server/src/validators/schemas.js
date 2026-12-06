@@ -191,7 +191,13 @@ export const bookingSchema = z.object({
   checkIn: z.string(),
   checkOut: z.string(),
   guests: z.coerce.number().int().min(1).max(12),
-});
+}).strict();
+
+export const paymentVerificationSchema = z.object({
+  razorpay_order_id: z.string().trim().regex(/^order_[A-Za-z0-9]+$/).max(64),
+  razorpay_payment_id: z.string().trim().regex(/^pay_[A-Za-z0-9]+$/).max(64),
+  razorpay_signature: z.string().trim().regex(/^[A-Fa-f0-9]{64}$/),
+}).strict();
 
 export const availabilityQuerySchema = z.object({
   checkIn: z.string(),

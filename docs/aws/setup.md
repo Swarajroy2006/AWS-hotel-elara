@@ -2,7 +2,7 @@
 
 ## DynamoDB and S3
 
-The repository includes [dynamodb-s3.yml](./dynamodb-s3.yml). It creates the existing single-table layout (`hotel-elara-main`, `PK`/`SK`, `GSI1`, `GSI2`), enables server-side encryption, point-in-time recovery, and TTL cleanup on the numeric `ttl` attribute, and maintains the existing private S3 bucket for room and public website assets. The bucket has public access blocked, bucket-owner-enforced ownership, SSE-S3, versioning, HTTPS-only access, and retention protections. Auth entities are additional item types in this same table; no new table, key schema, or index is required.
+The repository includes [dynamodb-s3.yml](./dynamodb-s3.yml). It creates the single-table layout (`hotel-elara-main`, `PK`/`SK`, and `GSI1`–`GSI3`), enables server-side encryption, point-in-time recovery, and TTL cleanup on the numeric `ttl` attribute, and maintains the existing private S3 bucket for room and public website assets. The bucket has public access blocked, bucket-owner-enforced ownership, SSE-S3, versioning, HTTPS-only access, and retention protections. Razorpay order lookup uses `GSI3`; update the existing stack before enabling payment webhooks.
 
 Deploy or update the data stack with the AWS CLI:
 
@@ -15,7 +15,7 @@ Set the returned bucket name in `S3_BUCKET_NAME`, plus `DYNAMODB_TABLE_NAME=hote
 
 Run the API on a least-privilege role:
 
-- DynamoDB table and indexes: `dynamodb:GetItem`, `PutItem`, `UpdateItem`, `DeleteItem`, `BatchGetItem`, `Query`, and `TransactWriteItems`.
+- DynamoDB table and indexes: `dynamodb:GetItem`, `PutItem`, `UpdateItem`, `DeleteItem`, `BatchGetItem`, `Query` (including `GSI3`), and `TransactWriteItems`.
 - Attach the stack's `S3AssetAccessPolicyArn` to the API runtime identity. It grants `s3:PutObject`, `s3:GetObject`, and `s3:DeleteObject` only for `room-images/*`, and `s3:PutObject`/`s3:GetObject` only for `public/*`. It does not grant bucket listing, ACLs, bucket-policy changes, or private-prefix access.
 
 Use AWS IAM roles in hosted environments and an AWS SSO/default credential chain locally. Never copy credentials into source or a Vite environment variable.
@@ -50,6 +50,20 @@ With SES Mail Manager, confirm the ingress endpoint's rule set and IAM role perm
 
 See AWS's [Mail Manager SMTP credential setup](https://docs.aws.amazon.com/ses/latest/dg/smtp-credentials-mail-manager.html) and [Mail Manager logging guide](https://docs.aws.amazon.com/ses/latest/dg/eb-logging.html).
 
+## Razorpay Payments Test Mode
+
+The application uses Razorpay Standard Checkout and the official Node.js SDK in Test Mode only. Configure these values on the API server (local `.env` or the deployment secret manager):
+
+- `PAYMENT_MODE=test`
+- `RAZORPAY_KEY_ID=rzp_test_...`
+- `RAZORPAY_KEY_SECRET=<Test Mode API secret>`
+- `RAZORPAY_WEBHOOK_SECRET=<Test Mode webhook secret>`
+- `PAYMENT_HOLD_MINUTES=15` (values above 60 are rejected)
+
+Generate the API key pair from the Razorpay Dashboard while Test Mode is selected. Configure a Test Mode webhook at `https://<your-api-origin>/api/webhooks/razorpay`, subscribe to `payment.captured` and `payment.failed`, and copy its webhook secret into `RAZORPAY_WEBHOOK_SECRET`. The webhook secret is separate from the API key secret. Never set `PAYMENT_MODE=live`, use an `rzp_live_` key, or put either secret in a Vite variable. The API rejects non-test mode and non-test key IDs at startup; missing Test Mode credentials leave checkout disabled with an explicit server response.
+
+The client sends the server-created order to Standard Checkout and returns its callback fields for HMAC verification. The server independently fetches the payment and confirms only captured payments matching the stored order, INR amount, and booking. Signed webhooks provide asynchronous reconciliation and are deduplicated. A pending booking holds its nights for 15 minutes by default. Application requests release expired holds synchronously; DynamoDB TTL is not used to make rooms available. This showcase cannot process a live charge, settlement, or real-money transaction.
+
 ## IndiaHost mobile OTP delivery
 
 The API sends mobile OTPs server-side to IndiaHost's `https://otp.indiahost.org/send_otp.php` endpoint using HTTPS GET query parameters `mobile`, `otp`, `user`, and `key`, built with `URL` and `URLSearchParams`. The `mobile` field includes the `+91` country code followed by the 10-digit number, and the OTP is converted to an integer before encoding. IndiaHost documents plain-text responses and JSON-encoded strings; delivery is accepted only when the decoded response is `SUCCESS` and the HTTP status is successful. Since GET URLs contain credentials and OTP data, never log or expose the full request URL or query string. Keep `INDIAHOST_OTP_USERNAME` and `INDIAHOST_OTP_KEY` in the API server's secret configuration; never put them in the client environment or source control. SMS delivery activates only when both values are present.
@@ -76,6 +90,7 @@ If an S3 upload succeeds but DynamoDB metadata fails, the API attempts to delete
 
 - Use HTTPS and set `NODE_ENV=production`.
 - Set `DATA_STORE=dynamodb`; production refuses the memory repository.
+- Set `PAYMENT_MODE=test` and configure only Razorpay Test Mode credentials if checkout is enabled. Missing credentials do not confirm bookings.
 - API startup fails with the names of missing or invalid required settings: DynamoDB region/table, exact HTTPS `CLIENT_ORIGINS`, a 32-byte `AUTH_HMAC_SECRET`, the selected email provider's credentials and sender, and `S3_BUCKET_NAME`. When email is disabled, the selected provider's credentials may be empty. SMTP username/password credentials must never be set individually.
 - Configure AWS credentials for the hosting runtime through its supported identity federation or credential provider chain. On Vercel, do not assume an EC2-style IAM role is attached; use least-privilege credentials with access only to the configured DynamoDB table and S3 bucket. Startup validation does not test AWS connectivity or permissions.
 - Keep sessions/OTP expiry checks in application code; DynamoDB TTL is eventual cleanup only.

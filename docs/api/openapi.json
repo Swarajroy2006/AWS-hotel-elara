@@ -30,6 +30,10 @@
             "description": "Guest booking history and lifecycle operations."
         },
         {
+            "name": "Payments",
+            "description": "Razorpay Payments Test Mode checkout and signed webhook events."
+        },
+        {
             "name": "Admin",
             "description": "Requires an unexpired session and a server-loaded ADMIN role; state-changing calls also require CSRF verification."
         },
@@ -1308,7 +1312,7 @@
                                             "guestCount": 2,
                                             "pricePerNight": 240,
                                             "totalPrice": 720,
-                                            "currency": "USD",
+                                            "currency": "INR",
                                             "status": "CONFIRMED",
                                             "createdAt": "2026-12-01T10:00:00.000Z"
                                         }
@@ -1329,8 +1333,8 @@
                 "tags": [
                     "Bookings"
                 ],
-                "summary": "Create a booking",
-                "description": "Price is read from the current room record; client-supplied prices are not accepted. Booking and room-night reservations are created atomically. Rate-limited to 20 requests per IP per hour.",
+                "summary": "Create a pending booking and payment order",
+                "description": "Requires an explicitly stored INR room price. The server calculates the amount, creates a Razorpay Payments Test Mode order, and atomically holds the room nights for a limited time. The booking remains pending until a captured payment is verified server-side. Rate-limited to 20 requests per IP per hour.",
                 "security": [
                     {
                         "sessionCookie": [],
@@ -1342,14 +1346,15 @@
                 },
                 "responses": {
                     "201": {
-                        "description": "Booking confirmed with server-priced snapshot.",
+                        "description": "Pending booking with server-priced snapshot and safe Test Mode checkout details.",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "type": "object",
                                     "required": [
                                         "success",
-                                        "booking"
+                                        "booking",
+                                        "checkout"
                                     ],
                                     "properties": {
                                         "success": {
@@ -1357,6 +1362,9 @@
                                         },
                                         "booking": {
                                             "$ref": "#/components/schemas/Booking"
+                                        },
+                                        "checkout": {
+                                            "$ref": "#/components/schemas/CheckoutDetails"
                                         }
                                     }
                                 },
@@ -1376,8 +1384,24 @@
                                         "guestCount": 2,
                                         "pricePerNight": 240,
                                         "totalPrice": 720,
-                                        "currency": "USD",
-                                        "status": "CONFIRMED"
+                                        "currency": "INR",
+                                        "paymentAmount": 72000,
+                                        "paymentStatus": "CREATED",
+                                        "status": "PENDING_PAYMENT"
+                                    },
+                                    "checkout": {
+                                        "keyId": "rzp_test_public_key_id",
+                                        "orderId": "order_test_123",
+                                        "amount": 72000,
+                                        "currency": "INR",
+                                        "name": "Hotel Elara",
+                                        "description": "Stay at Garden Suite",
+                                        "bookingId": "booking-123",
+                                        "prefill": {
+                                            "name": "Asha Rao",
+                                            "email": "asha@example.com",
+                                            "contact": ""
+                                        }
                                     }
                                 }
                             }
@@ -1458,6 +1482,147 @@
                 }
             }
         },
+        "/bookings/{bookingId}/retry-payment": {
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/BookingId"
+                }
+            ],
+            "post": {
+                "tags": [
+                    "Bookings"
+                ],
+                "summary": "Retry payment for a pending booking",
+                "description": "Reuses the current order or creates a new Test Mode order after a failed payment while the original room hold is active.",
+                "security": [
+                    {
+                        "sessionCookie": [],
+                        "csrfHeader": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Current pending booking and safe checkout details.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "success",
+                                        "booking",
+                                        "checkout"
+                                    ],
+                                    "properties": {
+                                        "success": {
+                                            "const": true
+                                        },
+                                        "booking": {
+                                            "$ref": "#/components/schemas/Booking"
+                                        },
+                                        "checkout": {
+                                            "$ref": "#/components/schemas/CheckoutDetails"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Error"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Error"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/Error"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Error"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/Error"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                }
+            }
+        },
+        "/bookings/{bookingId}/verify-payment": {
+            "parameters": [
+                {
+                    "$ref": "#/components/parameters/BookingId"
+                }
+            ],
+            "post": {
+                "tags": [
+                    "Bookings"
+                ],
+                "summary": "Verify a captured payment",
+                "description": "Verifies the Checkout HMAC, fetches payment state from Razorpay, checks the stored order/amount/currency, and atomically confirms the booking only when payment is captured and the room hold remains active.",
+                "security": [
+                    {
+                        "sessionCookie": [],
+                        "csrfHeader": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PaymentVerificationRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Verified booking status.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "success",
+                                        "booking"
+                                    ],
+                                    "properties": {
+                                        "success": {
+                                            "const": true
+                                        },
+                                        "booking": {
+                                            "$ref": "#/components/schemas/Booking"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Error"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Error"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Error"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/Error"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Error"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/Error"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                }
+            }
+        },
         "/bookings/{bookingId}/cancel": {
             "parameters": [
                 {
@@ -1519,6 +1684,83 @@
                         "$ref": "#/components/responses/Error"
                     },
                     "409": {
+                        "$ref": "#/components/responses/Error"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                }
+            }
+        },
+        "/webhooks/razorpay": {
+            "post": {
+                "tags": [
+                    "Payments"
+                ],
+                "summary": "Receive a signed Razorpay webhook",
+                "description": "Accepts raw JSON and authenticates the event with X-Razorpay-Signature. No guest session or CSRF token is used. Duplicate event IDs are idempotent.",
+                "parameters": [
+                    {
+                        "name": "X-Razorpay-Signature",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[A-Fa-f0-9]{64}$"
+                        }
+                    },
+                    {
+                        "name": "x-razorpay-event-id",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 128
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "description": "Razorpay event payload. The raw body is signature-verified before parsing."
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Signed event acknowledged.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "success",
+                                        "duplicate",
+                                        "processed"
+                                    ],
+                                    "properties": {
+                                        "success": {
+                                            "const": true
+                                        },
+                                        "duplicate": {
+                                            "type": "boolean"
+                                        },
+                                        "processed": {
+                                            "type": "boolean"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Error"
+                    },
+                    "503": {
                         "$ref": "#/components/responses/Error"
                     },
                     "default": {
@@ -2894,16 +3136,37 @@
                         "type": "number"
                     },
                     "currency": {
-                        "type": "string",
-                        "const": "USD"
+                        "type": "string"
                     },
                     "status": {
                         "type": "string",
                         "enum": [
+                            "PENDING_PAYMENT",
                             "CONFIRMED",
                             "CANCELLED",
+                            "EXPIRED",
                             "COMPLETED"
                         ]
+                    },
+                    "paymentStatus": {
+                        "type": "string",
+                        "enum": [
+                            "CREATED",
+                            "FAILED",
+                            "CAPTURED",
+                            "EXPIRED"
+                        ]
+                    },
+                    "paymentAmount": {
+                        "type": "integer",
+                        "description": "Amount in the smallest currency unit; INR paise for Test Mode orders."
+                    },
+                    "razorpayOrderId": {
+                        "type": "string"
+                    },
+                    "holdExpiresAtEpoch": {
+                        "type": "integer",
+                        "description": "Unix timestamp after which an unpaid room hold expires."
                     },
                     "createdAt": {
                         "type": "string",
@@ -2912,6 +3175,86 @@
                     "updatedAt": {
                         "type": "string",
                         "format": "date-time"
+                    }
+                }
+            },
+            "CheckoutDetails": {
+                "type": "object",
+                "required": [
+                    "keyId",
+                    "orderId",
+                    "amount",
+                    "currency",
+                    "name",
+                    "description",
+                    "bookingId",
+                    "prefill"
+                ],
+                "properties": {
+                    "keyId": {
+                        "type": "string",
+                        "pattern": "^rzp_test_"
+                    },
+                    "orderId": {
+                        "type": "string",
+                        "pattern": "^order_"
+                    },
+                    "amount": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "currency": {
+                        "type": "string",
+                        "const": "INR"
+                    },
+                    "name": {
+                        "type": "string",
+                        "const": "Hotel Elara"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "bookingId": {
+                        "type": "string"
+                    },
+                    "prefill": {
+                        "type": "object",
+                        "properties": {
+                            "name": {
+                                "type": "string"
+                            },
+                            "email": {
+                                "type": "string"
+                            },
+                            "contact": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "PaymentVerificationRequest": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                    "razorpay_order_id",
+                    "razorpay_payment_id",
+                    "razorpay_signature"
+                ],
+                "properties": {
+                    "razorpay_order_id": {
+                        "type": "string",
+                        "pattern": "^order_[A-Za-z0-9]+$",
+                        "maxLength": 64
+                    },
+                    "razorpay_payment_id": {
+                        "type": "string",
+                        "pattern": "^pay_[A-Za-z0-9]+$",
+                        "maxLength": 64
+                    },
+                    "razorpay_signature": {
+                        "type": "string",
+                        "pattern": "^[A-Fa-f0-9]{64}$"
                     }
                 }
             },
