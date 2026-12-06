@@ -5,7 +5,7 @@ import {
   ALL_ROOM_AMENITIES,
   BED_TYPES,
   ROOM_CATEGORIES,
-} from '../../constants/temporaryFixtures.js';
+} from '../../constants/roomCatalog.js';
 import { getRooms } from '../../services/api/roomsService.js';
 import { useBookingSearch } from '../../context/BookingSearchContext.jsx';
 import { ROOM_PRICE_FILTER } from '../../constants/currency.js';
