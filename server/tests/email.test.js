@@ -99,6 +99,21 @@ test('OTP and booking templates include subjects and plain-text alternatives', a
   assert.match(messages[0].html, /Never share it/i);
   assert.match(messages[1].subject, /Booking confirmed/i);
   assert.ok(messages[1].text.includes('Elara Canopy Suite'));
+  assert.ok(messages[1].text.includes('$1,360'));
+
+  await sendBookingConfirmation({
+    to: 'guest@example.test',
+    firstName: 'Elara',
+    booking: {
+      roomName: 'Elara Canopy Suite',
+      checkIn: '2027-01-10',
+      checkOut: '2027-01-12',
+      guestCount: 2,
+      currency: 'INR',
+      totalPrice: 126452,
+    },
+  });
+  assert.ok(messages[2].text.includes('₹1,26,452'));
 });
 
 test('SMTP authentication and connection failures are mapped safely', async () => {

@@ -105,7 +105,7 @@ export const roomSchema = z.object({
   category: z.string().trim().min(2).max(80),
   tagline: z.string().trim().max(180).optional(),
   description: z.string().trim().min(10).max(4000),
-  pricePerNight: z.number().finite().positive().max(100000),
+  pricePerNight: z.number().finite().positive().max(200000),
   maxOccupancy: z.number().int().min(1).max(12),
   bedType: z.string().trim().min(2).max(80),
   numberOfBeds: z.number().int().min(1).max(10),
@@ -140,7 +140,7 @@ export const roomListQuerySchema = z
   .object({
     category: z.string().trim().max(80).optional(),
     guests: z.coerce.number().int().min(1).max(12).optional(),
-    maxPrice: z.coerce.number().finite().positive().max(100000).optional(),
+    maxPrice: z.coerce.number().finite().positive().max(200000).optional(),
     bedType: z.string().trim().max(80).optional(),
     amenities: amenityList,
     sortBy: z.enum(['featured', 'price-asc', 'price-desc', 'size-desc']).optional(),

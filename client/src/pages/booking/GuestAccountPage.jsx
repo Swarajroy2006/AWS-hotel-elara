@@ -243,7 +243,7 @@ function GuestAccountPage() {
           <p>Booking reference: {booking.bookingId.slice(0, 8).toUpperCase()}</p>
           <p className="mt-1 text-elara-dark">
             {booking.nights.length} {booking.nights.length === 1 ? 'night' : 'nights'} ·{' '}
-            {formatCurrency(booking.totalPrice, booking.currency)}
+            {formatCurrency(booking.totalPrice, booking.currency || 'USD')}
           </p>
         </div>
         {booking.status === 'CONFIRMED' && booking.checkIn > today() && (

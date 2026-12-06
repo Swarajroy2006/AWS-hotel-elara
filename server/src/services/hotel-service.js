@@ -10,6 +10,7 @@ import {
   uploadRoomImage,
 } from './s3-service.js';
 import { environment } from '../config/environment.js';
+import { normalizeRoomPrice } from '../utils/currency.js';
 import {
   sendBookingCancellation,
   sendBookingConfirmation,
@@ -45,6 +46,7 @@ function roomInput(data) {
     tagline: data.tagline?.trim() || '',
     description: data.description.trim(),
     pricePerNight: data.pricePerNight,
+    currency: 'INR',
     maxOccupancy: data.maxOccupancy,
     bedType: data.bedType.trim(),
     numberOfBeds: data.numberOfBeds,
@@ -70,21 +72,22 @@ async function presentLegacyRoomImage(imageUrl) {
 }
 
 async function presentRoom(room, { admin = false } = {}) {
+  const pricedRoom = normalizeRoomPrice(room);
   const cloudImages = await Promise.all(
-    (room.images || []).map(async (image) => ({
+    (pricedRoom.images || []).map(async (image) => ({
       ...image,
       url: await getRoomImageUrl(image),
     }))
   );
   const [mainImage, legacyGallery] = await Promise.all([
-    presentLegacyRoomImage(room.mainImage),
-    Promise.all((room.gallery || []).map(presentLegacyRoomImage)),
+    presentLegacyRoomImage(pricedRoom.mainImage),
+    Promise.all((pricedRoom.gallery || []).map(presentLegacyRoomImage)),
   ]);
   const gallery = cloudImages.length
     ? [...legacyGallery, ...cloudImages.map((image) => image.url)]
     : legacyGallery;
   return {
-    ...room,
+    ...pricedRoom,
     mainImage: cloudImages[0]?.url || mainImage,
     gallery,
     ...(admin ? { images: cloudImages } : { images: undefined }),
@@ -92,7 +95,7 @@ async function presentRoom(room, { admin = false } = {}) {
 }
 
 export async function listRooms(repository, filters = {}) {
-  const rooms = await repository.listRooms();
+  const rooms = (await repository.listRooms()).map(normalizeRoomPrice);
   let items = rooms.filter((room) => room.status === 'ACTIVE');
   if (filters.category && filters.category !== 'All Suites & Rooms') {
     items = items.filter((room) => room.category === filters.category);
@@ -120,11 +123,11 @@ export async function listRooms(repository, filters = {}) {
 }
 
 export async function getRoom(repository, roomId, { admin = false } = {}) {
-  const room = await repository.getRoom(roomId);
-  if (!room || (!admin && room.status !== 'ACTIVE')) {
+  const storedRoom = await repository.getRoom(roomId);
+  if (!storedRoom || (!admin && storedRoom.status !== 'ACTIVE')) {
     throw new AppError(404, 'Room not found.', 'ROOM_NOT_FOUND');
   }
-  return presentRoom(room, { admin });
+  return presentRoom(storedRoom, { admin });
 }
 
 export async function getAvailability(repository, { roomId, checkIn, checkOut, guests }) {
@@ -181,13 +184,16 @@ export async function updateRoom(repository, roomId, data) {
 export async function archiveRoom(repository, roomId) {
   const current = await repository.getRoom(roomId);
   if (!current) throw new AppError(404, 'Room not found.', 'ROOM_NOT_FOUND');
-  if (current.status === 'ARCHIVED') return current;
+  if (current.status === 'ARCHIVED') return presentRoom(current, { admin: true });
   const room = {
     ...current,
     status: 'ARCHIVED',
     updatedAt: new Date().toISOString(),
   };
-  return repository.saveRoom(room, { expectedUpdatedAt: current.updatedAt });
+  return presentRoom(
+    await repository.saveRoom(room, { expectedUpdatedAt: current.updatedAt }),
+    { admin: true }
+  );
 }
 
 export async function setRoomStatus(repository, roomId, status) {
@@ -264,8 +270,9 @@ export async function createBooking(
   { emailSender = sendBookingConfirmation } = {}
 ) {
   const nights = getNights(checkIn, checkOut);
-  const room = await repository.getRoom(roomId);
-  if (!room || room.status !== 'ACTIVE') throw new AppError(404, 'Room not found.', 'ROOM_NOT_FOUND');
+  const storedRoom = await repository.getRoom(roomId);
+  if (!storedRoom || storedRoom.status !== 'ACTIVE') throw new AppError(404, 'Room not found.', 'ROOM_NOT_FOUND');
+  const room = normalizeRoomPrice(storedRoom);
   const guestCount = Number(guests);
   if (!Number.isInteger(guestCount) || guestCount < 1 || guestCount > Math.min(room.maxOccupancy, MAX_GUESTS)) {
     throw new AppError(400, 'Guest count exceeds this room capacity.', 'INVALID_GUEST_COUNT');
@@ -292,7 +299,7 @@ export async function createBooking(
     guestCount,
     pricePerNight: room.pricePerNight,
     totalPrice: room.pricePerNight * nights.length,
-    currency: 'USD',
+    currency: 'INR',
     status: 'CONFIRMED',
     createdAt,
     updatedAt: createdAt,
