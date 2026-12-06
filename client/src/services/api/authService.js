@@ -65,6 +65,20 @@ export async function updateCurrentProfile(payload) {
   return response.data;
 }
 
+export async function uploadProfilePhoto(file) {
+  const formData = new FormData();
+  formData.append('photo', file);
+  const response = await httpClient.post('/auth/me/profile-photo', formData, {
+    headers: { 'Content-Type': undefined },
+  });
+  return response.data;
+}
+
+export async function removeProfilePhoto() {
+  const response = await httpClient.delete('/auth/me/profile-photo');
+  return response.data;
+}
+
 export async function requestPasswordReset(payload) {
   const body = typeof payload === 'string' ? { email: payload } : payload;
   const response = await httpClient.post('/auth/forgot-password', body);
