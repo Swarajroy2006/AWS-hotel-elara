@@ -13,7 +13,10 @@ function PublicLayout({ children }) {
     if (hash) {
       const target = document.querySelector(hash);
       if (target) {
-        target.scrollIntoView({ behavior: 'smooth' });
+        const prefersReducedMotion =
+          typeof window.matchMedia === 'function' &&
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        target.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth' });
         return;
       }
     }
@@ -29,7 +32,7 @@ function PublicLayout({ children }) {
         Skip to main content
       </a>
       <Navbar />
-      <main id="main-content" className="flex-1">
+      <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
         {children ?? <Outlet />}
       </main>
       <Footer />

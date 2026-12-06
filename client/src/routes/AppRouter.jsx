@@ -1,4 +1,5 @@
-import { Navigate, Route, Routes, useSearchParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router-dom';
 import { ROUTES } from '../constants/routes.js';
 import PublicLayout from '../layouts/PublicLayout.jsx';
 import AuthLayout from '../layouts/AuthLayout.jsx';
@@ -50,12 +51,59 @@ function GuestLoginRoute() {
   return <LoginPage />;
 }
 
+const ROUTE_TITLES = [
+  [ROUTES.HOME, 'Hotel Elara | Salt Lake City, Kolkata'],
+  [ROUTES.ROOMS, 'Rooms & Suites | Hotel Elara'],
+  [ROUTES.FACILITIES, 'Facilities & Experiences | Hotel Elara'],
+  [ROUTES.DINING, 'Veranda Dining | Hotel Elara'],
+  [ROUTES.ABOUT, 'About Team 04 | Hotel Elara'],
+  [ROUTES.CONTACT, 'Concierge & Contact | Hotel Elara'],
+  [ROUTES.LOGIN, 'Guest Sign In | Hotel Elara'],
+  [ROUTES.ADMIN_LOGIN, 'Admin Sign In | Hotel Elara'],
+  [ROUTES.REGISTER, 'Create Account | Hotel Elara'],
+  [ROUTES.FORGOT_PASSWORD, 'Reset Password | Hotel Elara'],
+  [ROUTES.GUEST_ACCOUNT, 'Guest Account | Hotel Elara'],
+  [ROUTES.ADMIN_DASHBOARD, 'Admin Overview | Hotel Elara'],
+  [ROUTES.ADMIN_BOOKINGS, 'Admin Bookings | Hotel Elara'],
+  [ROUTES.ADMIN_AVAILABILITY, 'Admin Availability | Hotel Elara'],
+  [ROUTES.ADMIN_REPORTS, 'Admin Reports | Hotel Elara'],
+  [ROUTES.ADMIN_GUESTS, 'Admin Guests | Hotel Elara'],
+  [ROUTES.ADMIN_AUDIT_LOGS, 'Admin Audit Logs | Hotel Elara'],
+  [ROUTES.ADMIN_OPERATIONS, 'Admin Operations | Hotel Elara'],
+];
+
+function RouteAnnouncer() {
+  const { pathname } = useLocation();
+  const [announcement, setAnnouncement] = useState('');
+
+  useEffect(() => {
+    const exact = ROUTE_TITLES.find(([route]) => route === pathname);
+    let title = exact?.[1];
+    if (!title) {
+      if (pathname.startsWith('/rooms/')) title = 'Suite Details | Hotel Elara';
+      else if (pathname.startsWith('/admin/bookings/')) title = 'Booking Detail | Hotel Elara';
+      else if (pathname.startsWith('/admin/guests/')) title = 'Guest Detail | Hotel Elara';
+      else title = 'Hotel Elara';
+    }
+    document.title = title;
+    setAnnouncement(`Navigated to ${title.replace(' | Hotel Elara', '')}`);
+  }, [pathname]);
+
+  return (
+    <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+      {announcement}
+    </p>
+  );
+}
+
 /**
  * Public pages and authenticated guest/admin application routes.
  */
 export function AppRouter() {
   return (
-    <Routes>
+    <>
+      <RouteAnnouncer />
+      <Routes>
       {import.meta.env.DEV ? (
         <Route path={ROUTES.TEST_OTP} element={<TestOtpPage />} />
       ) : (
@@ -114,6 +162,7 @@ export function AppRouter() {
       {/* Legacy redirect fallback */}
       <Route path="/home" element={<Navigate to={ROUTES.HOME} replace />} />
     </Routes>
+    </>
   );
 }
 

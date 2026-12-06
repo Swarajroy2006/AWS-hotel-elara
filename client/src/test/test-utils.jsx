@@ -19,5 +19,12 @@ export function renderWithProviders(ui, {
   };
   let content = <AuthContext.Provider value={authValue}>{ui}</AuthContext.Provider>;
   if (booking) content = <BookingSearchProvider>{content}</BookingSearchProvider>;
-  return render(<MemoryRouter initialEntries={[route]}>{content}</MemoryRouter>);
+  return render(
+    <MemoryRouter
+      initialEntries={[route]}
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
+      {content}
+    </MemoryRouter>
+  );
 }

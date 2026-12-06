@@ -17,6 +17,8 @@ import BookingSearchBar from '../../components/booking/BookingSearchBar.jsx';
 import Button from '../../components/common/Button.jsx';
 import LightboxModal from '../../components/common/LightboxModal.jsx';
 import AssetImage from '../../components/common/AssetImage.jsx';
+import ErrorState from '../../components/admin/ErrorState.jsx';
+import LoadingSkeleton from '../../components/admin/LoadingSkeleton.jsx';
 
 /**
  * Room Details Page (/rooms/:roomId) with photography-first gallery,
@@ -30,55 +32,51 @@ function RoomDetailsPage() {
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [lightboxIndex, setLightboxIndex] = useState(null);
 
-  useEffect(() => {
-    let active = true;
+  const loadRoom = () => {
     setLoading(true);
     setLoadError('');
     setActiveImageIndex(0);
 
     getRoomById(roomId)
       .then((res) => {
-        if (!active) return;
         setRoom(res.room);
       })
       .catch((error) => {
-        if (active) {
-          setLoadError(
-            error.response?.data?.error?.message || 'Room details could not be loaded.'
-          );
-        }
+        setLoadError(
+          error.response?.data?.error?.message || 'Room details could not be loaded.'
+        );
       })
       .finally(() => {
-        if (active) setLoading(false);
+        setLoading(false);
       });
+  };
 
-    return () => {
-      active = false;
-    };
+  useEffect(() => {
+    loadRoom();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomId]);
 
   if (loading) {
     return (
       <div className="elara-container pt-36 pb-24">
-        <div className="animate-pulse space-y-6">
-          <div className="h-8 w-48 rounded bg-elara-cream" />
-          <div className="aspect-[16/9] w-full rounded bg-elara-cream" />
-        </div>
+        <LoadingSkeleton rows={6} label="Loading suite details…" />
       </div>
     );
   }
 
   if (!room) {
     return (
-      <div className="elara-container pt-36 pb-24 text-center max-w-xl">
-        <p className="elara-eyebrow">Accommodation Unavailable</p>
-        <h1 className="mt-3 font-display text-4xl text-elara-dark">Suite Not Found</h1>
-        <p className="mt-4 text-base text-elara-muted">
-          {loadError || 'The room or suite you requested could not be located in our current collection.'}
-        </p>
-        <Button to={ROUTES.ROOMS} variant="primary" size="md" className="mt-8">
-          Return to Rooms & Suites
-        </Button>
+      <div className="elara-container pt-36 pb-24 max-w-xl">
+        <ErrorState
+          title="Suite Not Found"
+          message={loadError || 'The room or suite you requested could not be located in our current collection.'}
+          onRetry={loadError ? loadRoom : undefined}
+          action={
+            <Button to={ROUTES.ROOMS} variant="primary" size="sm">
+              Return to Rooms & Suites
+            </Button>
+          }
+        />
       </div>
     );
   }
@@ -119,6 +117,8 @@ function RoomDetailsPage() {
             <AssetImage
               src={currentImage}
               alt={`${room.name} — view ${activeImageIndex + 1}`}
+              loading="eager"
+              fetchPriority="high"
               className="h-full w-full object-cover"
             />
             <button
@@ -140,7 +140,8 @@ function RoomDetailsPage() {
                   type="button"
                   onClick={() => setActiveImageIndex(idx)}
                   aria-label={`Select room image ${idx + 1}`}
-                  className={`overflow-hidden rounded-sm border transition-all aspect-[4/3] ${
+                  aria-pressed={activeImageIndex === idx}
+                  className={`overflow-hidden rounded-sm border transition-[border-color,opacity] aspect-[4/3] ${
                     activeImageIndex === idx
                       ? 'border-elara-forest ring-2 ring-elara-gold/70'
                       : 'border-elara-forest/15 opacity-75 hover:opacity-100'
@@ -149,6 +150,7 @@ function RoomDetailsPage() {
                   <AssetImage
                     src={src}
                     alt={`${room.name} thumbnail ${idx + 1}`}
+                    loading="lazy"
                     className="h-full w-full object-cover"
                   />
                 </button>

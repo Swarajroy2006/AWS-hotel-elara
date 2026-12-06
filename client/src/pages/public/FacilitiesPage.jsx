@@ -4,6 +4,9 @@ import { ROUTES } from '../../constants/routes.js';
 import FacilityCard from '../../components/common/FacilityCard.jsx';
 import SectionHeader from '../../components/common/SectionHeader.jsx';
 import Button from '../../components/common/Button.jsx';
+import EmptyState from '../../components/admin/EmptyState.jsx';
+import ErrorState from '../../components/admin/ErrorState.jsx';
+import LoadingSkeleton from '../../components/admin/LoadingSkeleton.jsx';
 
 /**
  * Facilities Page (/facilities) presenting all 8 sanctuary amenities
@@ -14,22 +17,23 @@ function FacilitiesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    let active = true;
+  const loadFacilities = () => {
+    setLoading(true);
+    setError('');
     getFacilities()
       .then((res) => {
-        if (!active) return;
         setFacilities(res.facilities);
       })
       .catch(() => {
-        if (active) setError('Facilities could not be loaded. Please try again later.');
+        setError('Facilities could not be loaded. Please try again.');
       })
       .finally(() => {
-        if (active) setLoading(false);
+        setLoading(false);
       });
-    return () => {
-      active = false;
-    };
+  };
+
+  useEffect(() => {
+    loadFacilities();
   }, []);
 
   return (
@@ -47,17 +51,19 @@ function FacilitiesPage() {
       <section className="pt-12">
         <div className="elara-container">
           {loading ? (
-            <div role="status" aria-label="Loading facilities" className="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
-              {[1, 2, 3].map((n) => (
-                <div key={n} aria-hidden="true" className="h-96 animate-pulse rounded-sm bg-elara-cream" />
-              ))}
-            </div>
+            <LoadingSkeleton rows={4} label="Loading facilities…" />
           ) : error ? (
-            <p role="alert" className="rounded-sm border border-red-300 bg-red-50 p-5 text-sm text-red-900">
-              {error}
-            </p>
+            <ErrorState message={error} onRetry={loadFacilities} />
           ) : facilities.length === 0 ? (
-            <p className="py-10 text-center text-sm text-elara-muted">No facilities are available right now.</p>
+            <EmptyState
+              title="No facilities available"
+              message="Facility details are currently unavailable. Explore our rooms or contact our concierge."
+              action={
+                <Button to={ROUTES.ROOMS} variant="outline" size="sm">
+                  Explore Suites
+                </Button>
+              }
+            />
           ) : (
             <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
               {facilities.map((facility) => (

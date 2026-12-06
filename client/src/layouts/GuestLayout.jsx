@@ -34,6 +34,8 @@ export function GuestLayout({ children }) {
             <img
               src={HOTEL_INFO.logo.wordmark}
               alt="Hotel Elara, Salt Lake City, Kolkata"
+              width={144}
+              height={43}
               className="h-auto w-36 object-contain"
             />
           </Link>

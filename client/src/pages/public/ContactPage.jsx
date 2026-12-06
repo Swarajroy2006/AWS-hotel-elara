@@ -5,6 +5,7 @@ import { submitContactInquiry } from '../../services/api/hotelService.js';
 import SectionHeader from '../../components/common/SectionHeader.jsx';
 import Button from '../../components/common/Button.jsx';
 import StatusBanner from '../../components/common/StatusBanner.jsx';
+import { focusFirstInvalidField } from '../../utils/formAccessibility.js';
 
 const INITIAL_FORM = {
   fullName: '',
@@ -35,7 +36,18 @@ function ContactPage() {
       next.message = 'Please share a brief note (at least 15 characters).';
     }
     setErrors(next);
-    return Object.keys(next).length === 0;
+    if (Object.keys(next).length > 0) {
+      focusFirstInvalidField(
+        {
+          'contact-name': next.fullName,
+          'contact-email': next.email,
+          'contact-message': next.message,
+        },
+        ['contact-name', 'contact-email', 'contact-message']
+      );
+      return false;
+    }
+    return true;
   };
 
   const handleSubmit = async (event) => {
@@ -109,16 +121,22 @@ function ContactPage() {
                   </label>
                   <input
                     id="contact-name"
+                    name="fullName"
                     type="text"
+                    autoComplete="name"
                     value={form.fullName}
-                    onChange={(e) => setForm({ ...form, fullName: e.target.value })}
+                    onChange={(e) => {
+                      setForm({ ...form, fullName: e.target.value });
+                      setErrors((prev) => ({ ...prev, fullName: undefined }));
+                    }}
                     placeholder="Claire Beaumont"
                     aria-invalid={Boolean(errors.fullName)}
+                    aria-describedby={errors.fullName ? 'contact-name-error' : undefined}
                     className="w-full rounded-sm border border-elara-forest/20 bg-elara-ivory/50 px-3.5 py-2.5 text-sm text-elara-dark"
                     required
                   />
                   {errors.fullName && (
-                    <p className="mt-1 text-xs text-red-700">{errors.fullName}</p>
+                    <p id="contact-name-error" className="mt-1 text-xs text-red-700">{errors.fullName}</p>
                   )}
                 </div>
 
@@ -131,15 +149,24 @@ function ContactPage() {
                   </label>
                   <input
                     id="contact-email"
+                    name="email"
                     type="email"
+                    autoComplete="email"
+                    spellCheck={false}
                     value={form.email}
-                    onChange={(e) => setForm({ ...form, email: e.target.value })}
+                    onChange={(e) => {
+                      setForm({ ...form, email: e.target.value });
+                      setErrors((prev) => ({ ...prev, email: undefined }));
+                    }}
                     placeholder="claire@example.com"
                     aria-invalid={Boolean(errors.email)}
+                    aria-describedby={errors.email ? 'contact-email-error' : undefined}
                     className="w-full rounded-sm border border-elara-forest/20 bg-elara-ivory/50 px-3.5 py-2.5 text-sm text-elara-dark"
                     required
                   />
-                  {errors.email && <p className="mt-1 text-xs text-red-700">{errors.email}</p>}
+                  {errors.email && (
+                    <p id="contact-email-error" className="mt-1 text-xs text-red-700">{errors.email}</p>
+                  )}
                 </div>
               </div>
 
@@ -153,7 +180,9 @@ function ContactPage() {
                   </label>
                   <input
                     id="contact-phone"
+                    name="phone"
                     type="tel"
+                    autoComplete="tel"
                     value={form.phone}
                     onChange={(e) => setForm({ ...form, phone: e.target.value })}
                     placeholder="+1 (555) 000-0000"
@@ -191,16 +220,21 @@ function ContactPage() {
                 </label>
                 <textarea
                   id="contact-message"
+                  name="message"
                   rows={5}
                   value={form.message}
-                  onChange={(e) => setForm({ ...form, message: e.target.value })}
+                  onChange={(e) => {
+                    setForm({ ...form, message: e.target.value });
+                    setErrors((prev) => ({ ...prev, message: undefined }));
+                  }}
                   placeholder="Share preferred travel dates, suite wishes, or special requests..."
                   aria-invalid={Boolean(errors.message)}
+                  aria-describedby={errors.message ? 'contact-message-error' : undefined}
                   className="w-full rounded-sm border border-elara-forest/20 bg-elara-ivory/50 px-3.5 py-2.5 text-sm text-elara-dark"
                   required
                 />
                 {errors.message && (
-                  <p className="mt-1 text-xs text-red-700">{errors.message}</p>
+                  <p id="contact-message-error" className="mt-1 text-xs text-red-700">{errors.message}</p>
                 )}
               </div>
 

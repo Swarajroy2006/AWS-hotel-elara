@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import { ROUTES } from '../../constants/routes.js';
 import Button from '../../components/common/Button.jsx';
+import { focusFirstInvalidField, getDescribedBy } from '../../utils/formAccessibility.js';
 import {
   registerGuest,
   resendRegistrationOtp,
@@ -59,11 +60,25 @@ function RegisterPage() {
     }
     if (primaryChannel === 'email' && !form.email.trim()) next.email = 'Email is required.';
     if (primaryChannel === 'sms' && !form.phoneNumber.trim()) next.phoneNumber = 'Mobile number is required.';
+    if (!form.password) next.password = 'Password is required.';
     if (form.confirmPassword !== form.password) {
       next.confirmPassword = 'Passwords do not match.';
     }
     setErrors(next);
-    if (Object.keys(next).length > 0) return;
+    if (Object.keys(next).length > 0) {
+      focusFirstInvalidField(
+        {
+          'reg-phone': next.phoneNumber,
+          'reg-first': next.firstName,
+          'reg-last': next.lastName,
+          'reg-email': next.email,
+          'reg-password': next.password,
+          'reg-confirm': next.confirmPassword,
+        },
+        ['reg-phone', 'reg-first', 'reg-last', 'reg-email', 'reg-password', 'reg-confirm']
+      );
+      return;
+    }
 
     setSubmitting(true);
     setServerError('');
@@ -145,8 +160,8 @@ function RegisterPage() {
       </header>
 
       {awaitingCode ? (
-        <form onSubmit={handleConfirm} className="space-y-4">
-          <p className="text-sm leading-relaxed text-elara-muted">{message}</p>
+        <form onSubmit={handleConfirm} noValidate className="space-y-4">
+          <p role="status" aria-live="polite" className="text-sm leading-relaxed text-elara-muted">{message}</p>
           <label htmlFor="reg-code" className="block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted">
             Verification code
           </label>
@@ -213,10 +228,14 @@ function RegisterPage() {
               value={form.phoneNumber}
               onChange={(event) => setForm({ ...form, phoneNumber: event.target.value })}
               placeholder="+91 98765 43210"
+              aria-invalid={Boolean(errors.phoneNumber)}
+              aria-describedby={errors.phoneNumber ? 'reg-phone-error' : undefined}
               className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
               required={primaryChannel === 'sms'}
             />
-            {errors.phoneNumber && <p className="mt-1 text-xs text-red-700">{errors.phoneNumber}</p>}
+            {errors.phoneNumber && (
+              <p id="reg-phone-error" className="mt-1 text-xs text-red-700">{errors.phoneNumber}</p>
+            )}
           </div>
 
           <div>
@@ -233,10 +252,14 @@ function RegisterPage() {
               autoComplete="given-name"
               value={form.firstName}
               onChange={(e) => setForm({ ...form, firstName: e.target.value })}
+              aria-invalid={Boolean(errors.firstName)}
+              aria-describedby={errors.firstName ? 'reg-first-error' : undefined}
               className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
               required
             />
-            {errors.firstName && <p className="mt-1 text-xs text-red-700">{errors.firstName}</p>}
+            {errors.firstName && (
+              <p id="reg-first-error" className="mt-1 text-xs text-red-700">{errors.firstName}</p>
+            )}
           </div>
 
           <div>
@@ -253,10 +276,14 @@ function RegisterPage() {
               autoComplete="family-name"
               value={form.lastName}
               onChange={(e) => setForm({ ...form, lastName: e.target.value })}
+              aria-invalid={Boolean(errors.lastName)}
+              aria-describedby={errors.lastName ? 'reg-last-error' : undefined}
               className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
               required
             />
-            {errors.lastName && <p className="mt-1 text-xs text-red-700">{errors.lastName}</p>}
+            {errors.lastName && (
+              <p id="reg-last-error" className="mt-1 text-xs text-red-700">{errors.lastName}</p>
+            )}
           </div>
         </div>
 
@@ -275,10 +302,14 @@ function RegisterPage() {
             spellCheck={false}
             value={form.email}
             onChange={(e) => setForm({ ...form, email: e.target.value })}
+            aria-invalid={Boolean(errors.email)}
+            aria-describedby={errors.email ? 'reg-email-error' : undefined}
             className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
             required={primaryChannel === 'email'}
           />
-          {errors.email && <p className="mt-1 text-xs text-red-700">{errors.email}</p>}
+          {errors.email && (
+            <p id="reg-email-error" className="mt-1 text-xs text-red-700">{errors.email}</p>
+          )}
         </div>
 
         <div>
@@ -296,6 +327,8 @@ function RegisterPage() {
               autoComplete="new-password"
               value={form.password}
               onChange={(e) => setForm({ ...form, password: e.target.value })}
+              aria-invalid={Boolean(errors.password)}
+              aria-describedby={getDescribedBy('reg-password-help', errors.password && 'reg-password-error')}
               className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 pr-11 text-sm text-elara-dark"
               required
             />
@@ -306,11 +339,13 @@ function RegisterPage() {
               aria-pressed={showPassword}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-elara-muted hover:text-elara-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-elara-forest"
             >
-              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              {showPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
             </button>
           </div>
-          <p className="mt-1 text-xs text-elara-muted">Use at least three character types.</p>
-          {errors.password && <p className="mt-1 text-xs text-red-700">{errors.password}</p>}
+          <p id="reg-password-help" className="mt-1 text-xs text-elara-muted">Use at least three character types.</p>
+          {errors.password && (
+            <p id="reg-password-error" className="mt-1 text-xs text-red-700">{errors.password}</p>
+          )}
         </div>
 
         <div>
@@ -328,6 +363,8 @@ function RegisterPage() {
               autoComplete="new-password"
               value={form.confirmPassword}
               onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })}
+              aria-invalid={Boolean(errors.confirmPassword)}
+              aria-describedby={errors.confirmPassword ? 'reg-confirm-error' : undefined}
               className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 pr-11 text-sm text-elara-dark"
               required
             />
@@ -338,11 +375,11 @@ function RegisterPage() {
               aria-pressed={showConfirmPassword}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-elara-muted hover:text-elara-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-elara-forest"
             >
-              {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              {showConfirmPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
             </button>
           </div>
           {errors.confirmPassword && (
-            <p className="mt-1 text-xs text-red-700">{errors.confirmPassword}</p>
+            <p id="reg-confirm-error" className="mt-1 text-xs text-red-700">{errors.confirmPassword}</p>
           )}
         </div>
 

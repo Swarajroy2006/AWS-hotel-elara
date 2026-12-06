@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { BedDouble, CalendarCheck, CircleDollarSign, Users } from 'lucide-react';
 import Button from '../../components/common/Button.jsx';
+import ConfirmActionDialog from '../../components/admin/ConfirmActionDialog.jsx';
 import AdminTestPaymentPanel from './AdminTestPaymentPanel.jsx';
 import { ROUTES } from '../../constants/routes.js';
 import {
@@ -76,6 +77,8 @@ function AdminDashboardPage() {
   const [bookingStatus, setBookingStatus] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [pendingConfirm, setPendingConfirm] = useState(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
   const setView = (nextView) =>
     setSearchParams(nextView === 'overview' ? {} : { view: nextView });
 
@@ -176,19 +179,25 @@ function AdminDashboardPage() {
     }
   };
 
-  const changeRoomStatus = async (room) => {
+  const changeRoomStatus = (room) => {
     const status = room.status === 'ACTIVE' ? 'ARCHIVED' : 'ACTIVE';
-    const action = status === 'ARCHIVED' ? 'archive' : 'restore';
-    if (!window.confirm(`${action === 'archive' ? 'Archive' : 'Restore'} ${room.name}? Existing booking history will be preserved.`)) return;
-    setError('');
-    setNotice('');
-    try {
-      await setAdminRoomStatus(room.roomId, status);
-      setNotice(`${room.name} ${status === 'ACTIVE' ? 'restored to' : 'removed from'} active inventory.`);
-      await loadOverview();
-    } catch (requestError) {
-      setError(requestError.response?.data?.error?.message || 'Room could not be archived.');
-    }
+    const action = status === 'ARCHIVED' ? 'Archive' : 'Restore';
+    setPendingConfirm({
+      title: `${action} ${room.name}?`,
+      description: 'Existing booking history will be preserved.',
+      confirmLabel: action,
+      onConfirm: async () => {
+        setError('');
+        setNotice('');
+        try {
+          await setAdminRoomStatus(room.roomId, status);
+          setNotice(`${room.name} ${status === 'ACTIVE' ? 'restored to' : 'removed from'} active inventory.`);
+          await loadOverview();
+        } catch (requestError) {
+          setError(requestError.response?.data?.error?.message || 'Room could not be archived.');
+        }
+      },
+    });
   };
 
   const uploadImage = async (roomId, file) => {
@@ -204,30 +213,42 @@ function AdminDashboardPage() {
     }
   };
 
-  const removeImage = async (room, image) => {
-    if (!window.confirm('Delete this room photograph?')) return;
-    setError('');
-    try {
-      await deleteAdminRoomImage(room.roomId, image.key);
-      setNotice('Room photograph deleted.');
-      await loadOverview();
-    } catch (requestError) {
-      setError(requestError.response?.data?.error?.message || 'Room photograph could not be deleted.');
-    }
+  const removeImage = (room, image) => {
+    setPendingConfirm({
+      title: 'Delete room photograph?',
+      description: 'This photograph will be removed from the room gallery.',
+      confirmLabel: 'Delete photograph',
+      onConfirm: async () => {
+        setError('');
+        try {
+          await deleteAdminRoomImage(room.roomId, image.key);
+          setNotice('Room photograph deleted.');
+          await loadOverview();
+        } catch (requestError) {
+          setError(requestError.response?.data?.error?.message || 'Room photograph could not be deleted.');
+        }
+      },
+    });
   };
 
-  const changeBookingStatus = async (booking, status) => {
+  const changeBookingStatus = (booking, status) => {
     const action = status === 'CANCELLED' ? 'cancel' : 'mark completed';
-    if (!window.confirm(`Are you sure you want to ${action} booking ${booking.bookingId.slice(0, 8)}?`)) return;
-    setError('');
-    setNotice('');
-    try {
-      await updateAdminBookingStatus(booking.bookingId, status);
-      setNotice(`Booking ${status.toLowerCase()}.`);
-      await Promise.all([loadBookings(), loadOverview()]);
-    } catch (requestError) {
-      setError(requestError.response?.data?.error?.message || 'Booking status could not be updated.');
-    }
+    setPendingConfirm({
+      title: `${status === 'CANCELLED' ? 'Cancel' : 'Complete'} booking ${booking.bookingId.slice(0, 8)}?`,
+      description: `Are you sure you want to ${action} this booking?`,
+      confirmLabel: status === 'CANCELLED' ? 'Cancel booking' : 'Mark completed',
+      onConfirm: async () => {
+        setError('');
+        setNotice('');
+        try {
+          await updateAdminBookingStatus(booking.bookingId, status);
+          setNotice(`Booking ${status.toLowerCase()}.`);
+          await Promise.all([loadBookings(), loadOverview()]);
+        } catch (requestError) {
+          setError(requestError.response?.data?.error?.message || 'Booking status could not be updated.');
+        }
+      },
+    });
   };
 
   const visibleRooms = rooms.filter((room) =>
@@ -565,6 +586,24 @@ function AdminDashboardPage() {
           )}
         </section>
       )}
+      <ConfirmActionDialog
+        open={Boolean(pendingConfirm)}
+        title={pendingConfirm?.title || ''}
+        description={pendingConfirm?.description}
+        confirmLabel={pendingConfirm?.confirmLabel || 'Confirm'}
+        busy={confirmBusy}
+        onCancel={() => setPendingConfirm(null)}
+        onConfirm={async () => {
+          if (!pendingConfirm?.onConfirm) return;
+          setConfirmBusy(true);
+          try {
+            await pendingConfirm.onConfirm();
+            setPendingConfirm(null);
+          } finally {
+            setConfirmBusy(false);
+          }
+        }}
+      />
     </div>
   );
 }

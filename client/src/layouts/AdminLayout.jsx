@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Activity,
@@ -22,6 +22,7 @@ import { HOTEL_INFO } from '../constants/hotelInfo.js';
 import { ROUTES } from '../constants/routes.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { cn } from '../utils/cn.js';
+import { useDialog } from '../hooks/useDialog.js';
 
 const ADMIN_NAV_ITEMS = [
   { label: 'Overview', icon: LayoutDashboard, to: ROUTES.ADMIN_DASHBOARD, view: 'overview' },
@@ -37,6 +38,14 @@ const ADMIN_NAV_ITEMS = [
 
 function AdminLayout({ children }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const menuButtonRef = useRef(null);
+  const closeButtonRef = useRef(null);
+  const mobileDrawerRef = useDialog({
+    open: sidebarOpen,
+    onClose: () => setSidebarOpen(false),
+    initialFocusRef: closeButtonRef,
+    restoreFocusRef: menuButtonRef,
+  });
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { user, signOut } = useAuth();
@@ -61,6 +70,8 @@ function AdminLayout({ children }) {
             <img
               src={HOTEL_INFO.logo.wordmark}
               alt={`${HOTEL_INFO.name}, Salt Lake City, Kolkata`}
+              width={144}
+              height={43}
               className="h-auto w-36 object-contain"
             />
             <span className="font-ui text-[10px] uppercase tracking-[0.2em] text-elara-gold">
@@ -68,12 +79,13 @@ function AdminLayout({ children }) {
             </span>
           </Link>
           <button
+            ref={closeButtonRef}
             type="button"
             onClick={() => setSidebarOpen(false)}
             aria-label="Close admin sidebar"
-            className="rounded-sm p-1.5 text-elara-ivory/80 hover:bg-elara-ivory/10 lg:hidden"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-sm p-1.5 text-elara-ivory/80 hover:bg-elara-ivory/10 lg:hidden"
           >
-            <X className="h-5 w-5" />
+            <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
@@ -171,14 +183,23 @@ function AdminLayout({ children }) {
       </aside>
 
       {sidebarOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
+        <div className="fixed inset-0 z-50 flex overscroll-contain lg:hidden">
           <button
             type="button"
             aria-label="Close navigation"
+            tabIndex={-1}
             onClick={() => setSidebarOpen(false)}
             className="fixed inset-0 bg-elara-dark/60"
           />
-          <aside className="relative z-10 w-64 max-w-[80vw]">
+          <aside
+            ref={mobileDrawerRef}
+            id="admin-mobile-sidebar"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Admin navigation drawer"
+            tabIndex={-1}
+            className="relative z-10 w-64 max-w-[80vw] overflow-y-auto overscroll-contain focus:outline-none"
+          >
             {sidebarContent}
           </aside>
         </div>
@@ -188,12 +209,15 @@ function AdminLayout({ children }) {
         <header className="sticky top-0 z-30 flex min-h-16 items-center justify-between gap-3 border-b elara-hairline bg-white px-3 py-3 sm:min-h-20 sm:px-8">
           <div className="flex items-center gap-3">
             <button
+              ref={menuButtonRef}
               type="button"
               onClick={() => setSidebarOpen(true)}
+              aria-expanded={sidebarOpen}
+              aria-controls="admin-mobile-sidebar"
               aria-label="Open admin sidebar"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-sm border border-elara-forest/20 text-elara-dark lg:hidden"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-sm border border-elara-forest/20 text-elara-dark lg:hidden"
             >
-              <Menu className="h-5 w-5" />
+              <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
             <div>
               <p className="font-ui text-[10px] uppercase tracking-[0.15em] text-elara-gold">Hotel operations</p>

@@ -17,6 +17,8 @@ import RoomCard from '../../components/rooms/RoomCard.jsx';
 import FacilityCard from '../../components/common/FacilityCard.jsx';
 import LightboxModal from '../../components/common/LightboxModal.jsx';
 import AssetImage from '../../components/common/AssetImage.jsx';
+import ErrorState from '../../components/admin/ErrorState.jsx';
+import LoadingSkeleton from '../../components/admin/LoadingSkeleton.jsx';
 
 /**
  * Public homepage with editorial hotel content and live room inventory.
@@ -31,17 +33,20 @@ function HomePage() {
   const [contentError, setContentError] = useState('');
   const [lightboxIndex, setLightboxIndex] = useState(null);
 
-  useEffect(() => {
-    let active = true;
+  const loadHomeData = () => {
+    setRoomsLoading(true);
+    setRoomsError('');
+    setContentError('');
+
     getFeaturedRooms()
       .then((roomsRes) => {
-        if (active) setFeaturedRooms(roomsRes.rooms.slice(0, 3));
+        setFeaturedRooms(roomsRes.rooms.slice(0, 3));
       })
       .catch(() => {
-        if (active) setRoomsError('Featured rooms could not be loaded. Please try again later.');
+        setRoomsError('Featured rooms could not be loaded. Please try again.');
       })
       .finally(() => {
-        if (active) setRoomsLoading(false);
+        setRoomsLoading(false);
       });
 
     Promise.all([
@@ -49,16 +54,16 @@ function HomePage() {
       getDiningOverview(),
       getGalleryImages(),
     ]).then(([facRes, diningRes, galRes]) => {
-      if (!active) return;
       setFacilities(facRes.facilities.slice(0, 4));
       setDining(diningRes.dining);
       setGallery(galRes.images);
     }).catch(() => {
-      if (active) setContentError('Hotel information could not be loaded. Please try again later.');
+      setContentError('Hotel information could not be loaded. Please try again.');
     });
-    return () => {
-      active = false;
-    };
+  };
+
+  useEffect(() => {
+    loadHomeData();
   }, []);
 
   return (
@@ -71,6 +76,8 @@ function HomePage() {
         <AssetImage
           src={MEDIA_ASSETS.homepageBackground}
           alt=""
+          loading="eager"
+          fetchPriority="high"
           className="absolute inset-0 h-full w-full object-cover"
         />
         <div
@@ -86,6 +93,8 @@ function HomePage() {
             <img
               src={HOTEL_INFO.logo.wordmark}
               alt="Hotel Elara, Salt Lake City, Kolkata"
+              width={576}
+              height={172}
               className="mx-auto h-auto w-full max-w-xl object-contain"
             />
           </h1>
@@ -176,9 +185,13 @@ function HomePage() {
 
           <div className="mt-12 grid gap-8 md:grid-cols-2 lg:grid-cols-3">
             {roomsLoading ? (
-              <p role="status" className="text-sm text-elara-muted">Loading featured rooms…</p>
+              <div className="md:col-span-2 lg:col-span-3">
+                <LoadingSkeleton rows={3} label="Loading featured rooms…" />
+              </div>
             ) : roomsError ? (
-              <p role="alert" className="text-sm text-red-800">{roomsError}</p>
+              <div className="md:col-span-2 lg:col-span-3">
+                <ErrorState message={roomsError} onRetry={loadHomeData} />
+              </div>
             ) : featuredRooms.length ? (
               featuredRooms.map((room) => <RoomCard key={room.roomId} room={room} />)
             ) : (

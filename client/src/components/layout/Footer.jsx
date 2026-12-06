@@ -25,6 +25,8 @@ export function Footer() {
               <img
                 src={HOTEL_INFO.logo.wordmark}
                 alt="Hotel Elara, Salt Lake City, Kolkata"
+                width={176}
+                height={53}
                 className="h-auto w-44 object-contain"
               />
             </h2>
