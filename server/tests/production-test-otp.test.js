@@ -14,6 +14,7 @@ process.env.INDIAHOST_OTP_KEY = 'test-provider-key';
 
 const { MemoryRepository } = await import('../src/repositories/memory-repository.js');
 const { createApp } = await import('../src/app.js');
+const { fetchWithDiagnostics: fetch, startTestServer } = await import('./server-harness.js');
 
 function hash(value) {
   return createHash('sha256').update(value).digest('hex');
@@ -88,12 +89,10 @@ test('production SMS tests require an admin but do not require a verified admin 
       },
     },
   });
-  const server = app.listen(0);
-  context.after(() => new Promise((resolve) => server.close(resolve)));
-  await new Promise((resolve) => server.once('listening', resolve));
+  const { baseUrl } = await startTestServer(context, app);
 
   async function post(path, token, csrfToken, body) {
-    return fetch(`http://127.0.0.1:${server.address().port}/api/test-otp/${path}`, {
+    return fetch(`${baseUrl}/api/test-otp/${path}`, {
       method: 'POST',
       headers: {
         origin: 'https://hotelelara.xyz',

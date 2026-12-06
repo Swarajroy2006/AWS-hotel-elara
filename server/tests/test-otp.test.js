@@ -8,6 +8,7 @@ process.env.AUTH_HMAC_SECRET = 'test-auth-hmac-secret-0123456789abcdef';
 const { MemoryRepository } = await import('../src/repositories/memory-repository.js');
 const { createTestOtpService } = await import('../src/services/otp-test-service.js');
 const { createApp } = await import('../src/app.js');
+const { fetchWithDiagnostics: fetch, startTestServer } = await import('./server-harness.js');
 
 function fixture() {
   let now = 1_800_000_000_000;
@@ -160,11 +161,9 @@ test('test OTP API is unavailable outside development mode', async (context) => 
       },
     },
   });
-  const server = app.listen(0);
-  context.after(() => new Promise((resolve) => server.close(resolve)));
-  await new Promise((resolve) => server.once('listening', resolve));
+  const { baseUrl } = await startTestServer(context, app);
 
-  const response = await fetch(`http://127.0.0.1:${server.address().port}/api/test-otp/send`, {
+  const response = await fetch(`${baseUrl}/api/test-otp/send`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ phoneNumber: '9876543210' }),
