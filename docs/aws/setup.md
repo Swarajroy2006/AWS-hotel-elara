@@ -22,13 +22,14 @@ Use AWS IAM roles in hosted environments and an AWS SSO/default credential chain
 
 ## Authentication configuration
 
-Create a strong random `AUTH_HMAC_SECRET` (at least 32 bytes) and `ADMIN_BOOTSTRAP_TOKEN` (at least 32 bytes) on the API server. Keep both out of source control and frontend variables. After SMTP is configured, provision a verified, active guest account, then send the one-time token to `POST /api/auth/bootstrap-admin` with that account's email. The database conditionally permits only the first promotion. Remove the bootstrap token from the runtime environment after provisioning. The initial administrator can promote/demote other accounts through the CSRF-protected `PATCH /api/admin/users/:userId/role` endpoint; self-role changes are denied, promotions require a verified active account with a password, and role changes revoke the target's existing sessions.
+Create a strong random `AUTH_HMAC_SECRET` (at least 32 bytes) and `ADMIN_BOOTSTRAP_TOKEN` (at least 32 bytes) on the API server. Keep both out of source control and frontend variables. After email delivery is configured, provision a verified, active guest account, then send the one-time token to `POST /api/auth/bootstrap-admin` with that account's email. The database conditionally permits only the first promotion. Remove the bootstrap token from the runtime environment after provisioning. The initial administrator can promote/demote other accounts through the CSRF-protected `PATCH /api/admin/users/:userId/role` endpoint; self-role changes are denied, promotions require a verified active account with a password, and role changes revoke the target's existing sessions.
 
-Configure these server-only SMTP variables for Nodemailer. `SMTP_PROVIDER` selects the active provider and defaults to `ses`; set it to `brevo` to switch without replacing the SES credentials.
+Configure these server-only email variables. `EMAIL_PROVIDER` selects `ses` (the default), `brevo-smtp`, or `brevo-api`. The legacy `SMTP_PROVIDER` setting remains supported; its `brevo` value selects `brevo-smtp`.
 
-- Shared: `SMTP_PROVIDER`, `SMTP_FROM`, `SMTP_FROM_NAME`
-- Amazon SES (`SMTP_PROVIDER=ses`): `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`
-- Brevo (`SMTP_PROVIDER=brevo`): `BREVO_SMTP_HOST`, `BREVO_SMTP_PORT`, `BREVO_SMTP_SECURE`, `BREVO_SMTP_USER`, `BREVO_SMTP_KEY`
+- Shared: `EMAIL_PROVIDER`, `SMTP_FROM`, `SMTP_FROM_NAME`
+- Amazon SES (`EMAIL_PROVIDER=ses`): `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`
+- Brevo SMTP (`EMAIL_PROVIDER=brevo-smtp`): `BREVO_SMTP_HOST`, `BREVO_SMTP_PORT`, `BREVO_SMTP_SECURE`, `BREVO_SMTP_USER`, `BREVO_SMTP_KEY`
+- Brevo API (`EMAIL_PROVIDER=brevo-api`): `BREVO_API_KEY`
 
 Use a provider account authorized to send from `SMTP_FROM`. Email delivery is not considered successful unless Nodemailer reports an accepted recipient. Keep credentials in the deployment secret manager or server environment.
 
@@ -39,7 +40,7 @@ For Amazon SES:
 - Use port `587` with `SMTP_SECURE=false` for STARTTLS. SES Mail Manager requires STARTTLS and supports ports `25` or `587`; this app's SES Mail Manager setup uses `587`. Standard SMTP endpoints can also use port `465` with `SMTP_SECURE=true` for implicit TLS.
 - Set `SMTP_USER` and `SMTP_PASS` to the SES SMTP credentials, not AWS access keys.
 
-For Brevo, use `smtp-relay.brevo.com`, port `587`, and `BREVO_SMTP_SECURE=false`. Set `BREVO_SMTP_USER` to the SMTP login shown in Brevo and `BREVO_SMTP_KEY` to the SMTP key (not the Brevo API key). Verify the `SMTP_FROM` sender or domain in Brevo.
+For Brevo SMTP, use `smtp-relay.brevo.com`, port `587`, and `BREVO_SMTP_SECURE=false`. Set `BREVO_SMTP_USER` to the SMTP login shown in Brevo and `BREVO_SMTP_KEY` to the SMTP key. For Brevo API, create a Brevo API key and set it as `BREVO_API_KEY`; it is sent only to Brevo's HTTPS transactional email endpoint. Do not use a Brevo API key as an SMTP password. Verify the `SMTP_FROM` sender or domain in Brevo.
 
 Restart the API after changing the provider or credentials.
 
@@ -59,7 +60,7 @@ The API writes structured provider diagnostics to the server logs: configured pr
 
 `/testotp` exercises real SMS delivery and verification. It is enabled by default; set `INDIAHOST_OTP_TEST_PAGE_ENABLED=false` to disable it. In development, it is restricted to loopback requests. In production, set `NODE_ENV=production` and `DATA_STORE=dynamodb`; the page and API require an authenticated administrator, but the destination does not need to be verified on the admin account. Both modes retain IP, per-number resend, and verification-attempt limits. Only use numbers you control or have permission to test. Test codes expire after five minutes, resend is available every minute, and resends during the first three minutes reuse the same code. The existing DynamoDB table stores an HMAC for verification and an encrypted copy only for same-code resends, then removes expired challenges through its `ttl` setting; no separate table is needed.
 
-`/test-email-otp` exercises real SMTP delivery and verification. It shares the `INDIAHOST_OTP_TEST_PAGE_ENABLED` setting with `/testotp` and is enabled by default; set the flag to `false` to disable both pages. In development, it is restricted to loopback requests. In production, set `NODE_ENV=production` and `DATA_STORE=dynamodb`; the page and API require an authenticated administrator. The destination does not need to match an account. Sends are rate-limited per IP and address; only use inboxes you control or have permission to test. Test codes expire after five minutes, resend is available every minute, and resends during the first three minutes reuse the same code. SMTP acceptance means the server accepted the message, not that it reached the inbox; check spam and provider delivery logs if necessary. Test challenges share the existing DynamoDB table and are stored as an HMAC plus an encrypted copy only for same-code resends.
+`/test-email-otp` exercises real email delivery and verification through the selected provider. It shares the `INDIAHOST_OTP_TEST_PAGE_ENABLED` setting with `/testotp` and is enabled by default; set the flag to `false` to disable both pages. In development, it is restricted to loopback requests. In production, set `NODE_ENV=production` and `DATA_STORE=dynamodb`; the page and API require an authenticated administrator. The destination does not need to match an account. Sends are rate-limited per IP and address; only use inboxes you control or have permission to test. Test codes expire after five minutes, resend is available every minute, and resends during the first three minutes reuse the same code. Provider acceptance means the message was accepted for delivery, not that it reached the inbox; check spam and provider delivery logs if necessary. Test challenges share the existing DynamoDB table and are stored as an HMAC plus an encrypted copy only for same-code resends.
 
 ## Existing accounts and bookings
 
@@ -75,7 +76,7 @@ If an S3 upload succeeds but DynamoDB metadata fails, the API attempts to delete
 
 - Use HTTPS and set `NODE_ENV=production`.
 - Set `DATA_STORE=dynamodb`; production refuses the memory repository.
-- API startup fails with the names of missing or invalid required settings: DynamoDB region/table, exact HTTPS `CLIENT_ORIGINS`, a 32-byte `AUTH_HMAC_SECRET`, SMTP host/from, and `S3_BUCKET_NAME`. When `EMAIL_ENABLED=true`, both SES SMTP credentials are required; when email is disabled, they may both be empty. The credentials must never be set individually.
+- API startup fails with the names of missing or invalid required settings: DynamoDB region/table, exact HTTPS `CLIENT_ORIGINS`, a 32-byte `AUTH_HMAC_SECRET`, the selected email provider's credentials and sender, and `S3_BUCKET_NAME`. When email is disabled, the selected provider's credentials may be empty. SMTP username/password credentials must never be set individually.
 - Configure AWS credentials for the hosting runtime through its supported identity federation or credential provider chain. On Vercel, do not assume an EC2-style IAM role is attached; use least-privilege credentials with access only to the configured DynamoDB table and S3 bucket. Startup validation does not test AWS connectivity or permissions.
 - Keep sessions/OTP expiry checks in application code; DynamoDB TTL is eventual cleanup only.
 - Validate DynamoDB transactions and S3 image handling in a non-production AWS environment.

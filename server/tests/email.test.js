@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 process.env.NODE_ENV = 'test';
 process.env.SMTP_PROVIDER = 'ses';
+process.env.EMAIL_PROVIDER = 'ses';
 process.env.SMTP_HOST = 'email-smtp.ap-south-1.amazonaws.com';
 process.env.SMTP_PORT = '587';
 process.env.SMTP_SECURE = 'false';

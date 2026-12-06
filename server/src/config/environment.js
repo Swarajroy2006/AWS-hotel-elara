@@ -27,12 +27,16 @@ function positiveInteger(value, fallback, name) {
   return parsed;
 }
 
-const smtpProvider = (process.env.SMTP_PROVIDER || 'ses').trim().toLowerCase();
-if (!['ses', 'brevo'].includes(smtpProvider)) {
-  throw new Error('SMTP_PROVIDER must be "ses" or "brevo".');
+const legacySmtpProvider = (process.env.SMTP_PROVIDER || 'ses').trim().toLowerCase();
+const emailProvider = (
+  process.env.EMAIL_PROVIDER
+  || (legacySmtpProvider === 'brevo' ? 'brevo-smtp' : legacySmtpProvider)
+).trim().toLowerCase();
+if (!['ses', 'brevo-smtp', 'brevo-api'].includes(emailProvider)) {
+  throw new Error('EMAIL_PROVIDER must be "ses", "brevo-smtp", or "brevo-api".');
 }
 
-const smtpSettings = smtpProvider === 'brevo'
+const smtpSettings = emailProvider === 'brevo-smtp'
   ? {
     host: process.env.BREVO_SMTP_HOST || 'smtp-relay.brevo.com',
     port: positiveInteger(process.env.BREVO_SMTP_PORT, 587, 'BREVO_SMTP_PORT'),
@@ -40,13 +44,15 @@ const smtpSettings = smtpProvider === 'brevo'
     user: process.env.BREVO_SMTP_USER || '',
     pass: process.env.BREVO_SMTP_KEY || '',
   }
-  : {
-    host: process.env.SMTP_HOST || 'email-smtp.ap-south-1.amazonaws.com',
-    port: positiveInteger(process.env.SMTP_PORT, 587, 'SMTP_PORT'),
-    secure: boolean(process.env.SMTP_SECURE, false),
-    user: process.env.SMTP_USER || '',
-    pass: process.env.SMTP_PASS || '',
-  };
+  : emailProvider === 'ses'
+    ? {
+      host: process.env.SMTP_HOST || 'email-smtp.ap-south-1.amazonaws.com',
+      port: positiveInteger(process.env.SMTP_PORT, 587, 'SMTP_PORT'),
+      secure: boolean(process.env.SMTP_SECURE, false),
+      user: process.env.SMTP_USER || '',
+      pass: process.env.SMTP_PASS || '',
+    }
+    : {};
 
 export const environment = Object.freeze({
   port: Number(process.env.PORT || 5000),
@@ -98,12 +104,14 @@ export const environment = Object.freeze({
     adminBootstrapToken: process.env.ADMIN_BOOTSTRAP_TOKEN || '',
   },
   smtp: {
-    provider: smtpProvider,
+    provider: emailProvider,
     ...smtpSettings,
     from: process.env.SMTP_FROM || 'no-reply@hotelelara.xyz',
     fromName: process.env.SMTP_FROM_NAME || 'Hotel Elara',
   },
   email: {
+    provider: emailProvider,
+    brevoApiKey: process.env.BREVO_API_KEY || '',
     enabled: boolean(process.env.EMAIL_ENABLED, true),
     verificationEnabled: boolean(process.env.EMAIL_VERIFICATION_ENABLED, true),
     testPageEnabled: otpTestPageEnabled,
@@ -185,17 +193,21 @@ export function validateProductionEnvironment(config = environment) {
   ) {
     invalid.push('CLIENT_ORIGINS (exact HTTPS origins)');
   }
-  const provider = config.smtp.provider || 'ses';
-  const smtpHostSetting = provider === 'brevo' ? 'BREVO_SMTP_HOST' : 'SMTP_HOST';
-  const smtpUserSetting = provider === 'brevo' ? 'BREVO_SMTP_USER' : 'SMTP_USER';
-  const smtpPassSetting = provider === 'brevo' ? 'BREVO_SMTP_KEY' : 'SMTP_PASS';
-  if (!config.smtp.host) invalid.push(smtpHostSetting);
+  const provider = config.email.provider || config.smtp.provider || 'ses';
   if (!config.smtp.from) invalid.push('SMTP_FROM');
-  if (config.email.enabled && (!config.smtp.user || !config.smtp.pass)) {
-    invalid.push(`${smtpUserSetting} and ${smtpPassSetting} (${provider.toUpperCase()} SMTP credentials)`);
-  }
-  if (Boolean(config.smtp.user) !== Boolean(config.smtp.pass)) {
-    invalid.push(`${smtpUserSetting} and ${smtpPassSetting} must be configured together`);
+  if (provider === 'brevo-api') {
+    if (config.email.enabled && !config.email.brevoApiKey) invalid.push('BREVO_API_KEY');
+  } else {
+    const hostSetting = provider === 'brevo-smtp' ? 'BREVO_SMTP_HOST' : 'SMTP_HOST';
+    const userSetting = provider === 'brevo-smtp' ? 'BREVO_SMTP_USER' : 'SMTP_USER';
+    const passSetting = provider === 'brevo-smtp' ? 'BREVO_SMTP_KEY' : 'SMTP_PASS';
+    if (!config.smtp.host) invalid.push(hostSetting);
+    if (config.email.enabled && (!config.smtp.user || !config.smtp.pass)) {
+      invalid.push(`${userSetting} and ${passSetting} (${provider.toUpperCase()} credentials)`);
+    }
+    if (Boolean(config.smtp.user) !== Boolean(config.smtp.pass)) {
+      invalid.push(`${userSetting} and ${passSetting} must be configured together`);
+    }
   }
   if (!config.s3.bucketName) invalid.push('S3_BUCKET_NAME');
 

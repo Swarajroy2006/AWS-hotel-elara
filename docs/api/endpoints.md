@@ -43,7 +43,7 @@ Both OTP test pages are enabled by default; set `INDIAHOST_OTP_TEST_PAGE_ENABLED
 
 ## Email delivery test
 
-`INDIAHOST_OTP_TEST_PAGE_ENABLED` also controls the email test page. `DATA_STORE=dynamodb` is required. In development, requests must originate from loopback. In production, the page and endpoints require an authenticated administrator session. Use only email addresses you control or have permission to test. SMTP acceptance does not guarantee inbox placement; check the inbox and spam folder.
+`INDIAHOST_OTP_TEST_PAGE_ENABLED` also controls the email test page. `DATA_STORE=dynamodb` is required. In development, requests must originate from loopback. In production, the page and endpoints require an authenticated administrator session. Use only email addresses you control or have permission to test. Provider acceptance does not guarantee inbox placement; check the inbox and spam folder.
 
 | Method / URL | Access | Request | Result |
 |---|---|---|---|
