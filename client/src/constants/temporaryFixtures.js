@@ -8,11 +8,11 @@ import { MEDIA_ASSETS } from './media.js';
 
 export const ROOM_CATEGORIES = [
   'All Suites & Rooms',
-  'Signature Suite',
-  'Terrace King',
-  'Garden Pavilion',
-  'Penthouse',
-  'Courtyard Room',
+  'Regular',
+  'King',
+  'Queen',
+  'Deluxe',
+  'Suite',
 ];
 
 export const BED_TYPES = ['All Bed Types', 'King Bed', 'Twin Double Beds', 'California King'];
@@ -32,7 +32,7 @@ export const ROOMS_FIXTURE = [
   {
     roomId: 'elara-canopy-suite',
     name: 'The Elara Canopy Suite',
-    category: 'Signature Suite',
+    category: 'Regular',
     tagline: 'Wrap-around cypress views with travertine soaking sanctuary.',
     description:
       'Perched on the upper quiet wing, the Elara Canopy Suite pairs hand-troweled lime plaster walls with floor-to-ceiling cedar-framed glass opening onto a private canopy balcony. Designed for unhurried mornings and restorative evenings.',
@@ -71,7 +71,7 @@ export const ROOMS_FIXTURE = [
   {
     roomId: 'forest-terrace-king',
     name: 'Forest Terrace King',
-    category: 'Terrace King',
+    category: 'King',
     tagline: 'Sunlit oak interiors opening onto pine-scented private decks.',
     description:
       'Thoughtfully proportioned for solo retreats or couples, our Forest Terrace King balances warm smoked-oak millwork with calm ivory textiles and direct access to an elevated timber terrace overlooking the grove.',
@@ -102,7 +102,7 @@ export const ROOMS_FIXTURE = [
   {
     roomId: 'botanical-garden-pavilion',
     name: 'Botanical Garden Pavilion',
-    category: 'Garden Pavilion',
+    category: 'Queen',
     tagline: 'Ground-level sanctuary nestled beside tranquil olive courtyards.',
     description:
       'Step directly from warm travertine interiors into a secluded walled garden patio. The Pavilion features a timber fireplace, custom linen daybeds, and bespoke botanical scents crafted exclusively for Hotel Elara.',
@@ -139,7 +139,7 @@ export const ROOMS_FIXTURE = [
   {
     roomId: 'skyline-ridge-penthouse',
     name: 'Skyline Ridge Penthouse',
-    category: 'Penthouse',
+    category: 'Deluxe',
     tagline: 'Expansive top-floor residence with dining salon and wrap terrace.',
     description:
       'Our flagship architectural residence spans the top corner of Hotel Elara. Ideal for extended stays or intimate celebrations, it includes a separate living salon, dining table for six, pantry bar, and panoramic ridge views.',
@@ -177,7 +177,7 @@ export const ROOMS_FIXTURE = [
   {
     roomId: 'botanical-king-atelier',
     name: 'Botanical King Atelier',
-    category: 'Terrace King',
+    category: 'King',
     tagline: 'Quiet studio proportions with warm plaster textures and desk alcove.',
     description:
       'Crafted for reflective travelers seeking understated elegance, the Botanical King Atelier features tall arched windows, bespoke ceramic lighting, and a generous work-and-reading table in solid white oak.',
@@ -207,7 +207,7 @@ export const ROOMS_FIXTURE = [
   {
     roomId: 'courtyard-twin-residence',
     name: 'Courtyard Twin Residence',
-    category: 'Courtyard Room',
+    category: 'Suite',
     tagline: 'Two serene double beds framing tranquil limestone colonnade views.',
     description:
       'Ideal for companions or family stays, the Courtyard Twin Residence provides generous floor space, dual stone vanity sinks, and restful ivory textiles overlooking our central reflecting courtyard.',
