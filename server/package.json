@@ -9,7 +9,8 @@
     "dev": "nodemon src/server.js",
     "test": "node --test",
     "assets:sync": "node scripts/sync-public-assets.js",
-    "seed:demo-user": "node scripts/seed-demo-user.js"
+    "seed:demo-user": "node scripts/seed-demo-user.js",
+    "bootstrap:admin": "node scripts/bootstrap-admin.js"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.1184.0",
