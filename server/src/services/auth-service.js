@@ -73,6 +73,7 @@ export function safeUser(user) {
     emailVerified: Boolean(user.emailVerified),
     phoneVerified: Boolean(user.phoneVerified),
     accountStatus: user.accountStatus,
+    hasProfilePhoto: Boolean(user.profilePhoto?.key),
   };
 }
 
@@ -899,6 +900,14 @@ export function createAuthService({
     const updates = {
       ...(fields.firstName !== undefined ? { firstName: fields.firstName.trim() } : {}),
       ...(fields.lastName !== undefined ? { lastName: fields.lastName.trim() } : {}),
+      updatedAt: new Date().toISOString(),
+    };
+    return safeUser(await repository.updateUser(userId, updates));
+  }
+
+  async function updateProfilePhoto(repository, userId, profilePhoto) {
+    const updates = {
+      profilePhoto: profilePhoto || null,
       updatedAt: new Date().toISOString(),
     };
     return safeUser(await repository.updateUser(userId, updates));
