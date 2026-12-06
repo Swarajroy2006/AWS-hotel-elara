@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
+import { fetchWithDiagnostics as fetch, startTestServer } from './server-harness.js';
 
 const payload = {
   fullName: 'Claire Beaumont',
@@ -11,16 +12,13 @@ const payload = {
 };
 
 async function startApp(sendContactInquiry) {
-  const app = createApp({ sendContactInquiry });
-  const server = app.listen(0);
-  await new Promise((resolve) => server.once('listening', resolve));
-  return { server, url: `http://127.0.0.1:${server.address().port}/api/contact` };
+  return createApp({ sendContactInquiry });
 }
 
 test('contact endpoint delivers a validated inquiry and returns a generic success response', async (context) => {
   const calls = [];
-  const { server, url } = await startApp(async (input) => calls.push(input));
-  context.after(() => new Promise((resolve) => server.close(resolve)));
+  const { baseUrl } = await startTestServer(context, await startApp(async (input) => calls.push(input)));
+  const url = `${baseUrl}/api/contact`;
 
   const response = await fetch(url, {
     method: 'POST',
@@ -39,10 +37,10 @@ test('contact endpoint delivers a validated inquiry and returns a generic succes
 });
 
 test('contact endpoint hides provider delivery failures behind a generic response', async (context) => {
-  const { server, url } = await startApp(async () => {
+  const { baseUrl } = await startTestServer(context, await startApp(async () => {
     throw new Error('SMTP secret and provider details must not be exposed');
-  });
-  context.after(() => new Promise((resolve) => server.close(resolve)));
+  }));
+  const url = `${baseUrl}/api/contact`;
 
   const response = await fetch(url, {
     method: 'POST',
@@ -59,8 +57,8 @@ test('contact endpoint hides provider delivery failures behind a generic respons
 
 test('contact endpoint validates input and silently accepts honeypot submissions', async (context) => {
   const calls = [];
-  const { server, url } = await startApp(async (input) => calls.push(input));
-  context.after(() => new Promise((resolve) => server.close(resolve)));
+  const { baseUrl } = await startTestServer(context, await startApp(async (input) => calls.push(input)));
+  const url = `${baseUrl}/api/contact`;
 
   const invalid = await fetch(url, {
     method: 'POST',
