@@ -12,10 +12,11 @@ const INITIAL_FORM = {
   phone: '',
   topic: 'Suite Reservation Inquiry',
   message: '',
+  website: '',
 };
 
 /**
- * Contact Page (/contact) with accessible inquiry form prepared for Phase 2 backend,
+ * Contact Page (/contact) with an accessible concierge inquiry form,
  * property coordinates, concierge contacts, map placeholder, and social links.
  */
 function ContactPage() {
@@ -83,8 +84,19 @@ function ContactPage() {
               <div>
                 <h2 className="font-display text-2xl text-elara-dark">Send a Message</h2>
                 <p className="mt-1 text-sm text-elara-muted">
-                  This form validates your details but does not send messages yet. For a response, please call or email our concierge.
+                  Share a few details and our concierge team will reply shortly.
                 </p>
+              </div>
+
+              <div className="absolute -left-[9999px]" aria-hidden="true">
+                <label htmlFor="contact-website">Website</label>
+                <input
+                  id="contact-website"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={form.website}
+                  onChange={(e) => setForm({ ...form, website: e.target.value })}
+                />
               </div>
 
               <div className="grid gap-5 sm:grid-cols-2">
@@ -193,12 +205,13 @@ function ContactPage() {
               </div>
 
               <Button type="submit" variant="primary" size="lg" className="w-full sm:w-auto" disabled={submitting}>
-                {submitting ? 'Checking…' : 'Check inquiry details'}
+                {submitting ? 'Sending…' : 'Send inquiry'}
               </Button>
 
               {submissionStatus && (
                 <StatusBanner
                   title={submissionStatus.delivered ? 'Inquiry Sent' : 'Inquiry not sent'}
+                  variant={submissionStatus.delivered ? 'success' : 'error'}
                 >
                   {submissionStatus.message}
                 </StatusBanner>

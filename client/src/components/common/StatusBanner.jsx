@@ -9,11 +9,15 @@ export function StatusBanner({ title, children, variant = 'ivory', className = '
   const styles =
     variant === 'dark'
       ? 'border-elara-gold/35 bg-elara-forest/40 text-elara-ivory'
-      : 'border-elara-forest/20 bg-elara-cream/80 text-elara-charcoal';
+      : variant === 'success'
+        ? 'border-emerald-700/20 bg-emerald-50 text-emerald-950'
+        : variant === 'error'
+          ? 'border-red-700/20 bg-red-50 text-red-950'
+          : 'border-elara-forest/20 bg-elara-cream/80 text-elara-charcoal';
 
   return (
     <div
-      role="status"
+      role={variant === 'error' ? 'alert' : 'status'}
       className={cn(
         'flex items-start gap-3 rounded-sm border px-4 py-3 text-sm leading-relaxed',
         styles,

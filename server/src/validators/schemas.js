@@ -163,6 +163,22 @@ export const profileSchema = z
   })
   .strict();
 
+export const contactInquirySchema = z
+  .object({
+    fullName: z.string().trim().min(1).max(120),
+    email,
+    phone: z.string().trim().max(30).optional().default(''),
+    topic: z.enum([
+      'Suite Reservation Inquiry',
+      'Veranda Dining & Private Tables',
+      'Botanical Spa Appointments',
+      'Retreats & Atelier Gatherings',
+    ]),
+    message: z.string().trim().min(15).max(4000),
+    website: z.string().trim().max(200).optional().default(''),
+  })
+  .strict();
+
 export const roomSchema = z.object({
   roomId: z
     .string()

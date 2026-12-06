@@ -18,6 +18,8 @@ import roomRoutes from './routes/room-routes.js';
 import bookingRoutes from './routes/booking-routes.js';
 import adminRoutes from './routes/admin-routes.js';
 import assetRoutes from './routes/asset-routes.js';
+import contactRoutes from './routes/contact-routes.js';
+import { sendContactInquiry as defaultSendContactInquiry } from './services/email-service.js';
 import { AppError } from './utils/app-error.js';
 import { errorFields, logger, requestId } from './utils/logger.js';
 
@@ -26,6 +28,7 @@ export function createApp({
   authService = defaultAuthService,
   testOtpService = defaultTestOtpService,
   testEmailOtpService = defaultTestEmailOtpService,
+  sendContactInquiry = defaultSendContactInquiry,
 } = {}) {
   const app = express();
   app.disable('x-powered-by');
@@ -35,6 +38,7 @@ export function createApp({
   app.locals.authService = authService;
   app.locals.testOtpService = testOtpService;
   app.locals.testEmailOtpService = testEmailOtpService;
+  app.locals.sendContactInquiry = sendContactInquiry;
   app.locals.metrics = { requests: 0, errors: 0, byStatus: {}, totalLatencyMs: 0 };
 
   app.use((request, response, next) => {
@@ -111,6 +115,7 @@ export function createApp({
   app.use('/api/rooms', roomRoutes);
   app.use('/api/bookings', bookingRoutes);
   app.use('/api/assets', assetRoutes);
+  app.use('/api/contact', contactRoutes);
   app.use('/api/admin', adminRoutes);
 
   app.use((_request, _response, next) => {
