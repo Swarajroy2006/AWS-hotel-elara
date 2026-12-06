@@ -12,7 +12,7 @@ import {
 import {
   createBooking,
   retryBookingPayment,
-  simulateBookingPayment,
+  verifyBookingPayment,
 } from '../src/services/booking-payment-service.js';
 import { getNights } from '../src/utils/dates.js';
 
@@ -33,17 +33,78 @@ function request(roomId = 'elara-canopy-suite') {
   };
 }
 
+function createTestPaymentService() {
+  let orderNumber = 0;
+  const payments = new Map();
+  const orders = [];
+  return {
+    orders,
+    payments,
+    getCheckoutKeyId: () => 'rzp_test_public_key',
+    async createOrder(input) {
+      orderNumber += 1;
+      const order = {
+        id: `order_test_${orderNumber}`,
+        amount: input.amount,
+        currency: input.currency,
+        status: 'created',
+      };
+      orders.push({ ...input, order });
+      return order;
+    },
+    verifyCheckoutSignature(orderId, paymentId, signature) {
+      return signature === `signed:${orderId}:${paymentId}`;
+    },
+    async fetchPayment(paymentId) {
+      const payment = payments.get(paymentId);
+      if (!payment) throw new Error('Payment not found.');
+      return payment;
+    },
+  };
+}
+
 async function startBooking(repository, input = request(), options = {}) {
-  return createBooking(repository, input, options);
+  const paymentService = options.paymentService || createTestPaymentService();
+  const result = await createBooking(repository, input, { ...options, paymentService });
+  return { ...result, paymentService };
 }
 
-async function completeDemoPayment(repository, booking, outcome = 'success', options = {}) {
-  return simulateBookingPayment(repository, booking.bookingId, 'guest-sub-1', outcome, options);
+function paymentCallback(booking, paymentId, status = 'captured') {
+  return {
+    razorpay_order_id: booking.razorpayOrderId,
+    razorpay_payment_id: paymentId,
+    razorpay_signature: `signed:${booking.razorpayOrderId}:${paymentId}`,
+    status,
+  };
 }
 
-test('checkout snapshots the server rate and creates a pending booking without a payment provider', async () => {
+function addPayment(paymentService, booking, paymentId, status = 'captured') {
+  paymentService.payments.set(paymentId, {
+    id: paymentId,
+    order_id: booking.razorpayOrderId,
+    amount: booking.paymentAmount,
+    currency: booking.currency,
+    status,
+    captured: status === 'captured',
+    ...(status === 'failed' ? { error_code: 'CARD_DECLINED' } : {}),
+  });
+}
+
+async function captureBooking(repository, booking, paymentService, options = {}) {
+  const paymentId = options.paymentId || 'pay_test_1';
+  addPayment(paymentService, booking, paymentId, 'captured');
+  return verifyBookingPayment(
+    repository,
+    booking.bookingId,
+    'guest-sub-1',
+    paymentCallback(booking, paymentId),
+    { paymentService, ...options }
+  );
+}
+
+test('checkout snapshots the server rate and creates a pending booking with a paise order', async () => {
   const repository = new MemoryRepository();
-  const { booking, checkout } = await startBooking(repository);
+  const { booking, checkout, paymentService } = await startBooking(repository);
 
   assert.equal(booking.status, 'PENDING_PAYMENT');
   assert.equal(booking.paymentStatus, 'CREATED');
@@ -52,11 +113,11 @@ test('checkout snapshots the server rate and creates a pending booking without a
   assert.equal(booking.pricePerNight, 63226);
   assert.equal(booking.currency, 'INR');
   assert.equal(booking.nights.length, 2);
-  assert.ok(booking.paymentAttemptId);
   assert.equal(checkout.amount, booking.paymentAmount);
   assert.equal(checkout.currency, 'INR');
-  assert.equal(checkout.bookingId, booking.bookingId);
-  assert.equal('keyId' in checkout, false);
+  assert.equal(checkout.keyId, 'rzp_test_public_key');
+  assert.equal('key_secret' in checkout, false);
+  assert.equal(paymentService.orders[0].amount, booking.paymentAmount);
   assert.equal((await repository.getReservations(booking.roomId, booking.nights))[0].status, 'HELD');
 });
 
@@ -86,12 +147,20 @@ test('rooms without an explicit INR price are rejected instead of silently conve
   }
 });
 
-test('persistence failures leave no booking or room hold', async () => {
+test('order or persistence failures leave no booking or room hold', async () => {
   const repository = new MemoryRepository();
+  const failingGateway = createTestPaymentService();
+  failingGateway.createOrder = async () => {
+    throw new Error('Provider unavailable');
+  };
+  await assert.rejects(createBooking(repository, request(), { paymentService: failingGateway }));
+  assert.equal((await repository.listBookings({ userId: 'guest-sub-1' })).length, 0);
+
+  const paymentService = createTestPaymentService();
   repository.createPendingBooking = async () => {
     throw new Error('Persistence unavailable');
   };
-  await assert.rejects(createBooking(repository, request()));
+  await assert.rejects(createBooking(repository, request(), { paymentService }));
   assert.equal((await repository.getReservations('elara-canopy-suite', [
     ...getNights(request().checkIn, request().checkOut),
   ])).length, 0);
@@ -99,9 +168,10 @@ test('persistence failures leave no booking or room hold', async () => {
 
 test('concurrent attempts cannot hold the same room nights', async () => {
   const repository = new MemoryRepository();
+  const paymentService = createTestPaymentService();
   const results = await Promise.allSettled([
-    createBooking(repository, request()),
-    createBooking(repository, request()),
+    createBooking(repository, request(), { paymentService }),
+    createBooking(repository, request(), { paymentService }),
   ]);
 
   assert.equal(results.filter((result) => result.status === 'fulfilled').length, 1);
@@ -129,86 +199,139 @@ test('expired payment holds release all nights and allow another guest to book',
   assert.equal(replacement.booking.status, 'PENDING_PAYMENT');
 });
 
-test('a demo success cannot confirm a booking after its hold expires', async () => {
+test('payment verification confirms only a server-fetched captured payment and is idempotent', async () => {
   const repository = new MemoryRepository();
-  let timestamp = Date.now();
-  const { booking } = await startBooking(repository, request(), {
-    now: () => timestamp,
-    holdMinutes: 1,
-  });
-  timestamp += 61_000;
-
+  const { booking, paymentService } = await startBooking(repository);
+  addPayment(paymentService, booking, 'pay_authorized', 'authorized');
   await assert.rejects(
-    simulateBookingPayment(repository, booking.bookingId, 'guest-sub-1', 'success', {
-      now: () => timestamp,
-    }),
-    (error) => error.code === 'PAYMENT_HOLD_EXPIRED'
+    verifyBookingPayment(
+      repository,
+      booking.bookingId,
+      'guest-sub-1',
+      paymentCallback(booking, 'pay_authorized'),
+      { paymentService }
+    ),
+    (error) => error.code === 'PAYMENT_NOT_CAPTURED'
   );
-  assert.equal((await repository.getBooking(booking.bookingId)).status, 'EXPIRED');
-  assert.deepEqual(
-    (await repository.getReservations(booking.roomId, booking.nights)).map((item) => item.status),
-    ['RELEASED', 'RELEASED']
-  );
-});
+  assert.equal((await repository.getBooking(booking.bookingId)).status, 'PENDING_PAYMENT');
 
-test('a successful demo outcome confirms the active booking and is idempotent', async () => {
-  const repository = new MemoryRepository();
-  const { booking } = await startBooking(repository);
-  await assert.rejects(
-    simulateBookingPayment(repository, booking.bookingId, 'different-guest', 'success'),
-    (error) => error.status === 404 && error.code === 'BOOKING_NOT_FOUND'
-  );
-
-  const confirmed = await completeDemoPayment(repository, booking);
-  const repeated = await completeDemoPayment(repository, booking);
+  const confirmations = [];
+  const emailSender = async (message) => confirmations.push(message);
+  const confirmed = await captureBooking(repository, booking, paymentService, { emailSender });
+  const repeated = await captureBooking(repository, booking, paymentService, { emailSender });
 
   assert.equal(confirmed.status, 'CONFIRMED');
-  assert.equal(confirmed.paymentStatus, 'SIMULATED');
-  assert.equal(repeated.paymentAttemptId, booking.paymentAttemptId);
-  assert.equal(repeated.simulatedAt, confirmed.simulatedAt);
+  assert.equal(confirmed.paymentStatus, 'CAPTURED');
+  assert.equal(repeated.razorpayPaymentId, 'pay_test_1');
+  assert.equal(confirmations.length, 1);
   assert.deepEqual(
     (await repository.getReservations(booking.roomId, booking.nights)).map((item) => item.status),
     ['ACTIVE', 'ACTIVE']
   );
 });
 
-test('a simulated failure keeps the hold, requires a retry, and never confirms the booking', async () => {
+test('payment verification rejects an invalid signature and mismatched order', async () => {
   const repository = new MemoryRepository();
-  const { booking } = await startBooking(repository);
-  const failed = await completeDemoPayment(repository, booking, 'failure');
-  assert.equal(failed.status, 'PENDING_PAYMENT');
-  assert.equal(failed.paymentStatus, 'FAILED');
-  assert.deepEqual(
-    (await repository.getReservations(booking.roomId, booking.nights)).map((item) => item.status),
-    ['HELD', 'HELD']
+  const { booking, paymentService } = await startBooking(repository);
+  addPayment(paymentService, booking, 'pay_test_1');
+
+  await assert.rejects(
+    verifyBookingPayment(repository, booking.bookingId, 'guest-sub-1', {
+      ...paymentCallback(booking, 'pay_test_1'),
+      razorpay_signature: 'forged',
+    }, { paymentService }),
+    (error) => error.code === 'INVALID_PAYMENT_SIGNATURE'
   );
   await assert.rejects(
-    completeDemoPayment(repository, booking),
-    (error) => error.code === 'INVALID_BOOKING_TRANSITION'
+    verifyBookingPayment(repository, booking.bookingId, 'guest-sub-1', {
+      ...paymentCallback(booking, 'pay_test_1'),
+      razorpay_order_id: 'order_other',
+    }, { paymentService }),
+    (error) => error.code === 'PAYMENT_MISMATCH'
   );
-
-  const retried = await retryBookingPayment(repository, booking.bookingId, 'guest-sub-1');
-  assert.notEqual(retried.booking.paymentAttemptId, booking.paymentAttemptId);
-  assert.equal(retried.booking.paymentStatus, 'CREATED');
-  const confirmed = await completeDemoPayment(repository, retried.booking);
-  assert.equal(confirmed.status, 'CONFIRMED');
-  assert.equal(confirmed.paymentStatus, 'SIMULATED');
 });
 
-test('concurrent retries converge on one current payment attempt', async () => {
+test('payment verification rejects another guest and mismatched provider payment details', async () => {
   const repository = new MemoryRepository();
-  const { booking } = await startBooking(repository);
-  await completeDemoPayment(repository, booking, 'failure');
+  const { booking, paymentService } = await startBooking(repository);
+  addPayment(paymentService, booking, 'pay_test_1');
+  const callback = paymentCallback(booking, 'pay_test_1');
+
+  await assert.rejects(
+    verifyBookingPayment(repository, booking.bookingId, 'different-guest', callback, { paymentService }),
+    (error) => error.status === 404 && error.code === 'BOOKING_NOT_FOUND'
+  );
+
+  const payment = paymentService.payments.get('pay_test_1');
+  payment.amount += 100;
+  await assert.rejects(
+    verifyBookingPayment(repository, booking.bookingId, 'guest-sub-1', callback, { paymentService }),
+    (error) => error.code === 'PAYMENT_MISMATCH'
+  );
+
+  payment.amount = booking.paymentAmount;
+  paymentService.payments.set('pay_test_2', { ...payment, id: 'pay_test_3' });
+  await assert.rejects(
+    verifyBookingPayment(
+      repository,
+      booking.bookingId,
+      'guest-sub-1',
+      paymentCallback(booking, 'pay_test_2'),
+      { paymentService }
+    ),
+    (error) => error.code === 'PAYMENT_MISMATCH'
+  );
+});
+
+test('failed payments can be retried with a new current order while old orders are rejected', async () => {
+  const repository = new MemoryRepository();
+  const { booking, paymentService } = await startBooking(repository);
+  addPayment(paymentService, booking, 'pay_failed', 'failed');
+
+  await assert.rejects(
+    verifyBookingPayment(
+      repository,
+      booking.bookingId,
+      'guest-sub-1',
+      paymentCallback(booking, 'pay_failed'),
+      { paymentService }
+    ),
+    (error) => error.code === 'PAYMENT_NOT_CAPTURED'
+  );
+  assert.equal((await repository.getBooking(booking.bookingId)).paymentStatus, 'FAILED');
+
+  const retried = await retryBookingPayment(repository, booking.bookingId, 'guest-sub-1', { paymentService });
+  assert.notEqual(retried.booking.razorpayOrderId, booking.razorpayOrderId);
+  assert.equal(retried.booking.paymentStatus, 'CREATED');
+  await assert.rejects(
+    verifyBookingPayment(repository, booking.bookingId, 'guest-sub-1', {
+      razorpay_order_id: booking.razorpayOrderId,
+      razorpay_payment_id: 'pay_failed',
+      razorpay_signature: `signed:${booking.razorpayOrderId}:pay_failed`,
+    }, { paymentService }),
+    (error) => error.code === 'PAYMENT_MISMATCH'
+  );
+});
+
+test('concurrent retries converge on one current payment order', async () => {
+  const repository = new MemoryRepository();
+  const { booking, paymentService } = await startBooking(repository);
+  await repository.markPaymentFailed(booking.bookingId, {
+    orderId: booking.razorpayOrderId,
+    paymentId: 'pay_failed',
+    failureCode: 'CARD_DECLINED',
+    nowEpoch: Math.floor(Date.now() / 1000),
+  });
 
   const retries = await Promise.all([
-    retryBookingPayment(repository, booking.bookingId, 'guest-sub-1'),
-    retryBookingPayment(repository, booking.bookingId, 'guest-sub-1'),
+    retryBookingPayment(repository, booking.bookingId, 'guest-sub-1', { paymentService }),
+    retryBookingPayment(repository, booking.bookingId, 'guest-sub-1', { paymentService }),
   ]);
   const current = await repository.getBooking(booking.bookingId);
 
-  assert.notEqual(current.paymentAttemptId, booking.paymentAttemptId);
-  assert.equal(retries[0].booking.paymentAttemptId, current.paymentAttemptId);
-  assert.equal(retries[1].booking.paymentAttemptId, current.paymentAttemptId);
+  assert.notEqual(current.razorpayOrderId, booking.razorpayOrderId);
+  assert.equal(retries[0].booking.razorpayOrderId, current.razorpayOrderId);
+  assert.equal(retries[1].booking.razorpayOrderId, current.razorpayOrderId);
 });
 
 test('cancellation is idempotent and releases a pending room hold', async () => {
@@ -237,8 +360,8 @@ test('guest booking reads hide records owned by another guest', async () => {
 
 test('archiving a room preserves existing confirmed reservation history', async () => {
   const repository = new MemoryRepository();
-  const { booking } = await startBooking(repository);
-  await completeDemoPayment(repository, booking);
+  const { booking, paymentService } = await startBooking(repository);
+  await captureBooking(repository, booking, paymentService);
 
   await archiveRoom(repository, booking.roomId);
 
@@ -273,8 +396,8 @@ test('admin can cancel pending payments but cannot complete unpaid bookings', as
 
 test('admin booking management completes only a confirmed checked-out stay', async () => {
   const repository = new MemoryRepository();
-  const { booking } = await startBooking(repository);
-  await completeDemoPayment(repository, booking);
+  const { booking, paymentService } = await startBooking(repository);
+  await captureBooking(repository, booking, paymentService);
   await assert.rejects(
     updateAdminBooking(repository, booking.bookingId, 'COMPLETED'),
     (error) => error.code === 'STAY_NOT_COMPLETED'
@@ -305,13 +428,16 @@ test('date validation rejects past check-in and stays over the transaction limit
   );
 });
 
-test('unsupported demo outcomes are rejected without changing the pending booking', async () => {
+test('booking confirmation email is sent only after payment verification', async () => {
   const repository = new MemoryRepository();
-  const { booking } = await startBooking(repository);
+  const messages = [];
+  const { booking, paymentService } = await startBooking(repository);
+  assert.equal(messages.length, 0);
 
-  await assert.rejects(
-    simulateBookingPayment(repository, booking.bookingId, 'guest-sub-1', 'captured'),
-    (error) => error.code === 'INVALID_PAYMENT_OUTCOME'
-  );
-  assert.equal((await repository.getBooking(booking.bookingId)).status, 'PENDING_PAYMENT');
+  const confirmed = await captureBooking(repository, booking, paymentService, {
+    emailSender: async (message) => messages.push(message),
+  });
+  assert.equal(confirmed.status, 'CONFIRMED');
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0].booking.bookingId, booking.bookingId);
 });

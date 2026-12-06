@@ -49,7 +49,8 @@ test("health and public room endpoints return live in-memory repository data", a
     ["DELETE", "/admin/rooms/test-room/images"],
     ["GET", "/admin/bookings"],
     ["PATCH", "/admin/bookings/test-booking/status"],
-    ["POST", "/bookings/test-booking/simulate-payment"],
+    ["POST", "/admin/test-payments/order"],
+    ["POST", "/admin/test-payments/verify"],
   ];
 
   for (const [method, path] of adminEndpoints) {
