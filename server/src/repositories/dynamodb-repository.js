@@ -12,6 +12,11 @@ import { DescribeTableCommand } from '@aws-sdk/client-dynamodb';
 import { environment } from '../config/environment.js';
 import { dynamoDocumentClient } from '../config/aws.config.js';
 import { AppError } from '../utils/app-error.js';
+import {
+  compareAdminBookings,
+  matchesAdminBookingFilters,
+} from '../utils/admin-booking-query.js';
+import { decodeCursor, encodeCursor } from '../utils/pagination.js';
 
 const tableName = environment.dynamodb.tableName;
 const roomsIndex = environment.dynamodb.roomsIndex;
@@ -626,6 +631,273 @@ export class DynamoRepository {
     return result.slice(0, limit);
   }
 
+  async listAdminBookings({
+    filters = {},
+    sortBy = 'createdAt',
+    sortDirection = 'desc',
+    limit = 25,
+    cursor,
+  } = {}) {
+    const decoded = cursor ? decodeCursor(cursor) : null;
+    if (decoded && (decoded.sortBy !== sortBy || decoded.sortDirection !== sortDirection)) {
+      throw new AppError(400, 'Pagination cursor does not match the current sort.', 'PAGINATION_CURSOR_INVALID');
+    }
+    const offset = decoded?.offset ?? 0;
+    if (!Number.isInteger(offset) || offset < 0) {
+      throw new AppError(400, 'Invalid pagination cursor.', 'PAGINATION_CURSOR_INVALID');
+    }
+
+    const useGuestIndex = Boolean(filters.userId);
+    const pkName = useGuestIndex ? 'GSI1PK' : 'GSI2PK';
+    const skName = useGuestIndex ? 'GSI1SK' : 'GSI2SK';
+    const pkValue = useGuestIndex ? `USER#${filters.userId}` : 'BOOKINGS';
+    const indexName = useGuestIndex ? guestBookingsIndex : adminBookingsIndex;
+
+    let keyCondition = `${pkName} = :pk`;
+    const exprValues = { ':pk': pkValue };
+    if (filters.createdFrom && filters.createdTo) {
+      keyCondition += ` AND ${skName} BETWEEN :createdFrom AND :createdTo`;
+      exprValues[':createdFrom'] = filters.createdFrom;
+      exprValues[':createdTo'] = `${filters.createdTo}~`;
+    } else if (filters.createdFrom) {
+      keyCondition += ` AND ${skName} >= :createdFrom`;
+      exprValues[':createdFrom'] = filters.createdFrom;
+    } else if (filters.createdTo) {
+      keyCondition += ` AND ${skName} <= :createdTo`;
+      exprValues[':createdTo'] = `${filters.createdTo}~`;
+    }
+
+    const hasSecondaryFilters = Boolean(
+      filters.status ||
+        filters.paymentStatus ||
+        filters.roomId ||
+        filters.checkInFrom ||
+        filters.checkInTo ||
+        filters.checkOutFrom ||
+        filters.checkOutTo ||
+        filters.search
+    );
+
+    if (sortBy === 'createdAt' && !hasSecondaryFilters) {
+      const result = await dynamoDocumentClient.send(
+        new QueryCommand({
+          TableName: tableName,
+          IndexName: indexName,
+          KeyConditionExpression: keyCondition,
+          ExpressionAttributeValues: exprValues,
+          ScanIndexForward: sortDirection === 'asc',
+          Limit: limit,
+          ...(decoded?.ddbKey ? { ExclusiveStartKey: decoded.ddbKey } : {}),
+        })
+      );
+      const hasNextPage = Boolean(result.LastEvaluatedKey);
+      return {
+        bookings: result.Items || [],
+        page: {
+          limit,
+          hasNextPage,
+          nextCursor: hasNextPage
+            ? encodeCursor({ sortBy, sortDirection, ddbKey: result.LastEvaluatedKey })
+            : null,
+          sortBy,
+          sortDirection,
+        },
+      };
+    }
+
+    const maxPagesPerWindow = 10;
+    const windowKey = decoded?.windowKey;
+    let ExclusiveStartKey = windowKey;
+    const collected = [];
+    let pages = 0;
+    do {
+      const result = await dynamoDocumentClient.send(
+        new QueryCommand({
+          TableName: tableName,
+          IndexName: indexName,
+          KeyConditionExpression: keyCondition,
+          ExpressionAttributeValues: exprValues,
+          ScanIndexForward: sortBy === 'createdAt' ? sortDirection === 'asc' : false,
+          Limit: pageSize,
+          ...(ExclusiveStartKey ? { ExclusiveStartKey } : {}),
+        })
+      );
+      for (const item of result.Items || []) {
+        if (matchesAdminBookingFilters(item, filters)) {
+          collected.push(item);
+        }
+      }
+      ExclusiveStartKey = result.LastEvaluatedKey;
+      pages += 1;
+      if (sortBy === 'createdAt' && collected.length >= offset + limit) {
+        break;
+      }
+    } while (ExclusiveStartKey && pages < maxPagesPerWindow);
+
+    if (sortBy !== 'createdAt') {
+      collected.sort((a, b) => compareAdminBookings(a, b, sortBy, sortDirection));
+    }
+
+    const bookings = collected.slice(offset, offset + limit);
+    let nextCursor = null;
+    if (offset + limit < collected.length) {
+      nextCursor = encodeCursor({ sortBy, sortDirection, windowKey, offset: offset + limit });
+    } else if (ExclusiveStartKey) {
+      nextCursor = encodeCursor({
+        sortBy,
+        sortDirection,
+        windowKey: ExclusiveStartKey,
+        offset: 0,
+      });
+    }
+
+    return {
+      bookings,
+      page: {
+        limit,
+        hasNextPage: Boolean(nextCursor),
+        nextCursor,
+        sortBy,
+        sortDirection,
+      },
+    };
+  }
+
+  async listBookingsWindow({ maxItems = 1000 } = {}) {
+    const items = [];
+    let ExclusiveStartKey;
+    do {
+      const remaining = maxItems - items.length;
+      if (remaining <= 0) break;
+      const result = await dynamoDocumentClient.send(
+        new QueryCommand({
+          TableName: tableName,
+          IndexName: adminBookingsIndex,
+          KeyConditionExpression: 'GSI2PK = :bookings',
+          ExpressionAttributeValues: { ':bookings': 'BOOKINGS' },
+          ScanIndexForward: false,
+          Limit: Math.min(pageSize, remaining),
+          ...(ExclusiveStartKey ? { ExclusiveStartKey } : {}),
+        })
+      );
+      items.push(...(result.Items || []));
+      ExclusiveStartKey = result.LastEvaluatedKey;
+    } while (ExclusiveStartKey && items.length < maxItems);
+    return items;
+  }
+
+  async appendAuditLog(entry) {
+    const item = {
+      ...entry,
+      PK: `AUDIT#${entry.entityType}#${entry.entityId}`,
+      SK: `${entry.createdAt}#${entry.auditId}`,
+      GSI2PK: 'AUDIT_LOGS',
+      GSI2SK: `${entry.createdAt}#${entry.auditId}`,
+      ...(entry.actorUserId
+        ? {
+            GSI3PK: `AUDIT_ACTOR#${entry.actorUserId}`,
+            GSI3SK: `${entry.createdAt}#${entry.auditId}`,
+          }
+        : {}),
+    };
+    await dynamoDocumentClient.send(
+      new PutCommand({
+        TableName: tableName,
+        Item: item,
+        ConditionExpression: 'attribute_not_exists(PK) OR attribute_not_exists(SK)',
+      })
+    );
+    return entry;
+  }
+
+  async listAuditLogs({ entityType, entityId, actorUserId, action, from, to, limit = 50, cursor } = {}) {
+    const decoded = cursor ? decodeCursor(cursor) : null;
+    const offset = decoded?.offset ?? 0;
+    if (!Number.isInteger(offset) || offset < 0) {
+      throw new AppError(400, 'Invalid pagination cursor.', 'PAGINATION_CURSOR_INVALID');
+    }
+
+    let queryParams;
+    let skAttr = 'GSI2SK';
+    if (entityType && entityId) {
+      skAttr = 'SK';
+      queryParams = {
+        TableName: tableName,
+        KeyConditionExpression: 'PK = :pk',
+        ExpressionAttributeValues: { ':pk': `AUDIT#${entityType}#${entityId}` },
+      };
+    } else if (actorUserId) {
+      skAttr = 'GSI3SK';
+      queryParams = {
+        TableName: tableName,
+        IndexName: environment.dynamodb.paymentOrdersIndex || 'GSI3',
+        KeyConditionExpression: 'GSI3PK = :pk',
+        ExpressionAttributeValues: { ':pk': `AUDIT_ACTOR#${actorUserId}` },
+      };
+    } else {
+      queryParams = {
+        TableName: tableName,
+        IndexName: adminBookingsIndex,
+        KeyConditionExpression: 'GSI2PK = :pk',
+        ExpressionAttributeValues: { ':pk': 'AUDIT_LOGS' },
+      };
+    }
+
+    if (from && to) {
+      queryParams.KeyConditionExpression += ` AND ${skAttr} BETWEEN :from AND :to`;
+      queryParams.ExpressionAttributeValues[':from'] = from;
+      queryParams.ExpressionAttributeValues[':to'] = `${to}~`;
+    } else if (from) {
+      queryParams.KeyConditionExpression += ` AND ${skAttr} >= :from`;
+      queryParams.ExpressionAttributeValues[':from'] = from;
+    } else if (to) {
+      queryParams.KeyConditionExpression += ` AND ${skAttr} <= :to`;
+      queryParams.ExpressionAttributeValues[':to'] = `${to}~`;
+    }
+
+    const maxPagesPerWindow = 10;
+    const windowKey = decoded?.windowKey;
+    let ExclusiveStartKey = windowKey;
+    const collected = [];
+    let pages = 0;
+    do {
+      const result = await dynamoDocumentClient.send(
+        new QueryCommand({
+          ...queryParams,
+          ScanIndexForward: false,
+          Limit: pageSize,
+          ...(ExclusiveStartKey ? { ExclusiveStartKey } : {}),
+        })
+      );
+      for (const item of result.Items || []) {
+        if (entityType && item.entityType !== entityType) continue;
+        if (entityId && item.entityId !== entityId) continue;
+        if (action && item.action !== action) continue;
+        collected.push(item);
+      }
+      ExclusiveStartKey = result.LastEvaluatedKey;
+      pages += 1;
+      if (collected.length >= offset + limit) break;
+    } while (ExclusiveStartKey && pages < maxPagesPerWindow);
+
+    const logs = collected.slice(offset, offset + limit);
+    let nextCursor = null;
+    if (offset + limit < collected.length) {
+      nextCursor = encodeCursor({ windowKey, offset: offset + limit });
+    } else if (ExclusiveStartKey) {
+      nextCursor = encodeCursor({ windowKey: ExclusiveStartKey, offset: 0 });
+    }
+
+    return {
+      logs,
+      page: {
+        limit,
+        hasNextPage: Boolean(nextCursor),
+        nextCursor,
+      },
+    };
+  }
+
   async cancelBooking(bookingId, nights, expectedStatus = 'CONFIRMED') {
     const now = new Date().toISOString();
     const expectedReservationStatus = expectedStatus === 'PENDING_PAYMENT' ? 'HELD' : 'ACTIVE';
@@ -699,6 +971,261 @@ export class DynamoRepository {
     return result.Attributes;
   }
 
+  async transitionBookingStatus(bookingId, { expectedStatus, expectedUpdatedAt, nextStatus, patch = {} }) {
+    const now = patch.updatedAt || new Date().toISOString();
+    const updateFields = { ...patch, updatedAt: now };
+    const exprNames = { '#status': 'status' };
+    const exprValues = {
+      ':nextStatus': nextStatus,
+      ':expectedStatus': expectedStatus,
+    };
+    const setClauses = ['#status = :nextStatus'];
+    let idx = 0;
+    for (const [key, value] of Object.entries(updateFields)) {
+      if (key === 'status') continue;
+      idx += 1;
+      const nameAlias = `#f${idx}`;
+      const valueAlias = `:v${idx}`;
+      exprNames[nameAlias] = key;
+      exprValues[valueAlias] = value;
+      setClauses.push(`${nameAlias} = ${valueAlias}`);
+    }
+    let condition = '#status = :expectedStatus';
+    if (expectedUpdatedAt) {
+      condition += ' AND updatedAt = :expectedUpdatedAt';
+      exprValues[':expectedUpdatedAt'] = expectedUpdatedAt;
+    }
+
+    try {
+      const result = await dynamoDocumentClient.send(
+        new UpdateCommand({
+          TableName: tableName,
+          Key: { PK: `BOOKING#${bookingId}`, SK: 'META' },
+          UpdateExpression: `SET ${setClauses.join(', ')}`,
+          ConditionExpression: condition,
+          ExpressionAttributeNames: exprNames,
+          ExpressionAttributeValues: exprValues,
+          ReturnValues: 'ALL_NEW',
+        })
+      );
+      return result.Attributes;
+    } catch (error) {
+      if (isConditionalFailure(error)) {
+        throw new AppError(409, 'The booking changed and could not be updated. Reload and try again.', 'BOOKING_CONFLICT');
+      }
+      throw error;
+    }
+  }
+
+  async cancelAdminBooking(bookingId, { expectedStatus, expectedUpdatedAt, nightsToRelease = [], cancellation }) {
+    const now = cancellation?.at || new Date().toISOString();
+    const expectedReservationStatus = expectedStatus === 'PENDING_PAYMENT' ? 'HELD' : 'ACTIVE';
+    const conditionParts = ['#status = :expectedStatus'];
+    const exprValues = {
+      ':cancelled': 'CANCELLED',
+      ':expectedStatus': expectedStatus,
+      ':cancellation': cancellation,
+      ':now': now,
+    };
+    if (expectedUpdatedAt) {
+      conditionParts.push('updatedAt = :expectedUpdatedAt');
+      exprValues[':expectedUpdatedAt'] = expectedUpdatedAt;
+    }
+
+    const TransactItems = [
+      {
+        Update: {
+          TableName: tableName,
+          Key: { PK: `BOOKING#${bookingId}`, SK: 'META' },
+          UpdateExpression: 'SET #status = :cancelled, cancellation = :cancellation, updatedAt = :now',
+          ConditionExpression: conditionParts.join(' AND '),
+          ExpressionAttributeNames: { '#status': 'status' },
+          ExpressionAttributeValues: exprValues,
+        },
+      },
+      ...nightsToRelease.map((night) => ({
+        Update: {
+          TableName: tableName,
+          Key: {
+            PK: `ROOM#${night.roomId}`,
+            SK: `NIGHT#${night.date}`,
+          },
+          UpdateExpression: 'SET #status = :released, updatedAt = :now REMOVE holdExpiresAtEpoch, ttl',
+          ConditionExpression: '#status = :expected AND bookingId = :bookingId',
+          ExpressionAttributeNames: { '#status': 'status' },
+          ExpressionAttributeValues: {
+            ':released': 'RELEASED',
+            ':expected': expectedReservationStatus,
+            ':bookingId': bookingId,
+            ':now': now,
+          },
+        },
+      })),
+    ];
+    try {
+      await dynamoDocumentClient.send(new TransactWriteCommand({ TransactItems }));
+    } catch (error) {
+      if (isConditionalFailure(error)) {
+        throw new AppError(409, 'The booking changed and could not be cancelled. Reload and try again.', 'BOOKING_CONFLICT');
+      }
+      throw error;
+    }
+    return this.getBooking(bookingId);
+  }
+
+  async beginRefund(bookingId, { expectedUpdatedAt, idempotencyKey, amountPaise, reason, actorUserId, requestedAt }) {
+    const current = await this.getBooking(bookingId);
+    if (!current) throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
+    const existingHistory = current.refund?.history || [];
+    if (existingHistory.some((item) => item.idempotencyKey === idempotencyKey && item.status === 'PROCESSED')) {
+      return { alreadyProcessed: true, booking: current };
+    }
+    const nextStatus = current.status === 'CANCELLED' ? 'CANCELLED' : 'REFUND_PENDING';
+    const refundPending = {
+      idempotencyKey,
+      amountPaise,
+      reason,
+      actorUserId,
+      requestedAt,
+      previousStatus: current.status,
+      previousPaymentStatus: current.paymentStatus,
+    };
+    try {
+      const result = await dynamoDocumentClient.send(
+        new UpdateCommand({
+          TableName: tableName,
+          Key: { PK: `BOOKING#${bookingId}`, SK: 'META' },
+          UpdateExpression:
+            'SET #status = :nextStatus, paymentStatus = :refundPendingStatus, refundPending = :refundPending, updatedAt = :now',
+          ConditionExpression:
+            'attribute_exists(PK) AND paymentStatus <> :refundPendingStatus' +
+            (expectedUpdatedAt ? ' AND updatedAt = :expectedUpdatedAt' : ''),
+          ExpressionAttributeNames: { '#status': 'status' },
+          ExpressionAttributeValues: {
+            ':nextStatus': nextStatus,
+            ':refundPendingStatus': 'REFUND_PENDING',
+            ':refundPending': refundPending,
+            ':now': requestedAt,
+            ...(expectedUpdatedAt ? { ':expectedUpdatedAt': expectedUpdatedAt } : {}),
+          },
+          ReturnValues: 'ALL_NEW',
+        })
+      );
+      return { alreadyProcessed: false, booking: result.Attributes };
+    } catch (error) {
+      if (isConditionalFailure(error)) {
+        throw new AppError(409, 'The booking changed or a refund is already in progress.', 'BOOKING_CONFLICT');
+      }
+      throw error;
+    }
+  }
+
+  async completeRefund(
+    bookingId,
+    {
+      idempotencyKey,
+      providerRefundId,
+      provider,
+      amountPaise,
+      totalRefundedPaise,
+      nextStatus,
+      nextPaymentStatus,
+      reason,
+      actorUserId,
+      processedAt,
+    }
+  ) {
+    const current = await this.getBooking(bookingId);
+    if (!current) throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
+    const prevRefund = current.refund || { totalRefundedPaise: 0, history: [] };
+    const refund = {
+      latestRefundId: providerRefundId,
+      latestAmountPaise: amountPaise,
+      totalRefundedPaise,
+      status: nextPaymentStatus,
+      reason,
+      actorUserId,
+      processedAt,
+      history: [
+        ...(prevRefund.history || []),
+        {
+          idempotencyKey,
+          providerRefundId,
+          provider,
+          amountPaise,
+          status: 'PROCESSED',
+          reason,
+          actorUserId,
+          processedAt,
+        },
+      ],
+    };
+    const result = await dynamoDocumentClient.send(
+      new UpdateCommand({
+        TableName: tableName,
+        Key: { PK: `BOOKING#${bookingId}`, SK: 'META' },
+        UpdateExpression:
+          'SET #status = :nextStatus, paymentStatus = :nextPaymentStatus, refund = :refund, updatedAt = :now REMOVE refundPending',
+        ConditionExpression: 'paymentStatus = :refundPendingStatus',
+        ExpressionAttributeNames: { '#status': 'status' },
+        ExpressionAttributeValues: {
+          ':nextStatus': nextStatus,
+          ':nextPaymentStatus': nextPaymentStatus,
+          ':refund': refund,
+          ':now': processedAt,
+          ':refundPendingStatus': 'REFUND_PENDING',
+        },
+        ReturnValues: 'ALL_NEW',
+      })
+    );
+    return result.Attributes;
+  }
+
+  async failRefund(
+    bookingId,
+    { idempotencyKey, failureCode, failureMessage, restoreStatus, restorePaymentStatus, failedAt }
+  ) {
+    const current = await this.getBooking(bookingId);
+    if (!current) throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
+    const prevRefund = current.refund || { totalRefundedPaise: 0, history: [] };
+    const refund = {
+      ...prevRefund,
+      lastFailure: {
+        idempotencyKey,
+        code: failureCode || 'REFUND_PROVIDER_FAILED',
+        message: failureMessage || 'Refund provider failed.',
+        failedAt,
+      },
+      history: [
+        ...(prevRefund.history || []),
+        {
+          idempotencyKey,
+          status: 'FAILED',
+          failureCode: failureCode || 'REFUND_PROVIDER_FAILED',
+          failureMessage: failureMessage || 'Refund provider failed.',
+          failedAt,
+        },
+      ],
+    };
+    const result = await dynamoDocumentClient.send(
+      new UpdateCommand({
+        TableName: tableName,
+        Key: { PK: `BOOKING#${bookingId}`, SK: 'META' },
+        UpdateExpression:
+          'SET #status = :restoreStatus, paymentStatus = :restorePaymentStatus, refund = :refund, updatedAt = :now REMOVE refundPending',
+        ExpressionAttributeNames: { '#status': 'status' },
+        ExpressionAttributeValues: {
+          ':restoreStatus': restoreStatus,
+          ':restorePaymentStatus': restorePaymentStatus,
+          ':refund': refund,
+          ':now': failedAt,
+        },
+        ReturnValues: 'ALL_NEW',
+      })
+    );
+    return result.Attributes;
+  }
+
   async createUser(user) {
     const emailKey = user.normalizedEmail
       ? `UNIQUE#EMAIL#${contactHash(user.normalizedEmail)}`
@@ -728,7 +1255,13 @@ export class DynamoRepository {
       {
         Put: {
           TableName: tableName,
-          Item: { ...user, PK: `USER#${user.userId}`, SK: 'META' },
+          Item: {
+            ...user,
+            PK: `USER#${user.userId}`,
+            SK: 'META',
+            GSI2PK: 'USERS',
+            GSI2SK: `${user.createdAt || new Date().toISOString()}#${user.userId}`,
+          },
           ConditionExpression: 'attribute_not_exists(PK)',
         },
       },
@@ -1387,6 +1920,111 @@ export class DynamoRepository {
       throw error;
     }
     return this.getUserById(userId);
+  }
+
+  async setUserAccountStatus(userId, accountStatus, expectedUpdatedAt) {
+    try {
+      const result = await dynamoDocumentClient.send(
+        new UpdateCommand({
+          TableName: tableName,
+          Key: { PK: `USER#${userId}`, SK: 'META' },
+          UpdateExpression:
+            'SET accountStatus = :status, updatedAt = :now, authVersion = if_not_exists(authVersion, :zero) + :one',
+          ConditionExpression:
+            'attribute_exists(PK)' + (expectedUpdatedAt ? ' AND updatedAt = :expectedUpdatedAt' : ''),
+          ExpressionAttributeValues: {
+            ':status': accountStatus,
+            ':now': new Date().toISOString(),
+            ':zero': 0,
+            ':one': 1,
+            ...(expectedUpdatedAt ? { ':expectedUpdatedAt': expectedUpdatedAt } : {}),
+          },
+          ReturnValues: 'ALL_NEW',
+        })
+      );
+      return result.Attributes;
+    } catch (error) {
+      if (isConditionalFailure(error)) {
+        throw new AppError(409, 'The user account changed. Reload and try again.', 'USER_CONFLICT');
+      }
+      throw error;
+    }
+  }
+
+  async listGuests({ search, role, accountStatus, sortBy = 'createdAt', sortDirection = 'desc', limit = 25, cursor } = {}) {
+    const decoded = cursor ? decodeCursor(cursor) : null;
+    if (decoded && (decoded.sortBy !== sortBy || decoded.sortDirection !== sortDirection)) {
+      throw new AppError(400, 'Pagination cursor does not match the current sort.', 'PAGINATION_CURSOR_INVALID');
+    }
+    const offset = decoded?.offset ?? 0;
+    if (!Number.isInteger(offset) || offset < 0) {
+      throw new AppError(400, 'Invalid pagination cursor.', 'PAGINATION_CURSOR_INVALID');
+    }
+
+    const needle = search ? search.toLowerCase() : '';
+    const maxPagesPerWindow = 10;
+    const windowKey = decoded?.windowKey;
+    let ExclusiveStartKey = windowKey;
+    const collected = [];
+    let pages = 0;
+
+    do {
+      const result = await dynamoDocumentClient.send(
+        new QueryCommand({
+          TableName: tableName,
+          IndexName: adminBookingsIndex,
+          KeyConditionExpression: 'GSI2PK = :users',
+          ExpressionAttributeValues: { ':users': 'USERS' },
+          ScanIndexForward: sortBy === 'createdAt' ? sortDirection === 'asc' : false,
+          Limit: pageSize,
+          ...(ExclusiveStartKey ? { ExclusiveStartKey } : {}),
+        })
+      );
+      for (const user of result.Items || []) {
+        if (role && user.role !== role) continue;
+        if (accountStatus && user.accountStatus !== accountStatus) continue;
+        if (needle) {
+          const fullName = [user.firstName, user.lastName].filter(Boolean).join(' ');
+          const haystack = [user.userId, fullName, user.email, user.phoneNumber]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase();
+          if (!haystack.includes(needle)) continue;
+        }
+        collected.push(user);
+      }
+      ExclusiveStartKey = result.LastEvaluatedKey;
+      pages += 1;
+      if (sortBy === 'createdAt' && collected.length >= offset + limit) break;
+    } while (ExclusiveStartKey && pages < maxPagesPerWindow);
+
+    if (sortBy !== 'createdAt') {
+      collected.sort((a, b) => {
+        let cmp;
+        if (sortBy === 'name') {
+          const aName = [a.firstName, a.lastName].filter(Boolean).join(' ').toLowerCase();
+          const bName = [b.firstName, b.lastName].filter(Boolean).join(' ').toLowerCase();
+          cmp = aName.localeCompare(bName);
+        } else {
+          cmp = (a.email || '').toLowerCase().localeCompare((b.email || '').toLowerCase());
+        }
+        if (cmp === 0) cmp = String(a.userId).localeCompare(String(b.userId));
+        return sortDirection === 'desc' ? -cmp : cmp;
+      });
+    }
+
+    const guests = collected.slice(offset, offset + limit);
+    let nextCursor = null;
+    if (offset + limit < collected.length) {
+      nextCursor = encodeCursor({ sortBy, sortDirection, windowKey, offset: offset + limit });
+    } else if (ExclusiveStartKey) {
+      nextCursor = encodeCursor({ sortBy, sortDirection, windowKey: ExclusiveStartKey, offset: 0 });
+    }
+
+    return {
+      guests,
+      page: { limit, hasNextPage: Boolean(nextCursor), nextCursor, sortBy, sortDirection },
+    };
   }
 
   async setUserRole(userId, role, expectedRole) {

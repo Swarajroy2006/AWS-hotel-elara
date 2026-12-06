@@ -7,15 +7,47 @@ import {
   addRoomImage,
   archiveRoom,
   createRoom,
-  getDashboardStats,
   getRoom,
-  listBookings,
   removeRoomImage,
   setRoomStatus,
   updateAdminBooking,
   updateRoom,
 } from "../services/hotel-service.js";
 import {
+  getAdminAvailabilityCalendar,
+  getAdminRevenueReport,
+  getExpandedDashboardStats,
+} from "../services/admin-analytics-service.js";
+import {
+  cancelAdminBookingService,
+  checkInAdminBooking,
+  checkOutAdminBooking,
+  getAdminBookingDetail,
+  listAdminBookingsService,
+  processBookingRefund,
+} from "../services/admin-booking-service.js";
+import {
+  getAdminGuestDetail,
+  listAdminGuests,
+  updateAdminGuestStatus,
+} from "../services/admin-guest-service.js";
+import {
+  auditContextFromRequest,
+  recordAuditEvent,
+} from "../services/audit-service.js";
+import {
+  adminAvailabilityQuerySchema,
+  adminBookingListQuerySchema,
+  adminCancelBookingSchema,
+  adminCheckInSchema,
+  adminCheckOutSchema,
+  adminDashboardQuerySchema,
+  adminGuestListQuerySchema,
+  adminGuestStatusSchema,
+  adminRefundSchema,
+  adminRevenueReportQuerySchema,
+  auditLogListQuerySchema,
+  bookingIdSchema,
   adminTestPaymentOrderSchema,
   adminBookingListQuerySchema,
   paymentVerificationSchema,
@@ -100,12 +132,21 @@ router.post(
 router.patch(
   "/users/:userId/role",
   asyncHandler(async (request, response) => {
+    const targetUserId = userIdSchema.parse(request.params.userId);
+    const { role } = userRoleSchema.parse(request.body);
     const profile = await request.app.locals.authService.setUserRole(
       request.app.locals.authRepository,
       request.user.userId,
-      userIdSchema.parse(request.params.userId),
-      userRoleSchema.parse(request.body).role,
+      targetUserId,
+      role,
     );
+    await recordAuditEvent(request.app.locals.repository, {
+      ...auditContextFromRequest(request),
+      action: "USER_ROLE_CHANGE",
+      entityType: "USER",
+      entityId: targetUserId,
+      afterSummary: { role },
+    });
     response.json({ success: true, profile });
   }),
 );
@@ -113,8 +154,36 @@ router.patch(
 router.get(
   "/dashboard",
   asyncHandler(async (request, response) => {
-    const stats = await getDashboardStats(request.app.locals.repository);
+    const query = adminDashboardQuerySchema.parse(request.query);
+    const stats = await getExpandedDashboardStats(
+      request.app.locals.repository,
+      query,
+    );
     response.json({ success: true, stats });
+  }),
+);
+
+router.get(
+  "/availability",
+  asyncHandler(async (request, response) => {
+    const query = adminAvailabilityQuerySchema.parse(request.query);
+    const availability = await getAdminAvailabilityCalendar(
+      request.app.locals.repository,
+      query,
+    );
+    response.json({ success: true, ...availability });
+  }),
+);
+
+router.get(
+  "/reports/revenue",
+  asyncHandler(async (request, response) => {
+    const query = adminRevenueReportQuerySchema.parse(request.query);
+    const report = await getAdminRevenueReport(
+      request.app.locals.repository,
+      query,
+    );
+    response.json({ success: true, report });
   }),
 );
 
@@ -140,6 +209,13 @@ router.post(
       request.app.locals.repository,
       roomSchema.parse(request.body),
     );
+    await recordAuditEvent(request.app.locals.repository, {
+      ...auditContextFromRequest(request),
+      action: "ROOM_CREATE",
+      entityType: "ROOM",
+      entityId: room.roomId,
+      afterSummary: { name: room.name, status: room.status, pricePerNight: room.pricePerNight },
+    });
     response.status(201).json({ success: true, room });
   }),
 );
@@ -165,6 +241,13 @@ router.put(
       request.params.roomId,
       data,
     );
+    await recordAuditEvent(request.app.locals.repository, {
+      ...auditContextFromRequest(request),
+      action: "ROOM_UPDATE",
+      entityType: "ROOM",
+      entityId: room.roomId,
+      afterSummary: { name: room.name, pricePerNight: room.pricePerNight },
+    });
     response.json({ success: true, room });
   }),
 );
@@ -176,6 +259,13 @@ router.delete(
       request.app.locals.repository,
       request.params.roomId,
     );
+    await recordAuditEvent(request.app.locals.repository, {
+      ...auditContextFromRequest(request),
+      action: "ROOM_ARCHIVE",
+      entityType: "ROOM",
+      entityId: room.roomId,
+      afterSummary: { status: room.status },
+    });
     response.json({ success: true, room });
   }),
 );
@@ -196,6 +286,13 @@ router.patch(
       request.params.roomId,
       status,
     );
+    await recordAuditEvent(request.app.locals.repository, {
+      ...auditContextFromRequest(request),
+      action: "ROOM_STATUS_CHANGE",
+      entityType: "ROOM",
+      entityId: room.roomId,
+      afterSummary: { status: room.status },
+    });
     response.json({ success: true, room });
   }),
 );
@@ -230,33 +327,85 @@ router.delete(
 router.get(
   "/bookings",
   asyncHandler(async (request, response) => {
-    const bookings = await listBookings(request.app.locals.repository, {
-      limit: 10000,
-    });
-    const { status, from, to, search } = adminBookingListQuerySchema.parse(
-      request.query,
+    const query = adminBookingListQuerySchema.parse(request.query);
+    const result = await listAdminBookingsService(
+      request.app.locals.repository,
+      query,
     );
-    const filtered = bookings.filter((booking) => {
-      if (status && booking.status !== status) return false;
-      if (from && booking.checkIn < from) return false;
-      if (to && booking.checkIn > to) return false;
-      if (search) {
-        const needle = String(search).toLowerCase();
-        const haystack = [
-          booking.bookingId,
-          booking.guest?.email,
-          booking.guest?.firstName,
-          booking.guest?.lastName,
-          booking.roomName,
-        ]
-          .filter(Boolean)
-          .join(" ")
-          .toLowerCase();
-        if (!haystack.includes(needle)) return false;
-      }
-      return true;
-    });
-    response.json({ success: true, bookings: filtered });
+    response.json({ success: true, ...result });
+  }),
+);
+
+router.get(
+  "/bookings/:bookingId",
+  asyncHandler(async (request, response) => {
+    const bookingId = bookingIdSchema.parse(request.params.bookingId);
+    const booking = await getAdminBookingDetail(
+      request.app.locals.repository,
+      bookingId,
+    );
+    response.json({ success: true, booking });
+  }),
+);
+
+router.post(
+  "/bookings/:bookingId/check-in",
+  asyncHandler(async (request, response) => {
+    const bookingId = bookingIdSchema.parse(request.params.bookingId);
+    const input = adminCheckInSchema.parse(request.body || {});
+    const booking = await checkInAdminBooking(
+      request.app.locals.repository,
+      bookingId,
+      input,
+      auditContextFromRequest(request),
+    );
+    response.json({ success: true, booking });
+  }),
+);
+
+router.post(
+  "/bookings/:bookingId/check-out",
+  asyncHandler(async (request, response) => {
+    const bookingId = bookingIdSchema.parse(request.params.bookingId);
+    const input = adminCheckOutSchema.parse(request.body || {});
+    const booking = await checkOutAdminBooking(
+      request.app.locals.repository,
+      bookingId,
+      input,
+      auditContextFromRequest(request),
+    );
+    response.json({ success: true, booking });
+  }),
+);
+
+router.post(
+  "/bookings/:bookingId/cancel",
+  asyncHandler(async (request, response) => {
+    const bookingId = bookingIdSchema.parse(request.params.bookingId);
+    const input = adminCancelBookingSchema.parse(request.body || {});
+    const booking = await cancelAdminBookingService(
+      request.app.locals.repository,
+      bookingId,
+      input,
+      auditContextFromRequest(request),
+    );
+    response.json({ success: true, booking });
+  }),
+);
+
+router.post(
+  "/bookings/:bookingId/refund",
+  asyncHandler(async (request, response) => {
+    const bookingId = bookingIdSchema.parse(request.params.bookingId);
+    const input = adminRefundSchema.parse(request.body);
+    const booking = await processBookingRefund(
+      request.app.locals.repository,
+      bookingId,
+      input,
+      auditContextFromRequest(request),
+      { refundProvider: request.app.locals.refundProvider },
+    );
+    response.json({ success: true, booking });
   }),
 );
 
@@ -276,7 +425,60 @@ router.patch(
       request.params.bookingId,
       status,
     );
+    await recordAuditEvent(request.app.locals.repository, {
+      ...auditContextFromRequest(request),
+      action: status === "CANCELLED" ? "BOOKING_CANCEL" : "BOOKING_COMPLETE",
+      entityType: "BOOKING",
+      entityId: booking.bookingId,
+      afterSummary: { status: booking.status },
+    });
     response.json({ success: true, booking });
+  }),
+);
+
+router.get(
+  "/audit-logs",
+  asyncHandler(async (request, response) => {
+    const query = auditLogListQuerySchema.parse(request.query);
+    const result = await request.app.locals.repository.listAuditLogs(query);
+    response.json({ success: true, ...result });
+  }),
+);
+
+router.get(
+  "/guests",
+  asyncHandler(async (request, response) => {
+    const query = adminGuestListQuerySchema.parse(request.query);
+    const result = await listAdminGuests(request.app.locals.repository, query);
+    response.json({ success: true, ...result });
+  }),
+);
+
+router.get(
+  "/guests/:userId",
+  asyncHandler(async (request, response) => {
+    const userId = userIdSchema.parse(request.params.userId);
+    const guest = await getAdminGuestDetail(
+      request.app.locals.repository,
+      userId,
+    );
+    response.json({ success: true, guest });
+  }),
+);
+
+router.patch(
+  "/guests/:userId/status",
+  asyncHandler(async (request, response) => {
+    const targetUserId = userIdSchema.parse(request.params.userId);
+    const input = adminGuestStatusSchema.parse(request.body);
+    const guest = await updateAdminGuestStatus(
+      request.app.locals.repository,
+      request.user.userId,
+      targetUserId,
+      input,
+      auditContextFromRequest(request),
+    );
+    response.json({ success: true, guest });
   }),
 );
 

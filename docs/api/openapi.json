@@ -2144,91 +2144,228 @@
                 "tags": [
                     "Admin"
                 ],
-                "summary": "Filter bookings",
-                "description": "Optional exact status, inclusive check-in date bounds, and case-insensitive substring search across booking ID, guest email/name, and room name. No pagination: matching results are returned newest first, bounded by the current 10,000-booking repository request.",
+                "summary": "Search, filter, sort, and paginate bookings",
+                "description": "Server-side cursor-paginated admin booking search. Queries GSI2 (or GSI1 when userId is supplied) in bounded windows with opaque base64url cursors. Supports free-text search, status/paymentStatus/room/user filters, UTC date range filters, deterministic sorting, and page limits up to 100.",
                 "security": [
                     {
                         "sessionCookie": []
                     }
                 ],
                 "parameters": [
-                    {
-                        "name": "status",
-                        "in": "query",
-                        "schema": {
-                            "type": "string",
-                            "enum": [
-                                "CONFIRMED",
-                                "CANCELLED",
-                                "COMPLETED"
-                            ]
-                        }
-                    },
-                    {
-                        "name": "from",
-                        "in": "query",
-                        "description": "Inclusive lower bound for checkIn.",
-                        "schema": {
-                            "type": "string",
-                            "format": "date"
-                        }
-                    },
-                    {
-                        "name": "to",
-                        "in": "query",
-                        "description": "Inclusive upper bound for checkIn.",
-                        "schema": {
-                            "type": "string",
-                            "format": "date"
-                        }
-                    },
-                    {
-                        "name": "search",
-                        "in": "query",
-                        "schema": {
-                            "type": "string",
-                            "maxLength": 200
-                        }
-                    }
+                    { "name": "status", "in": "query", "schema": { "type": "string" } },
+                    { "name": "paymentStatus", "in": "query", "schema": { "type": "string" } },
+                    { "name": "roomId", "in": "query", "schema": { "type": "string" } },
+                    { "name": "userId", "in": "query", "schema": { "type": "string" } },
+                    { "name": "from", "in": "query", "description": "Alias for checkInFrom.", "schema": { "type": "string", "format": "date" } },
+                    { "name": "to", "in": "query", "description": "Alias for checkInTo.", "schema": { "type": "string", "format": "date" } },
+                    { "name": "checkInFrom", "in": "query", "schema": { "type": "string", "format": "date" } },
+                    { "name": "checkInTo", "in": "query", "schema": { "type": "string", "format": "date" } },
+                    { "name": "checkOutFrom", "in": "query", "schema": { "type": "string", "format": "date" } },
+                    { "name": "checkOutTo", "in": "query", "schema": { "type": "string", "format": "date" } },
+                    { "name": "createdFrom", "in": "query", "schema": { "type": "string", "format": "date" } },
+                    { "name": "createdTo", "in": "query", "schema": { "type": "string", "format": "date" } },
+                    { "name": "search", "in": "query", "schema": { "type": "string", "maxLength": 200 } },
+                    { "name": "sortBy", "in": "query", "schema": { "type": "string", "enum": ["createdAt", "checkIn", "checkOut", "guestName", "roomName", "totalPrice", "status"] } },
+                    { "name": "sortDirection", "in": "query", "schema": { "type": "string", "enum": ["asc", "desc"] } },
+                    { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100 } },
+                    { "name": "cursor", "in": "query", "schema": { "type": "string" } }
                 ],
                 "responses": {
                     "200": {
-                        "description": "Filtered booking snapshots.",
+                        "description": "Paginated booking snapshots.",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "type": "object",
                                     "required": [
                                         "success",
-                                        "bookings"
+                                        "bookings",
+                                        "page"
                                     ],
                                     "properties": {
-                                        "success": {
-                                            "const": true
-                                        },
+                                        "success": { "const": true },
                                         "bookings": {
                                             "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Booking"
+                                            "items": { "$ref": "#/components/schemas/Booking" }
+                                        },
+                                        "page": {
+                                            "type": "object",
+                                            "properties": {
+                                                "limit": { "type": "integer" },
+                                                "hasNextPage": { "type": "boolean" },
+                                                "nextCursor": { "type": ["string", "null"] },
+                                                "sortBy": { "type": "string" },
+                                                "sortDirection": { "type": "string" }
                                             }
-                                        }
+                                        },
+                                        "filters": { "type": "object" }
                                     }
                                 }
                             }
                         }
                     },
-                    "400": {
-                        "$ref": "#/components/responses/Error"
-                    },
-                    "401": {
-                        "$ref": "#/components/responses/Error"
-                    },
-                    "403": {
-                        "$ref": "#/components/responses/Error"
-                    },
-                    "default": {
-                        "$ref": "#/components/responses/Error"
-                    }
+                    "400": { "$ref": "#/components/responses/Error" },
+                    "401": { "$ref": "#/components/responses/Error" },
+                    "403": { "$ref": "#/components/responses/Error" },
+                    "default": { "$ref": "#/components/responses/Error" }
+                }
+            }
+        },
+        "/admin/bookings/{bookingId}": {
+            "parameters": [{ "$ref": "#/components/parameters/BookingId" }],
+            "get": {
+                "tags": ["Admin"],
+                "summary": "Get administrator booking detail",
+                "description": "Returns complete admin-safe booking detail including guest profile summary, pricing, payment/refund details, operational timestamps, and audit timeline.",
+                "security": [{ "sessionCookie": [] }],
+                "responses": {
+                    "200": { "description": "Admin booking detail." },
+                    "401": { "$ref": "#/components/responses/Error" },
+                    "403": { "$ref": "#/components/responses/Error" },
+                    "404": { "$ref": "#/components/responses/Error" }
+                }
+            }
+        },
+        "/admin/bookings/{bookingId}/check-in": {
+            "parameters": [{ "$ref": "#/components/parameters/BookingId" }],
+            "post": {
+                "tags": ["Admin"],
+                "summary": "Check in a confirmed booking",
+                "description": "Transitions CONFIRMED -> CHECKED_IN idempotently. Early check-in before checkIn requires earlyCheckInOverride=true and overrideReason.",
+                "security": [{ "sessionCookie": [], "csrfHeader": [] }],
+                "responses": {
+                    "200": { "description": "Checked-in booking." },
+                    "401": { "$ref": "#/components/responses/Error" },
+                    "403": { "$ref": "#/components/responses/Error" },
+                    "409": { "$ref": "#/components/responses/Error" }
+                }
+            }
+        },
+        "/admin/bookings/{bookingId}/check-out": {
+            "parameters": [{ "$ref": "#/components/parameters/BookingId" }],
+            "post": {
+                "tags": ["Admin"],
+                "summary": "Check out a checked-in booking",
+                "description": "Transitions CHECKED_IN -> CHECKED_OUT idempotently. Early check-out before checkOut requires earlyCheckOutOverride=true and overrideReason.",
+                "security": [{ "sessionCookie": [], "csrfHeader": [] }],
+                "responses": {
+                    "200": { "description": "Checked-out booking." },
+                    "401": { "$ref": "#/components/responses/Error" },
+                    "403": { "$ref": "#/components/responses/Error" },
+                    "409": { "$ref": "#/components/responses/Error" }
+                }
+            }
+        },
+        "/admin/bookings/{bookingId}/cancel": {
+            "parameters": [{ "$ref": "#/components/parameters/BookingId" }],
+            "post": {
+                "tags": ["Admin"],
+                "summary": "Cancel a booking as administrator",
+                "description": "Idempotently cancels PENDING_PAYMENT, CONFIRMED, or CHECKED_IN (with allowCheckedInCancel=true and reason) bookings, releasing eligible room-night reservations.",
+                "security": [{ "sessionCookie": [], "csrfHeader": [] }],
+                "responses": {
+                    "200": { "description": "Cancelled booking." },
+                    "401": { "$ref": "#/components/responses/Error" },
+                    "403": { "$ref": "#/components/responses/Error" },
+                    "409": { "$ref": "#/components/responses/Error" }
+                }
+            }
+        },
+        "/admin/bookings/{bookingId}/refund": {
+            "parameters": [{ "$ref": "#/components/parameters/BookingId" }],
+            "post": {
+                "tags": ["Admin"],
+                "summary": "Issue an idempotent full or partial refund",
+                "description": "Processes an integer-paise refund with idempotencyKey protection, optimistic concurrency locking, and provider-backed/simulated refund execution.",
+                "security": [{ "sessionCookie": [], "csrfHeader": [] }],
+                "responses": {
+                    "200": { "description": "Updated booking with refund record." },
+                    "400": { "$ref": "#/components/responses/Error" },
+                    "401": { "$ref": "#/components/responses/Error" },
+                    "403": { "$ref": "#/components/responses/Error" },
+                    "409": { "$ref": "#/components/responses/Error" },
+                    "502": { "$ref": "#/components/responses/Error" }
+                }
+            }
+        },
+        "/admin/availability": {
+            "get": {
+                "tags": ["Admin"],
+                "summary": "Get room-by-day availability calendar",
+                "description": "Returns UTC room-night occupancy (AVAILABLE, HELD, CONFIRMED, CHECKED_IN, RELEASED) for up to 60 nights (checkout exclusive).",
+                "security": [{ "sessionCookie": [] }],
+                "responses": {
+                    "200": { "description": "Availability matrix." },
+                    "400": { "$ref": "#/components/responses/Error" },
+                    "401": { "$ref": "#/components/responses/Error" },
+                    "403": { "$ref": "#/components/responses/Error" }
+                }
+            }
+        },
+        "/admin/reports/revenue": {
+            "get": {
+                "tags": ["Admin"],
+                "summary": "Get server-side revenue report",
+                "description": "Calculates gross booked, captured, refunded, and net revenue in integer paise and INR for up to 366 days (UTC).",
+                "security": [{ "sessionCookie": [] }],
+                "responses": {
+                    "200": { "description": "Revenue report." },
+                    "400": { "$ref": "#/components/responses/Error" },
+                    "401": { "$ref": "#/components/responses/Error" },
+                    "403": { "$ref": "#/components/responses/Error" }
+                }
+            }
+        },
+        "/admin/guests": {
+            "get": {
+                "tags": ["Admin"],
+                "summary": "Search and paginate guests",
+                "description": "Returns redacted guest summaries with booking counts and captured spend.",
+                "security": [{ "sessionCookie": [] }],
+                "responses": {
+                    "200": { "description": "Paginated guest list." },
+                    "401": { "$ref": "#/components/responses/Error" },
+                    "403": { "$ref": "#/components/responses/Error" }
+                }
+            }
+        },
+        "/admin/guests/{userId}": {
+            "get": {
+                "tags": ["Admin"],
+                "summary": "Get redacted guest detail and booking history",
+                "security": [{ "sessionCookie": [] }],
+                "responses": {
+                    "200": { "description": "Guest detail." },
+                    "401": { "$ref": "#/components/responses/Error" },
+                    "403": { "$ref": "#/components/responses/Error" },
+                    "404": { "$ref": "#/components/responses/Error" }
+                }
+            }
+        },
+        "/admin/guests/{userId}/status": {
+            "patch": {
+                "tags": ["Admin"],
+                "summary": "Update guest account status",
+                "description": "Updates accountStatus (ACTIVE, SUSPENDED, DISABLED) with self-modification protection and audit logging.",
+                "security": [{ "sessionCookie": [], "csrfHeader": [] }],
+                "responses": {
+                    "200": { "description": "Updated guest detail." },
+                    "401": { "$ref": "#/components/responses/Error" },
+                    "403": { "$ref": "#/components/responses/Error" },
+                    "409": { "$ref": "#/components/responses/Error" }
+                }
+            }
+        },
+        "/admin/audit-logs": {
+            "get": {
+                "tags": ["Admin"],
+                "summary": "List persistent administrator audit logs",
+                "security": [{ "sessionCookie": [] }],
+                "responses": {
+                    "200": { "description": "Paginated audit logs." },
+                    "400": { "$ref": "#/components/responses/Error" },
+                    "401": { "$ref": "#/components/responses/Error" },
+                    "403": { "$ref": "#/components/responses/Error" }
                 }
             }
         },
@@ -3321,9 +3458,14 @@
                         "enum": [
                             "PENDING_PAYMENT",
                             "CONFIRMED",
+                            "CHECKED_IN",
+                            "CHECKED_OUT",
+                            "COMPLETED",
                             "CANCELLED",
                             "EXPIRED",
-                            "COMPLETED"
+                            "REFUND_PENDING",
+                            "REFUNDED",
+                            "PARTIALLY_REFUNDED"
                         ]
                     },
                     "paymentStatus": {
@@ -3331,8 +3473,12 @@
                         "enum": [
                             "CREATED",
                             "FAILED",
+                            "SIMULATED",
+                            "CAPTURED",
                             "EXPIRED",
-                            "CAPTURED"
+                            "REFUND_PENDING",
+                            "REFUNDED",
+                            "PARTIALLY_REFUNDED"
                         ]
                     },
                     "paymentAmount": {

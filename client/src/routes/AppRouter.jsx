@@ -22,6 +22,13 @@ import ForgotPasswordPage from '../pages/auth/ForgotPasswordPage.jsx';
 import TestOtpPage from '../pages/public/TestOtpPage.jsx';
 
 import AdminDashboardPage from '../pages/admin/AdminDashboardPage.jsx';
+import AdminBookingsPage from '../pages/admin/AdminBookingsPage.jsx';
+import AdminBookingDetailPage from '../pages/admin/AdminBookingDetailPage.jsx';
+import AdminAvailabilityPage from '../pages/admin/AdminAvailabilityPage.jsx';
+import AdminReportsPage from '../pages/admin/AdminReportsPage.jsx';
+import AdminGuestsPage from '../pages/admin/AdminGuestsPage.jsx';
+import AdminGuestDetailPage from '../pages/admin/AdminGuestDetailPage.jsx';
+import AdminAuditLogsPage from '../pages/admin/AdminAuditLogsPage.jsx';
 import GuestAccountPage from '../pages/booking/GuestAccountPage.jsx';
 
 function GuestLoginRoute() {
@@ -92,6 +99,13 @@ export function AppRouter() {
       <Route element={<ProtectedRoute admin />}>
         <Route element={<AdminLayout />}>
           <Route path={ROUTES.ADMIN_DASHBOARD} element={<AdminDashboardPage />} />
+          <Route path={ROUTES.ADMIN_BOOKINGS} element={<AdminBookingsPage />} />
+          <Route path={ROUTES.ADMIN_BOOKING_DETAIL} element={<AdminBookingDetailPage />} />
+          <Route path={ROUTES.ADMIN_AVAILABILITY} element={<AdminAvailabilityPage />} />
+          <Route path={ROUTES.ADMIN_REPORTS} element={<AdminReportsPage />} />
+          <Route path={ROUTES.ADMIN_GUESTS} element={<AdminGuestsPage />} />
+          <Route path={ROUTES.ADMIN_GUEST_DETAIL} element={<AdminGuestDetailPage />} />
+          <Route path={ROUTES.ADMIN_AUDIT_LOGS} element={<AdminAuditLogsPage />} />
         </Route>
       </Route>
 

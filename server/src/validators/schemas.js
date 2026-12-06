@@ -1,4 +1,9 @@
 import { z } from "zod";
+import {
+  ADMIN_BOOKING_SORT_FIELDS,
+  ADMIN_BOOKING_STATUSES,
+  ADMIN_PAYMENT_STATUSES,
+} from "../utils/admin-booking-query.js";
 
 const email = z
   .string()
@@ -259,11 +264,118 @@ const calendarDateQuerySchema = z
     );
   }, "Expected a valid YYYY-MM-DD date.");
 
-export const adminBookingListQuerySchema = z
+export const bookingIdSchema = z.string().trim().min(1).max(128);
+
+export const adminCheckInSchema = z
   .object({
-    status: z.enum(["CONFIRMED", "CANCELLED", "COMPLETED"]).optional(),
+    earlyCheckInOverride: z.boolean().optional(),
+    overrideReason: z.string().trim().max(500).optional(),
+    note: z.string().trim().max(500).optional(),
+  })
+  .strict();
+
+export const adminCheckOutSchema = z
+  .object({
+    earlyCheckOutOverride: z.boolean().optional(),
+    overrideReason: z.string().trim().max(500).optional(),
+    note: z.string().trim().max(500).optional(),
+  })
+  .strict();
+
+export const adminCancelBookingSchema = z
+  .object({
+    reason: z.string().trim().min(1).max(500).optional(),
+    allowCheckedInCancel: z.boolean().optional(),
+  })
+  .strict();
+
+export const adminRefundSchema = z
+  .object({
+    amount: z.number().int().positive().max(100000000).optional(),
+    reason: z.string().trim().min(3).max(500),
+    idempotencyKey: z.string().trim().min(8).max(128),
+  })
+  .strict();
+
+export const auditLogListQuerySchema = z
+  .object({
+    entityType: z.string().trim().max(40).optional(),
+    entityId: z.string().trim().max(128).optional(),
+    actorUserId: z.string().trim().max(128).optional(),
+    action: z.string().trim().max(80).optional(),
     from: calendarDateQuerySchema.optional(),
     to: calendarDateQuerySchema.optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+    cursor: z.string().trim().min(1).max(1024).optional(),
+  })
+  .strict();
+
+export const adminAvailabilityQuerySchema = z
+  .object({
+    from: calendarDateQuerySchema.optional(),
+    to: calendarDateQuerySchema.optional(),
+    roomId: z.string().trim().min(1).max(80).optional(),
+    status: z.enum(["AVAILABLE", "HELD", "CONFIRMED", "CHECKED_IN", "RELEASED"]).optional(),
+  })
+  .strict();
+
+export const adminDashboardQuerySchema = z
+  .object({
+    from: calendarDateQuerySchema.optional(),
+    to: calendarDateQuerySchema.optional(),
+  })
+  .strict();
+
+export const adminRevenueReportQuerySchema = z
+  .object({
+    from: calendarDateQuerySchema.optional(),
+    to: calendarDateQuerySchema.optional(),
+    roomId: z.string().trim().min(1).max(80).optional(),
+    status: z.enum(ADMIN_BOOKING_STATUSES).optional(),
+    paymentStatus: z.enum(ADMIN_PAYMENT_STATUSES).optional(),
+    groupBy: z.enum(["day", "week", "month", "room", "category"]).optional(),
+  })
+  .strict();
+
+export const adminGuestListQuerySchema = z
+  .object({
     search: z.string().trim().max(200).optional(),
+    role: z.enum(["GUEST", "ADMIN"]).optional(),
+    accountStatus: z
+      .enum(["ACTIVE", "PENDING_VERIFICATION", "DISABLED", "SUSPENDED", "PASSWORD_RESET_REQUIRED"])
+      .optional(),
+    sortBy: z.enum(["createdAt", "name", "email"]).optional(),
+    sortDirection: z.enum(["asc", "desc"]).optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+    cursor: z.string().trim().min(1).max(1024).optional(),
+  })
+  .strict();
+
+export const adminGuestStatusSchema = z
+  .object({
+    accountStatus: z.enum(["ACTIVE", "SUSPENDED", "DISABLED"]),
+    reason: z.string().trim().max(500).optional(),
+  })
+  .strict();
+
+export const adminBookingListQuerySchema = z
+  .object({
+    status: z.enum(ADMIN_BOOKING_STATUSES).optional(),
+    paymentStatus: z.enum(ADMIN_PAYMENT_STATUSES).optional(),
+    roomId: z.string().trim().min(1).max(80).optional(),
+    userId: z.string().trim().min(1).max(128).optional(),
+    from: calendarDateQuerySchema.optional(),
+    to: calendarDateQuerySchema.optional(),
+    checkInFrom: calendarDateQuerySchema.optional(),
+    checkInTo: calendarDateQuerySchema.optional(),
+    checkOutFrom: calendarDateQuerySchema.optional(),
+    checkOutTo: calendarDateQuerySchema.optional(),
+    createdFrom: calendarDateQuerySchema.optional(),
+    createdTo: calendarDateQuerySchema.optional(),
+    search: z.string().trim().max(200).optional(),
+    sortBy: z.enum(ADMIN_BOOKING_SORT_FIELDS).optional(),
+    sortDirection: z.enum(["asc", "desc"]).optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+    cursor: z.string().trim().min(1).max(1024).optional(),
   })
   .strict();

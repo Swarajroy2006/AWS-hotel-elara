@@ -19,6 +19,15 @@ export const ROUTES = {
   TEST_EMAIL_OTP: '/test-email-otp',
   GUEST_ACCOUNT: '/account',
   ADMIN_DASHBOARD: '/admin',
+  ADMIN_BOOKINGS: '/admin/bookings',
+  ADMIN_BOOKING_DETAIL: '/admin/bookings/:bookingId',
+  getAdminBookingDetail: (bookingId) => `/admin/bookings/${encodeURIComponent(bookingId)}`,
+  ADMIN_AVAILABILITY: '/admin/availability',
+  ADMIN_REPORTS: '/admin/reports',
+  ADMIN_GUESTS: '/admin/guests',
+  ADMIN_GUEST_DETAIL: '/admin/guests/:userId',
+  getAdminGuestDetail: (userId) => `/admin/guests/${encodeURIComponent(userId)}`,
+  ADMIN_AUDIT_LOGS: '/admin/audit-logs',
 };
 
 export const PUBLIC_NAV_LINKS = [

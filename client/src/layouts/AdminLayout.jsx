@@ -1,9 +1,12 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  BarChart3,
   BedDouble,
   CalendarCheck,
+  CalendarDays,
   CircleDollarSign,
+  FileClock,
   Globe,
   LayoutDashboard,
   LogOut,
@@ -11,6 +14,7 @@ import {
   Menu,
   Smartphone,
   UserRound,
+  Users,
   X,
 } from 'lucide-react';
 import { HOTEL_INFO } from '../constants/hotelInfo.js';
@@ -19,10 +23,14 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { cn } from '../utils/cn.js';
 
 const ADMIN_NAV_ITEMS = [
-  { label: 'Overview', icon: LayoutDashboard, view: 'overview' },
-  { label: 'Rooms & suites', icon: BedDouble, view: 'rooms' },
-  { label: 'Bookings', icon: CalendarCheck, view: 'bookings' },
-  { label: 'Test payments', icon: CircleDollarSign, view: 'payments' },
+  { label: 'Overview', icon: LayoutDashboard, to: ROUTES.ADMIN_DASHBOARD, view: 'overview' },
+  { label: 'Rooms & suites', icon: BedDouble, to: `${ROUTES.ADMIN_DASHBOARD}?view=rooms`, view: 'rooms' },
+  { label: 'Bookings', icon: CalendarCheck, to: ROUTES.ADMIN_BOOKINGS },
+  { label: 'Availability', icon: CalendarDays, to: ROUTES.ADMIN_AVAILABILITY },
+  { label: 'Reports', icon: BarChart3, to: ROUTES.ADMIN_REPORTS },
+  { label: 'Guests', icon: Users, to: ROUTES.ADMIN_GUESTS },
+  { label: 'Audit logs', icon: FileClock, to: ROUTES.ADMIN_AUDIT_LOGS },
+  { label: 'Test payments', icon: CircleDollarSign, to: `${ROUTES.ADMIN_DASHBOARD}?view=payments`, view: 'payments' },
 ];
 
 function AdminLayout({ children }) {
@@ -68,17 +76,21 @@ function AdminLayout({ children }) {
         </div>
 
         <nav aria-label="Admin navigation" className="space-y-1 p-4">
-          {ADMIN_NAV_ITEMS.map(({ label, icon: Icon, view }) => (
+          {ADMIN_NAV_ITEMS.map(({ label, icon: Icon, to, view }) => (
             <NavLink
-              key={view}
-              to={view === 'overview' ? ROUTES.ADMIN_DASHBOARD : `${ROUTES.ADMIN_DASHBOARD}?view=${view}`}
+              key={label}
+              to={to}
+              end={to === ROUTES.ADMIN_DASHBOARD}
               onClick={() => setSidebarOpen(false)}
-              className={cn(
-                'flex w-full items-center gap-3 rounded-sm border-l-2 px-4 py-3 text-left font-ui text-xs uppercase tracking-[0.12em] transition-colors',
-                selectedView === view
-                  ? 'border-elara-gold bg-elara-forest text-elara-ivory'
-                  : 'border-transparent text-elara-ivory/70 hover:bg-elara-ivory/10'
-              )}
+              className={({ isActive }) => {
+                const active = view ? (isActive && selectedView === view) : isActive;
+                return cn(
+                  'flex w-full items-center gap-3 rounded-sm border-l-2 px-4 py-3 text-left font-ui text-xs uppercase tracking-[0.12em] transition-colors',
+                  active
+                    ? 'border-elara-gold bg-elara-forest text-elara-ivory'
+                    : 'border-transparent text-elara-ivory/70 hover:bg-elara-ivory/10'
+                );
+              }}
             >
               <Icon className="h-4 w-4 text-elara-gold" aria-hidden="true" />
               <span>{label}</span>
