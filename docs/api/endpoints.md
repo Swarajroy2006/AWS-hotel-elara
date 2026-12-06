@@ -89,8 +89,8 @@ Validation constraints are enforced server-side:
 
 ```mermaid
 stateDiagram-v2
-		[*] --> PENDING_PAYMENT: demo attempt created and room-nights held
-		PENDING_PAYMENT --> CONFIRMED: guest selects simulated success before hold expiry
+		[*] --> PENDING_PAYMENT: Test Mode order created and room-nights held
+		PENDING_PAYMENT --> CONFIRMED: server verifies captured payment before hold expiry
 		PENDING_PAYMENT --> EXPIRED: hold expires
 		PENDING_PAYMENT --> CANCELLED: guest/admin cancels
 		CONFIRMED --> CANCELLED: guest/admin before check-in
@@ -100,7 +100,7 @@ stateDiagram-v2
 		COMPLETED --> [*]
 ```
 
-Payment state is stored separately as `CREATED`, `FAILED`, `SIMULATED`, or `EXPIRED`; `CAPTURED` may appear on historical records. Cancelled and completed bookings are terminal; repeating a cancellation returns the existing cancelled booking. The simulation requires the owning guest and an active hold. It does not collect money.
+Payment state is stored separately as `CREATED`, `FAILED`, `CAPTURED`, or `EXPIRED`. Cancelled and completed bookings are terminal; repeating a cancellation returns the existing cancelled booking. Only a server-verified captured Test Mode payment can confirm a booking.
 
 ## Pagination and filtering
 
@@ -173,14 +173,16 @@ All booking endpoints require a guest session. Booking request fields are `roomI
 
 | Method / URL | Access | Result |
 |---|---|---|
-| `POST /bookings` | Guest + CSRF | Requires the stored room price to specify INR, calculates total server-side, and atomically creates a `PENDING_PAYMENT` booking with a temporary room-night hold. Unsupported/missing currencies are rejected without conversion. Returns demo checkout details; no provider order is created |
+| `POST /bookings` | Guest + CSRF | Requires the stored room price to specify INR, calculates total server-side, creates a Razorpay Test Mode order, and atomically creates a `PENDING_PAYMENT` booking with a temporary room-night hold. Unsupported/missing currencies are rejected without conversion. Returns safe checkout fields and the public key ID only |
 | `GET /bookings` | Guest | Authenticated guest's booking history only |
 | `GET /bookings/:bookingId` | Owning guest | Booking detail; other guests receive 404 |
-| `POST /bookings/:bookingId/simulate-payment` | Owning guest + CSRF | Accepts `{ "outcome": "success" \| "failure" }`. A success atomically confirms the booking and activates held nights; failure leaves the booking pending and hold active. Neither outcome moves money |
-| `POST /bookings/:bookingId/retry-payment` | Owning guest + CSRF | Starts a new demo attempt after a simulated failure while the original room hold remains active |
+| `POST /bookings/:bookingId/verify-payment` | Owning guest + CSRF | Requires `razorpay_order_id`, `razorpay_payment_id`, and `razorpay_signature`; verifies the HMAC, fetches payment state from Razorpay, checks order/amount/currency/captured status, then atomically confirms the booking and activates held nights |
+| `POST /bookings/:bookingId/retry-payment` | Owning guest + CSRF | Reuses the current order or creates a new Test Mode order after a failed attempt while the original room hold remains active |
 | `POST /bookings/:bookingId/cancel` | Owning guest + CSRF | Cancels an active pending-payment hold or an eligible future confirmed stay and releases room-night reservations atomically |
 
-Payments are simulated only; no provider credentials, webhook, or external payment request is used. A successful simulation is not evidence that funds were received. `PAYMENT_HOLD_MINUTES` controls the pending room hold (default 15, maximum 60). Room inventory must have explicitly stored INR prices; no USD conversion is performed for missing or non-INR room currency.
+`POST /webhooks/razorpay` is mounted at the API root as `/api/webhooks/razorpay`. It accepts a raw JSON body, requires `X-Razorpay-Signature` and `x-razorpay-event-id`, verifies the signature with `RAZORPAY_WEBHOOK_SECRET`, fetches payment state from Razorpay, and deduplicates events. Configure `payment.captured` and `payment.failed` in the Razorpay Test Mode dashboard. It does not use guest cookies or CSRF; the HMAC is its authentication. Razorpay may retry non-2xx responses.
+
+Payments are test-only. Set `PAYMENT_MODE=test`, `RAZORPAY_KEY_ID` to a key beginning with `rzp_test_`, `RAZORPAY_KEY_SECRET`, and `PAYMENT_HOLD_MINUTES` (default 15). `RAZORPAY_WEBHOOK_SECRET` is optional and is needed only if you configure webhooks; without it, webhook requests are rejected while Checkout signature and captured-payment verification continue to work. Do not provide live keys. Missing API credentials return an explicit configuration error and never bypass payment. All Razorpay secrets remain server-side. Room inventory must have explicitly stored INR prices; no USD conversion is performed for missing or non-INR room currency.
 
 ## Admin
 
@@ -188,7 +190,7 @@ All admin endpoints require an unexpired, non-revoked session and the account's 
 
 | Method / URL                              | Request                                   | Result                                                                                                                      |
 | ----------------------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `GET /admin/dashboard`                    | —                                         | Live room counts, booking counts/statuses, today's occupancy, recent bookings, demo-payment simulation status                |
+| `GET /admin/dashboard`                    | —                                         | Live room counts, booking counts/statuses, today's occupancy, recent bookings, payment capability flag                      |
 | `PATCH /admin/users/:userId/role`         | `{ role: "GUEST" \| "ADMIN" }`            | Changes another account's role; only verified active accounts can be promoted and role changes invalidate existing sessions |
 | `GET /admin/rooms`                        | —                                         | All active and archived rooms                                                                                               |
 | `POST /admin/rooms`                       | Validated room fields                     | Creates active room                                                                                                         |
@@ -211,8 +213,12 @@ All admin endpoints require an unexpired, non-revoked session and the account's 
 | `GET /admin/guests/:userId`               | —                                         | Redacted guest profile, booking history, and audit timeline                                                                 |
 | `PATCH /admin/guests/:userId/status`      | `{ accountStatus, reason? }`              | Updates guest status (`ACTIVE`, `SUSPENDED`, `DISABLED`) with self-protection & audit log                                   |
 | `GET /admin/audit-logs`                   | `entityType`, `entityId`, `actorUserId`, `from`, `to`, `cursor` | Paginated persistent administrator audit history                                                  |
+| `GET /admin/bookings`                     | Optional `status`, `from`, `to`, `search` | Search/filter booking and guest snapshots                                                                                   |
+| `PATCH /admin/bookings/:bookingId/status` | `{ status: "CANCELLED" \| "COMPLETED" }` | Cancels eligible future bookings or marks a checked-out booking completed                                                   |
+| `POST /admin/test-payments/order`         | `{ amount }` in whole INR rupees          | Creates a Razorpay Test Mode order tagged for admin testing; does not create a hotel booking                                |
+| `POST /admin/test-payments/verify`        | Razorpay order, payment, and signature IDs | Verifies the tagged order and captured payment with Razorpay before returning a success result                               |
 
-Administrators may cancel pending-payment bookings but cannot simulate a guest payment or mark a booking paid. Only the owning guest may submit a demo outcome. Admin transitions and booking rules are described in [the database schema](../database/schema.md).
+The admin payment endpoints require CSRF verification and are limited to 20 requests per IP every 15 minutes. The test-payment panel uses Razorpay Standard Checkout in Test Mode; it does not create a hotel booking. Administrators may cancel pending-payment bookings but cannot confirm them or mark them paid. Only server-verified captured Test Mode payments can confirm a booking. Admin transitions and booking rules are described in [the database schema](../database/schema.md).
 
 ## Rate limits and validation
 

@@ -6,6 +6,7 @@ import { ZodError } from 'zod';
 import { environment } from './config/environment.js';
 import { createRepository } from './repositories/index.js';
 import { authService as defaultAuthService } from './services/auth-service.js';
+import { razorpayService as defaultRazorpayService } from './services/razorpay-service.js';
 import {
   testEmailOtpService as defaultTestEmailOtpService,
   testOtpService as defaultTestOtpService,
@@ -16,6 +17,7 @@ import testOtpRoutes from './routes/otp-test-routes.js';
 import testEmailOtpRoutes from './routes/email-otp-test-routes.js';
 import roomRoutes from './routes/room-routes.js';
 import bookingRoutes from './routes/booking-routes.js';
+import razorpayWebhookRoutes from './routes/razorpay-webhook-routes.js';
 import adminRoutes from './routes/admin-routes.js';
 import assetRoutes from './routes/asset-routes.js';
 import contactRoutes from './routes/contact-routes.js';
@@ -27,6 +29,7 @@ import { errorFields, logger, requestId } from './utils/logger.js';
 export function createApp({
   repository = createRepository(),
   authService = defaultAuthService,
+  paymentService = defaultRazorpayService,
   testOtpService = defaultTestOtpService,
   testEmailOtpService = defaultTestEmailOtpService,
   sendContactInquiry = defaultSendContactInquiry,
@@ -38,6 +41,7 @@ export function createApp({
   app.locals.repository = repository;
   app.locals.authRepository = repository;
   app.locals.authService = authService;
+  app.locals.paymentService = paymentService;
   app.locals.testOtpService = testOtpService;
   app.locals.testEmailOtpService = testEmailOtpService;
   app.locals.sendContactInquiry = sendContactInquiry;
@@ -174,7 +178,9 @@ export function createApp({
       ? error.message
       : 'An unexpected server error occurred. Please try again.';
     if (status >= 500) {
-      const loggedError = error.cause || error;
+      const loggedError = error instanceof AppError && error.code.startsWith('RAZORPAY_')
+        ? { name: error.name, code: error.code, message: error.message }
+        : error.cause || error;
       logger.error('http.error', { requestId: _request.id, httpStatusCode: status, ...errorFields(loggedError) });
     }
     response.status(status).json({ success: false, error: { code, message } });

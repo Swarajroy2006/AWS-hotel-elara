@@ -8,16 +8,18 @@ The CloudFormation template defines one on-demand table (`hotel-elara-main`) wit
 | `GSI1` | `GSI1PK` | `GSI1SK` | Room catalog and a guest's bookings |
 | `GSI2` | `GSI2PK` | `GSI2SK` | Admin booking list, admin guest list (`GSI2PK=USERS`), and global audit log list (`GSI2PK=AUDIT_LOGS`) |
 | `GSI3` | `GSI3PK` | `GSI3SK` | Legacy payment-order lookup and audit logs by actor (`GSI3PK=AUDIT_ACTOR#<actorUserId>`) |
+| `GSI2` | `GSI2PK` | `GSI2SK` | Admin booking list |
+| `GSI3` | `GSI3PK` | `GSI3SK` | Current and retried Razorpay order lookup |
 
 ## Item layouts
 
 | Entity | Keys | Index keys | Important attributes |
 |---|---|---|---|
 | Room | `PK=ROOM#<roomId>`, `SK=META` | `GSI1PK=ROOMS`, `GSI1SK=ACTIVE#<roomId>` or `ARCHIVED#<roomId>` | room fields, status, timestamps, S3 image keys/metadata (asset ID, category, MIME type, size, visibility, uploader, timestamps, optional ETag) |
-| Booking | `PK=BOOKING#<bookingId>`, `SK=META` | `GSI1PK=USER#<userId>`, `GSI1SK=<createdAt>#<bookingId>`; `GSI2PK=BOOKINGS`, `GSI2SK=<createdAt>#<bookingId>` | guest/room snapshot, dates, historical rate/total, booking status, payment status, amount in paise, demo payment attempt ID, hold expiry |
-| Legacy payment-order lookup | `PK=PAYMENT_ORDER#<orderId>`, `SK=BOOKING#<bookingId>` | `GSI3PK=PAYMENT_ORDER#<orderId>`, `GSI3SK=BOOKING#<bookingId>` | Historical provider records only; new demo payments do not write these items |
+| Booking | `PK=BOOKING#<bookingId>`, `SK=META` | `GSI1PK=USER#<userId>`, `GSI1SK=<createdAt>#<bookingId>`; `GSI2PK=BOOKINGS`, `GSI2SK=<createdAt>#<bookingId>`; `GSI3PK=PAYMENT_ORDER#<orderId>`, `GSI3SK=BOOKING#<bookingId>` | guest/room snapshot, dates, historical rate/total, booking status, payment status, amount in paise, active Razorpay order/payment IDs, hold expiry |
+| Historical payment-order lookup | `PK=PAYMENT_ORDER#<orderId>`, `SK=BOOKING#<bookingId>` | `GSI3PK=PAYMENT_ORDER#<orderId>`, `GSI3SK=BOOKING#<bookingId>` | bookingId, prior orderId, 90-day TTL; retained when a failed order is retried |
 | Room-night reservation | `PK=ROOM#<roomId>`, `SK=NIGHT#YYYY-MM-DD` | none | bookingId, `status=HELD`, `ACTIVE`, or `RELEASED`; hold expiry epoch while held |
-| Legacy webhook event | `PK=RAZORPAY_EVENT#<eventId>`, `SK=META` | none | Historical webhook records only; the demo flow does not use or create them |
+| Razorpay webhook event | `PK=RAZORPAY_EVENT#<eventId>`, `SK=META` | none | event type, booking/order/payment references, processed time, 90-day TTL |
 | User | `PK=USER#<userId>`, `SK=META` | none | profile, optional normalized email/phone, primary registration channel, Argon2id password hash, role, separate contact verification/account state, timestamps |
 | Contact uniqueness lock | `PK=UNIQUE#EMAIL#<sha256>` or `UNIQUE#PHONE#<sha256>`, `SK=CONTACT` | none | userId, createdAt; transactionally created with the user and conditionally replaced on contact change |
 | OTP challenge | `PK=OTP#<userId>`, `SK=<purpose>#<channel>` | none | challenge ID, destination, HMAC OTP hash, expiry, attempt count, consumedAt, numeric TTL; purposes separate registration, login, contact-change, and password-recovery challenges |
@@ -35,6 +37,7 @@ Passwords are stored only as Argon2id hashes. Account OTP challenges store only 
 - Check room-night occupancy: consistent `BatchGetItem` of at most 98 nights for the room. Unprocessed keys are retried with bounded backoff; the repository returns an explicit error rather than treating incomplete results as available.
 - Guest booking history: query `GSI1` with `GSI1PK=USER#<userId>`, descending by creation time. For existing accounts, set `userId` to the former subject so existing GSI owner keys remain valid; repository reads also tolerate legacy `userSub` records.
 - Admin booking list: query `GSI2` with `GSI2PK=BOOKINGS`, descending by creation time.
+- Payment webhook booking lookup: query `GSI3` with `GSI3PK=PAYMENT_ORDER#<orderId>`, then strongly read the booking by its primary key. Historical order lookup items let old events be acknowledged without allowing an old order to confirm a retried booking.
 - Booking detail: consistent base-table `GetItem`.
 - Dashboard metrics: query room and booking indexes and aggregate current service data.
 - User by ID: consistent base-table `GetItem`; user by email/phone: consistent lookup of the corresponding hashed uniqueness item, then user `GetItem`.
@@ -47,21 +50,21 @@ Passwords are stored only as Argon2id hashes. Account OTP challenges store only 
 
 Dates are interpreted as UTC calendar dates (`YYYY-MM-DD`). Check-in must be after the current UTC date; checkout must be later than check-in and is not reserved as a night. A stay may have at most 98 occupied nights. Creating a pending booking and its temporary holds is one transaction: room-active `ConditionCheck`, booking `Put`, and one conditional reservation `Put` per night, at most 100 actions. Each night write permits only an absent reservation or one marked `RELEASED`. Concurrent writes to the same room-night key cannot both succeed.
 
-After the owning guest selects a successful demo outcome, a transaction conditionally changes the booking from `PENDING_PAYMENT` to `CONFIRMED` and all its room-night holds from `HELD` to `ACTIVE`. The transaction checks that the current attempt matches and the hold has not expired; with 98 nights it uses at most 99 actions. A simulated confirmation is not proof of funds received.
+After a server-verified captured payment, a transaction conditionally changes the booking from `PENDING_PAYMENT` to `CONFIRMED` and all its room-night holds from `HELD` to `ACTIVE`. The transaction also checks that the current order matches and the hold has not expired; with 98 nights it uses at most 99 actions. Failed or expired holds are never confirmed.
 
-Expiration and cancellation conditionally change the booking and its held room nights in one transaction, setting the booking to `EXPIRED` or `CANCELLED` and the nights to `RELEASED`. Hold items deliberately do not use DynamoDB TTL: availability and checkout requests release expired holds synchronously, because TTL deletion is asynchronous. A failed demo attempt can be retried with a new attempt ID while the original room hold remains active.
+Expiration and cancellation conditionally change the booking and its held room nights in one transaction, setting the booking to `EXPIRED` or `CANCELLED` and the nights to `RELEASED`. Hold items deliberately do not use DynamoDB TTL: availability and checkout requests release expired holds synchronously, because TTL deletion is asynchronous. A later checkout may retry with a new order; previous order IDs are retained for event lookup, while only the current order can confirm the booking.
 
 ## Status transitions
 
 ```text
-PENDING_PAYMENT -> CONFIRMED  (owning guest selects simulated success before hold expiry)
+PENDING_PAYMENT -> CONFIRMED  (only after server-verified captured payment and before hold expiry)
 PENDING_PAYMENT -> EXPIRED    (hold expiry)
 PENDING_PAYMENT -> CANCELLED (guest or admin cancellation)
 CONFIRMED -> CANCELLED       (before check-in; guest or admin)
 CONFIRMED -> COMPLETED  (after check-out; admin only)
 ```
 
-Payment status is stored separately: `CREATED`, `FAILED`, `SIMULATED`, or `EXPIRED`; `CAPTURED` is retained only for historical records. Demo payments use no provider and never charge or transfer funds. Room prices used for display and checkout must already be explicitly stored in INR; a missing or non-INR currency is rejected rather than converted at a guessed exchange rate. Existing room records with another currency must be repriced and updated deliberately before checkout. Historical bookings retain their stored status and currency.
+Payment status is stored separately: `CREATED`, `FAILED`, `CAPTURED`, or `EXPIRED`. New orders use Razorpay Payments Test Mode only, and the browser receives only the public `rzp_test_` key ID. Room prices used for display and checkout must already be explicitly stored in INR; a missing or non-INR currency is rejected rather than converted at a guessed exchange rate. Existing room records with another currency must be repriced and updated deliberately before checkout. Missing credentials fail checkout; they never bypass payment or create a confirmed booking. No live-payment, settlement, or real-money flow is implemented. Historical bookings retain their stored status and currency.
 
 ## Existing-account migration
 

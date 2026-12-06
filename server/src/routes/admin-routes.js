@@ -48,12 +48,19 @@ import {
   adminRevenueReportQuerySchema,
   auditLogListQuerySchema,
   bookingIdSchema,
+  adminTestPaymentOrderSchema,
+  adminBookingListQuerySchema,
+  paymentVerificationSchema,
   roomSchema,
   userIdSchema,
   userRoleSchema,
 } from "../validators/schemas.js";
 import { asyncHandler } from "../utils/async-handler.js";
 import { AppError } from "../utils/app-error.js";
+import {
+  createAdminTestPaymentOrder,
+  verifyAdminTestPayment,
+} from '../services/booking-payment-service.js';
 
 const router = Router();
 const uploadLimiter = createRateLimiter({
@@ -61,6 +68,10 @@ const uploadLimiter = createRateLimiter({
   limit: 30,
   standardHeaders: "draft-8",
   legacyHeaders: false,
+});
+const paymentLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
 });
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -92,6 +103,31 @@ const upload = multer({
 });
 
 router.use(requireAuth, requireAdmin);
+
+router.post(
+  '/test-payments/order',
+  paymentLimiter,
+  asyncHandler(async (request, response) => {
+    const { amount } = adminTestPaymentOrderSchema.parse(request.body);
+    const checkout = await createAdminTestPaymentOrder(amount, request.user, {
+      paymentService: request.app.locals.paymentService,
+      requestId: request.id,
+    });
+    response.status(201).json({ success: true, checkout });
+  })
+);
+
+router.post(
+  '/test-payments/verify',
+  paymentLimiter,
+  asyncHandler(async (request, response) => {
+    const input = paymentVerificationSchema.parse(request.body);
+    const payment = await verifyAdminTestPayment(input, {
+      paymentService: request.app.locals.paymentService,
+    });
+    response.json({ success: true, payment });
+  })
+);
 
 router.patch(
   "/users/:userId/role",
