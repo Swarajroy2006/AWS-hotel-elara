@@ -87,6 +87,13 @@ export function generateAssetKey({ category, entityId, contentType, config = env
     }
     return `room-images/${safeEntityId}/${randomUUID()}.${extension}`;
   }
+  if (category === 'profile-photo') {
+    const safeUserId = String(entityId || '');
+    if (!/^[A-Za-z0-9._-]{1,128}$/.test(safeUserId) || safeUserId.includes('..')) {
+      throw new AppError(400, 'The profile owner is invalid.', 'INVALID_ASSET_OWNER');
+    }
+    return `private/users/${safeUserId}/profile/${randomUUID()}.${extension}`;
+  }
   if (!publicCategories.has(category)) {
     throw new AppError(400, 'The asset category is not supported.', 'INVALID_ASSET_CATEGORY');
   }
@@ -119,6 +126,125 @@ export function validateRoomImage(file, config = environment) {
     throw new AppError(400, 'The uploaded file content does not match an allowed image type.', 'INVALID_IMAGE_CONTENT');
   }
   return true;
+}
+
+export function validateProfilePhoto(file, config = environment) {
+  if (!file || !extensions[file.mimetype]) {
+    throw new AppError(400, 'Upload a JPEG, PNG, WebP, or AVIF profile photo.', 'INVALID_IMAGE_TYPE');
+  }
+  if (!Buffer.isBuffer(file.buffer) || file.buffer.length === 0) {
+    throw new AppError(400, 'The uploaded profile photo is empty or invalid.', 'INVALID_IMAGE_CONTENT');
+  }
+  const actualSize = file.buffer.length;
+  if (actualSize > config.s3.uploadMaxBytes) {
+    const maximumMegabytes = Math.max(1, Math.ceil(config.s3.uploadMaxBytes / 1048576));
+    throw new AppError(413, `Profile photos must be ${maximumMegabytes} MB or smaller.`, 'IMAGE_TOO_LARGE');
+  }
+  if (file.size !== undefined && file.size !== actualSize) {
+    throw new AppError(400, 'The uploaded profile photo size is invalid.', 'INVALID_IMAGE_CONTENT');
+  }
+  if (!hasValidImageSignature(file.buffer, file.mimetype)) {
+    throw new AppError(400, 'The uploaded file content does not match an allowed image type.', 'INVALID_IMAGE_CONTENT');
+  }
+  return true;
+}
+
+export async function uploadProfilePhoto(
+  userId,
+  file,
+  { client = s3Client, config = environment } = {}
+) {
+  validateProfilePhoto(file, config);
+  assertS3Configured(config);
+  const key = generateAssetKey({
+    category: 'profile-photo',
+    entityId: userId,
+    contentType: file.mimetype,
+    config,
+  });
+  const uploadedAt = new Date().toISOString();
+  let result;
+  try {
+    result = await client.send(
+      new PutObjectCommand({
+        Bucket: config.s3.bucketName,
+        Key: key,
+        Body: file.buffer,
+        ContentType: file.mimetype,
+        ContentLength: file.buffer.length,
+        ContentDisposition: 'inline',
+        CacheControl: 'private, no-store',
+        ServerSideEncryption: 'AES256',
+        Metadata: {
+          category: 'profile-photo',
+          userid: String(userId),
+        },
+      })
+    );
+  } catch (error) {
+    const storageError = new AppError(503, 'The profile photo could not be uploaded to S3.', 'S3_UPLOAD_FAILED');
+    storageError.cause = error;
+    throw storageError;
+  }
+  return {
+    key,
+    contentType: file.mimetype,
+    size: file.buffer.length,
+    uploadedAt,
+    etag: result?.ETag,
+  };
+}
+
+function assertProfilePhotoKey(key, userId) {
+  const safeUserId = String(userId || '');
+  const prefix = `private/users/${safeUserId}/profile/`;
+  const filename = typeof key === 'string' && key.startsWith(prefix)
+    ? key.slice(prefix.length)
+    : '';
+  if (
+    !/^[A-Za-z0-9._-]{1,128}$/.test(safeUserId) ||
+    safeUserId.includes('..') ||
+    !/^[0-9a-f-]{36}\\.(jpg|png|webp|avif)$/.test(filename)
+  ) {
+    throw new AppError(404, 'The profile photo does not exist.', 'PROFILE_PHOTO_NOT_FOUND');
+  }
+  return key;
+}
+
+export async function deleteProfilePhoto(
+  key,
+  userId,
+  { client = s3Client, config = environment } = {}
+) {
+  assertS3Configured(config);
+  const safeKey = assertProfilePhotoKey(key, userId);
+  try {
+    await client.send(new DeleteObjectCommand({ Bucket: config.s3.bucketName, Key: safeKey }));
+  } catch (error) {
+    const storageError = new AppError(503, 'The profile photo could not be deleted from S3.', 'S3_DELETE_FAILED');
+    storageError.cause = error;
+    throw storageError;
+  }
+}
+
+export async function getProfilePhotoUrl(
+  photo,
+  userId,
+  { client = s3Client, config = environment, signer = getSignedUrl } = {}
+) {
+  if (!photo?.key) return null;
+  const key = assertProfilePhotoKey(photo.key, userId);
+  assertS3Configured(config);
+  return signer(
+    client,
+    new GetObjectCommand({
+      Bucket: config.s3.bucketName,
+      Key: key,
+      ResponseCacheControl: 'private, no-store',
+      ResponseContentDisposition: 'inline',
+    }),
+    { expiresIn: config.s3.presignedUrlTtlSeconds }
+  );
 }
 
 export async function uploadRoomImage(
