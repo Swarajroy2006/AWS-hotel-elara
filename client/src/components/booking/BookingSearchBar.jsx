@@ -130,18 +130,6 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
     setRequestError('');
     setCheckoutOpen(true);
     try {
-<<<<<<< HEAD
-      const booking = await simulateBookingPayment(pendingBooking.bookingId, outcome);
-      setPendingBooking(booking);
-      setCheckoutOpen(false);
-      setDemoCheckout(null);
-      if (outcome === 'success' && booking.status === 'CONFIRMED' && booking.paymentStatus === 'SIMULATED') {
-        setBookingComplete(true);
-        clearSelectedRooms();
-      } else {
-        setRequestError('The demo payment failed. No money moved; your room hold remains active while you retry.');
-      }
-=======
       await openRazorpayCheckout(checkout, {
         onSuccess: async (result) => {
           const booking = await verifyBookingPayment(bookingId, result);
@@ -151,6 +139,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
           setPendingBooking(booking);
           setBookingComplete(true);
           setCheckoutOpen(false);
+          clearSelectedRooms();
         },
         onFailure: () => {
           setCheckoutOpen(false);
@@ -161,7 +150,6 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
           setRequestError('Payment window closed. Your room is held for a limited time.');
         },
       });
->>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
     } catch (error) {
       setCheckoutOpen(false);
       setRequestError(
@@ -520,14 +508,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
               {new Date(pendingBooking.holdExpiresAt).toLocaleTimeString([], {
                 hour: 'numeric',
                 minute: '2-digit',
-<<<<<<< HEAD
-              })}
-              . {pendingBooking.paymentStatus === 'FAILED'
-                ? 'Your previous demo payment attempt failed. Retry below while the hold is active.'
-                : 'The booking is not confirmed until a successful demo outcome is selected.'}
-=======
               })}. The booking is not confirmed until Razorpay verifies a captured payment.
->>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
             </p>
             <Button
               type="button"
@@ -537,15 +518,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
               className="w-full"
               disabled={bookingLoading || checkoutOpen}
             >
-<<<<<<< HEAD
-              {bookingLoading || checkoutOpen
-                ? 'Demo payment is open…'
-                : pendingBooking.paymentStatus === 'FAILED'
-                  ? 'Retry demo payment'
-                  : 'Continue to demo payment'}
-=======
               {bookingLoading || checkoutOpen ? 'Checkout is open…' : 'Continue to Test Mode payment'}
->>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
             </Button>
             <Link to={`${ROUTES.GUEST_ACCOUNT}?view=bookings`} className="block text-center font-medium underline">
               View your bookings
@@ -597,14 +570,9 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
               <dd className="text-right font-medium">Successful · Test Mode</dd>
             </dl>
             <p className="mt-3 break-all text-xs">Booking reference: {pendingBooking.bookingId}</p>
-<<<<<<< HEAD
+            <p className="mt-2 text-xs">This simulated payment does not charge real money.</p>
             <Link to={`${ROUTES.GUEST_ACCOUNT}?view=bookings`} className="mt-3 block font-medium text-elara-forest underline">
               Manage booking &amp; view invoice
-=======
-            <p className="mt-2 text-xs">This simulated payment does not charge real money.</p>
-            <Link to={ROUTES.GUEST_ACCOUNT} className="mt-3 block font-medium text-elara-forest underline">
-              View your bookings
->>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
             </Link>
           </div>
         )}

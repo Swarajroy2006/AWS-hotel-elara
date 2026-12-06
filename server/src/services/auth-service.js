@@ -9,6 +9,9 @@ import {
 import { generateOtp, hashOtp, verifyOtpHash } from './otp-service.js';
 import { hashPassword, validatePassword, verifyPassword } from './password-service.js';
 import { smsAdapter } from './sms-service.js';
+import { logger } from '../utils/logger.js';
+import { metricsRegistry, recordOtpMetric } from '../observability/metrics.js';
+import { triggerAlertSafely } from '../observability/alerts.js';
 
 const genericRecoveryMessage =
   'If the account can be recovered, instructions will be sent when the selected contact is available.';
@@ -169,8 +172,18 @@ async function sendChallenge({
     ? environment.email.otpResendCooldownSeconds
     : environment.auth.otpResendCooldownSeconds;
   const cooldownCutoffEpoch = nowEpoch - cooldownSeconds;
-  await repository.createOtpChallenge(challenge, cooldownCutoffEpoch);
+  const provider = channel === 'email' ? environment.email.provider : 'indiahost';
+  try {
+    await repository.createOtpChallenge(challenge, cooldownCutoffEpoch);
+  } catch (error) {
+    if (error?.status === 429 || String(error?.code || '').includes('COOLDOWN')) {
+      recordOtpMetric('otp_rate_limited_total', { channel, purpose, provider });
+      recordOtpMetric('otp_requests_total', { channel, purpose, provider, outcome: 'rate_limited' });
+    }
+    throw error;
+  }
 
+  const deliveryStartedAt = process.hrtime.bigint();
   let delivery;
   try {
     if (channel === 'email') {
@@ -183,7 +196,12 @@ async function sendChallenge({
     } else {
       delivery = await smsSender.sendOtp({ destination, code, purpose });
     }
+    const deliveryMs = Math.round((Number(process.hrtime.bigint() - deliveryStartedAt) / 1e6) * 100) / 100;
+    recordOtpMetric('otp_requests_total', { channel, purpose, provider, outcome: 'accepted' });
+    recordOtpMetric('otp_delivery_duration_ms', { channel, purpose, provider, outcome: 'accepted' }, deliveryMs);
   } catch (error) {
+    const deliveryMs = Math.round((Number(process.hrtime.bigint() - deliveryStartedAt) / 1e6) * 100) / 100;
+    const failureCategory = error?.providerCategory || error?.code || 'delivery_failed';
     const keepChallenge = channel === 'sms' && uncertainSmsDeliveryCodes.has(error.code);
     if (!keepChallenge) {
       await repository.discardOtpChallenge({
@@ -193,11 +211,33 @@ async function sendChallenge({
         challengeId: challenge.challengeId,
       });
     }
-    console.warn('OTP delivery failed.', {
+    recordOtpMetric('otp_requests_total', { channel, purpose, provider, outcome: 'failed' });
+    recordOtpMetric('otp_delivery_duration_ms', { channel, purpose, provider, outcome: 'failed' }, deliveryMs);
+    recordOtpMetric('otp_delivery_failures_total', {
       channel,
       purpose,
+      provider,
+      failure_category: failureCategory,
+    });
+    const totalOtpFailures = metricsRegistry.getCounterTotal('otp_delivery_failures_total');
+    if (totalOtpFailures >= environment.observability.otpFailureThreshold) {
+      triggerAlertSafely({
+        alertName: 'repeated_otp_delivery_failures',
+        severity: 'warning',
+        metricValue: totalOtpFailures,
+        threshold: environment.observability.otpFailureThreshold,
+        dedupeKey: `${channel}:${provider}`,
+        remediationHint: `Check ${channel} provider (${provider}) status and credentials.`,
+        metadata: { channel, provider, purpose, failureCategory },
+      });
+    }
+    logger.warn('otp.delivery_failed', {
+      channel,
+      purpose,
+      provider,
       name: error?.name,
       code: error?.code,
+      failureCategory,
     });
     if (!(error instanceof AppError)) {
       throw new AppError(
@@ -209,7 +249,7 @@ async function sendChallenge({
     throw error;
   }
 
-  console.info('OTP delivery accepted by provider.', { channel, purpose });
+  logger.info('otp.delivery_accepted', { channel, purpose, provider });
 
   const reference = delivery?.reference || delivery?.messageId;
   if (reference) {
@@ -253,6 +293,15 @@ async function checkAndConsumeOtp(repository, {
     challenge.attempts >= maxAttempts ||
     challenge.consumedAt
   ) {
+    if (challenge && challenge.expiresAtEpoch <= nowEpoch) {
+      recordOtpMetric('otp_expired_total', { channel, purpose });
+      recordOtpMetric('otp_verification_failure_total', { channel, purpose, failure_category: 'expired' });
+    } else if (challenge && challenge.attempts >= maxAttempts) {
+      recordOtpMetric('otp_rate_limited_total', { channel, purpose });
+      recordOtpMetric('otp_verification_failure_total', { channel, purpose, failure_category: 'attempts_exceeded' });
+    } else {
+      recordOtpMetric('otp_verification_failure_total', { channel, purpose, failure_category: 'invalid_or_missing' });
+    }
     throw new AppError(400, 'The verification code is invalid or expired.', 'OTP_INVALID');
   }
 
@@ -274,10 +323,15 @@ async function checkAndConsumeOtp(repository, {
       maxAttempts,
     });
     if (updated.attempts >= maxAttempts) {
+      recordOtpMetric('otp_rate_limited_total', { channel, purpose });
+      recordOtpMetric('otp_verification_failure_total', { channel, purpose, failure_category: 'attempts_exceeded' });
       throw new AppError(429, 'Too many verification attempts. Request a new code.', 'OTP_ATTEMPTS_EXCEEDED');
     }
+    recordOtpMetric('otp_verification_failure_total', { channel, purpose, failure_category: 'code_mismatch' });
     throw new AppError(400, 'The verification code is invalid or expired.', 'OTP_INVALID');
   }
+
+  recordOtpMetric('otp_verification_success_total', { channel, purpose });
 
   const storedHash = hashOtp({
     challengeId: challenge.challengeId,

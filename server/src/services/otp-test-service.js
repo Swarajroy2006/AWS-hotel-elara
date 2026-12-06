@@ -10,6 +10,8 @@ import {
 } from './otp-service.js';
 import { sendTestOtpEmail } from './email-service.js';
 import { smsAdapter } from './sms-service.js';
+import { environment } from '../config/environment.js';
+import { recordOtpMetric } from '../observability/metrics.js';
 
 const otpTtlSeconds = 300;
 const minimumCodeAgeSeconds = 180;
@@ -44,12 +46,32 @@ function createOtpTestService({
   clock = () => Date.now(),
   otpGenerator = generateOtp,
 }) {
+  const purpose = channel === 'sms' ? 'test-otp' : 'test-email-otp';
+  const provider = channel === 'sms' ? 'indiahost' : environment.email.provider;
+
   async function sendTestCode(destination, code) {
+    const startedAt = process.hrtime.bigint();
     try {
       await deliverCode(destination, code);
+      const durationMs = Math.round((Number(process.hrtime.bigint() - startedAt) / 1e6) * 100) / 100;
+      recordOtpMetric('otp_requests_total', { channel, purpose, provider, outcome: 'accepted' });
+      recordOtpMetric('otp_delivery_duration_ms', { channel, purpose, provider, outcome: 'accepted' }, durationMs);
       return false;
     } catch (error) {
-      if (isDeliveryUnconfirmed(error)) return true;
+      const durationMs = Math.round((Number(process.hrtime.bigint() - startedAt) / 1e6) * 100) / 100;
+      if (isDeliveryUnconfirmed(error)) {
+        recordOtpMetric('otp_requests_total', { channel, purpose, provider, outcome: 'unconfirmed' });
+        recordOtpMetric('otp_delivery_duration_ms', { channel, purpose, provider, outcome: 'unconfirmed' }, durationMs);
+        return true;
+      }
+      recordOtpMetric('otp_requests_total', { channel, purpose, provider, outcome: 'failed' });
+      recordOtpMetric('otp_delivery_duration_ms', { channel, purpose, provider, outcome: 'failed' }, durationMs);
+      recordOtpMetric('otp_delivery_failures_total', {
+        channel,
+        purpose,
+        provider,
+        failure_category: error?.code || 'delivery_failed',
+      });
       throw error;
     }
   }
@@ -94,11 +116,13 @@ function createOtpTestService({
       activeChallenge &&
       activeChallenge.lastSentAtEpoch > nowEpoch - resendCooldownSeconds
     ) {
+      recordOtpMetric('otp_rate_limited_total', { channel, purpose });
       throw new AppError(429, messages.resendCooldown, 'TEST_OTP_RESEND_COOLDOWN');
     }
 
     if (activeChallenge && challengeAge < minimumCodeAgeSeconds) {
       if (activeChallenge.attempts >= maxAttempts) {
+        recordOtpMetric('otp_rate_limited_total', { channel, purpose });
         throw new AppError(429, messages.attemptsExceeded, 'OTP_ATTEMPTS_EXCEEDED');
       }
       const reserved = await repository.reserveTestOtpResend({
@@ -182,6 +206,12 @@ function createOtpTestService({
       challenge.attempts >= maxAttempts ||
       challenge.verifiedAt
     ) {
+      if (challenge && challenge.expiresAtEpoch <= nowEpoch) {
+        recordOtpMetric('otp_expired_total', { channel, purpose });
+        recordOtpMetric('otp_verification_failure_total', { channel, purpose, failure_category: 'expired' });
+      } else {
+        recordOtpMetric('otp_verification_failure_total', { channel, purpose, failure_category: 'invalid_or_missing' });
+      }
       throw new AppError(400, messages.invalidCodeMessage, messages.invalidCodeCode);
     }
 
@@ -201,8 +231,11 @@ function createOtpTestService({
         maxAttempts,
       });
       if (updated.attempts >= maxAttempts) {
+        recordOtpMetric('otp_rate_limited_total', { channel, purpose });
+        recordOtpMetric('otp_verification_failure_total', { channel, purpose, failure_category: 'attempts_exceeded' });
         throw new AppError(429, messages.attemptsExceeded, 'OTP_ATTEMPTS_EXCEEDED');
       }
+      recordOtpMetric('otp_verification_failure_total', { channel, purpose, failure_category: 'code_mismatch' });
       throw new AppError(400, messages.incorrectCode, messages.invalidCodeCode);
     }
 
@@ -213,6 +246,7 @@ function createOtpTestService({
       nowEpoch,
       maxAttempts,
     });
+    recordOtpMetric('otp_verification_success_total', { channel, purpose });
     return { verified: true, message: messages.verified };
   }
 

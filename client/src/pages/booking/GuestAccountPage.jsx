@@ -9,19 +9,13 @@ import {
   getMyBookings,
   resendBookingConfirmation,
   retryBookingPayment,
-<<<<<<< HEAD
   sendBookingReminder,
-  simulateBookingPayment,
+  verifyBookingPayment,
 } from '../../services/api/bookingsService.js';
-import DemoPaymentDialog from '../../components/booking/DemoPaymentDialog.jsx';
 import BookingInvoiceModal from '../../components/booking/BookingInvoiceModal.jsx';
 import BookingModifyModal from '../../components/booking/BookingModifyModal.jsx';
 import BookingTimeline from '../../components/booking/BookingTimeline.jsx';
-=======
-  verifyBookingPayment,
-} from '../../services/api/bookingsService.js';
 import { openRazorpayCheckout } from '../../services/payments/razorpayCheckout.js';
->>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
 import {
   requestEmailChange,
   requestPhoneChange,
@@ -84,14 +78,9 @@ function GuestAccountPage() {
   const [phoneCode, setPhoneCode] = useState('');
   const [resendCountdown, setResendCountdown] = useState(0);
   const [activeBooking, setActiveBooking] = useState('');
-<<<<<<< HEAD
-  const [demoCheckout, setDemoCheckout] = useState(null);
-  const [paymentSubmitting, setPaymentSubmitting] = useState(false);
   const [invoiceModal, setInvoiceModal] = useState(null);
   const [modifyingBooking, setModifyingBooking] = useState(null);
   const [expandedTimelines, setExpandedTimelines] = useState({});
-=======
->>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [photoPreview, setPhotoPreview] = useState('');
@@ -365,33 +354,6 @@ function GuestAccountPage() {
     }
   };
 
-<<<<<<< HEAD
-  const finishDemoPayment = async (outcome) => {
-    if (!activeBooking) return;
-    setPaymentSubmitting(true);
-    setError('');
-    setNotice('');
-    try {
-      const updated = await simulateBookingPayment(activeBooking, outcome);
-      setBookings((items) =>
-        items.map((item) => (item.bookingId === updated.bookingId ? updated : item))
-      );
-      setDemoCheckout(null);
-      setActiveBooking('');
-      if (updated.status === 'CONFIRMED' && updated.paymentStatus === 'SIMULATED') {
-        setNotice('Demo payment completed and booking confirmed. No money was collected.');
-      } else {
-        setError('The demo payment failed. No money moved; you can retry while the room hold remains active.');
-      }
-    } catch (requestError) {
-      setError(requestError.response?.data?.error?.message || 'The demo payment could not be recorded.');
-      setDemoCheckout(null);
-      setActiveBooking('');
-    } finally {
-      setPaymentSubmitting(false);
-    }
-  };
-
   const renderBooking = (booking) => {
     const currency = booking.pricing?.currency || booking.currency || 'INR';
     const totalAmount = booking.pricing?.totalAmount ?? booking.totalPrice;
@@ -431,17 +393,6 @@ function GuestAccountPage() {
           <span className="w-fit rounded-sm border border-elara-forest/20 px-3 py-1 text-xs font-medium text-elara-forest">
             {bookingStatusLabel[booking.status] || booking.status}
           </span>
-=======
-  const renderBooking = (booking) => (
-    <article key={booking.bookingId} className="border-b elara-hairline py-6 last:border-b-0">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-        <div>
-          <h3 className="font-display text-2xl text-elara-dark">{booking.roomName}</h3>
-          <p className="mt-1 text-sm text-elara-muted">
-            {formatDate(booking.checkIn)} – {formatDate(booking.checkOut)} · {booking.guestCount}{' '}
-            {booking.guestCount === 1 ? 'guest' : 'guests'}
-          </p>
->>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
         </div>
 
         <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
@@ -495,9 +446,8 @@ function GuestAccountPage() {
                 disabled={activeBooking === booking.bookingId}
                 className="rounded-sm bg-elara-forest px-4 py-2 text-sm text-white hover:bg-elara-forest/90 disabled:opacity-60"
               >
-<<<<<<< HEAD
                 {activeBooking === booking.bookingId
-                  ? 'Demo payment is open…'
+                  ? 'Checkout is open…'
                   : booking.paymentStatus === 'FAILED'
                     ? 'Retry demo payment'
                     : 'Continue to demo payment'}
@@ -511,9 +461,6 @@ function GuestAccountPage() {
                 className="rounded-sm border border-elara-forest/30 px-3.5 py-2 text-sm text-elara-forest hover:bg-elara-ivory disabled:opacity-60"
               >
                 Modify stay
-=======
-                {activeBooking === booking.bookingId ? 'Checkout is open…' : 'Continue to Test Mode payment'}
->>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
               </button>
             )}
             <button

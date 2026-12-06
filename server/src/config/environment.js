@@ -29,6 +29,30 @@ function positiveInteger(value, fallback, name) {
   return parsed;
 }
 
+function unitInterval(value, fallback, name) {
+  if (value === undefined || value === '') return fallback;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 1) {
+    throw new Error(`${name} must be a number greater than 0 and at most 1.`);
+  }
+  return parsed;
+}
+
+function optionalHttpUrl(value, name) {
+  const trimmed = (value || '').trim();
+  if (!trimmed) return '';
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error(`${name} must be a valid HTTP or HTTPS URL.`);
+  }
+  if (!['http:', 'https:'].includes(parsed.protocol)) {
+    throw new Error(`${name} must use HTTP or HTTPS.`);
+  }
+  return trimmed;
+}
+
 const legacySmtpProvider = (process.env.SMTP_PROVIDER || 'ses').trim().toLowerCase();
 const emailProvider = (
   process.env.EMAIL_PROVIDER
@@ -171,6 +195,55 @@ export const environment = Object.freeze({
     apiSecret: process.env.CLOUDINARY_API_SECRET || '',
     profilePhotoUploadPreset: process.env.CLOUDINARY_PROFILE_PHOTO_UPLOAD_PRESET || 'hotel_elara_profile_photos',
     profilePhotoMaxBytes: 5242880,
+  },
+  observability: {
+    enabled: boolean(process.env.OBSERVABILITY_ENABLED, true),
+    metricsEnabled: boolean(process.env.OBSERVABILITY_METRICS_ENABLED, true),
+    alertsEnabled: boolean(process.env.OBSERVABILITY_ALERTS_ENABLED, false),
+    alertWebhookUrl: optionalHttpUrl(
+      process.env.OBSERVABILITY_ALERT_WEBHOOK_URL,
+      'OBSERVABILITY_ALERT_WEBHOOK_URL'
+    ),
+    alertCooldownSeconds: positiveInteger(
+      process.env.OBSERVABILITY_ALERT_COOLDOWN_SECONDS,
+      300,
+      'OBSERVABILITY_ALERT_COOLDOWN_SECONDS'
+    ),
+    fiveXxRateThreshold: unitInterval(
+      process.env.OBSERVABILITY_5XX_RATE_THRESHOLD,
+      0.05,
+      'OBSERVABILITY_5XX_RATE_THRESHOLD'
+    ),
+    latencyMsThreshold: positiveInteger(
+      process.env.OBSERVABILITY_LATENCY_MS_THRESHOLD,
+      2000,
+      'OBSERVABILITY_LATENCY_MS_THRESHOLD'
+    ),
+    failedPaymentThreshold: positiveInteger(
+      process.env.OBSERVABILITY_FAILED_PAYMENT_THRESHOLD,
+      5,
+      'OBSERVABILITY_FAILED_PAYMENT_THRESHOLD'
+    ),
+    providerFailureThreshold: positiveInteger(
+      process.env.OBSERVABILITY_PROVIDER_FAILURE_THRESHOLD,
+      3,
+      'OBSERVABILITY_PROVIDER_FAILURE_THRESHOLD'
+    ),
+    dynamodbThrottleThreshold: positiveInteger(
+      process.env.OBSERVABILITY_DYNAMODB_THROTTLE_THRESHOLD,
+      3,
+      'OBSERVABILITY_DYNAMODB_THROTTLE_THRESHOLD'
+    ),
+    otpFailureThreshold: positiveInteger(
+      process.env.OBSERVABILITY_OTP_FAILURE_THRESHOLD,
+      5,
+      'OBSERVABILITY_OTP_FAILURE_THRESHOLD'
+    ),
+    providerHealthCacheTtlMs: positiveInteger(
+      process.env.OBSERVABILITY_PROVIDER_HEALTH_CACHE_TTL_MS,
+      60000,
+      'OBSERVABILITY_PROVIDER_HEALTH_CACHE_TTL_MS'
+    ),
   },
 });
 

@@ -3,8 +3,14 @@ import { environment } from '../config/environment.js';
 import { AppError } from '../utils/app-error.js';
 import { getNights } from '../utils/dates.js';
 import { normalizeRoomPrice } from '../utils/currency.js';
-<<<<<<< HEAD
 import { errorFields, logger } from '../utils/logger.js';
+import { getRequestId } from '../observability/request-context.js';
+import {
+  metricsRegistry,
+  recordBookingMetric,
+  recordPaymentMetric,
+} from '../observability/metrics.js';
+import { triggerAlertSafely } from '../observability/alerts.js';
 import {
   buildCancellationPolicy,
   calculateBookingPricing,
@@ -19,10 +25,7 @@ import {
   sendBookingModification,
   sendBookingReminder,
 } from './email-service.js';
-=======
-import { sendBookingConfirmation } from './email-service.js';
 import { razorpayService } from './razorpay-service.js';
->>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
 
 function nowValues(now) {
   const timestamp = now();
@@ -32,28 +35,31 @@ function nowValues(now) {
   };
 }
 
-function checkoutDetails(booking, paymentService, profile = {}) {
-  return {
-    keyId: paymentService.getCheckoutKeyId(),
-    orderId: booking.razorpayOrderId,
+function checkoutDetails(booking, paymentService = null, profile = {}) {
+  const base = {
+    orderId: booking.razorpayOrderId || booking.paymentAttemptId,
     amount: booking.paymentAmount,
     currency: booking.currency,
-<<<<<<< HEAD
     roomName: booking.roomName,
     holdExpiresAt: booking.holdExpiresAt,
     pricing: booking.pricing,
     rooms: booking.rooms,
-=======
     name: 'Hotel Elara',
     description: `Stay at ${booking.roomName}`,
     bookingId: booking.bookingId,
-    prefill: {
-      name: [profile.firstName, profile.lastName].filter(Boolean).join(' '),
-      email: profile.email || booking.guest?.email || '',
-      contact: profile.phoneNumber || '',
-    },
->>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
   };
+  if (paymentService) {
+    return {
+      ...base,
+      keyId: paymentService.getCheckoutKeyId(),
+      prefill: {
+        name: [profile?.firstName, profile?.lastName].filter(Boolean).join(' '),
+        email: profile?.email || booking.guest?.email || '',
+        contact: profile?.phoneNumber || '',
+      },
+    };
+  }
+  return base;
 }
 
 function assertPaymentMatchesBooking(payment, booking, paymentId, orderId) {
@@ -73,18 +79,20 @@ function paymentFailureCode(payment) {
     : 'PAYMENT_FAILED';
 }
 
-async function notifySafely(sender, booking) {
+async function notifySafely(sender, message) {
   try {
-    await sender({
-      to: booking.guest?.email,
-      firstName: booking.guest?.firstName,
-      booking,
-    });
+    const payload = message?.guest
+      ? {
+          to: message.guest?.email,
+          firstName: message.guest?.firstName,
+          booking: message,
+        }
+      : message;
+    await sender(payload);
+    return { status: 'SENT' };
   } catch (error) {
-    console.warn('Booking confirmation email notification failed.', {
-      code: error?.code,
-      name: error?.name,
-    });
+    logger.warn('booking.email_notification_failed', errorFields(error));
+    return { status: 'FAILED', error };
   }
 }
 
@@ -92,7 +100,31 @@ async function releaseExpiredHolds(repository, booking, nowEpoch) {
   const rooms = getBookingRooms(booking);
   const roomIds = rooms.map((room) => room.roomId).filter(Boolean);
   await repository.cleanupExpiredHolds(roomIds, booking.nights || [], nowEpoch);
-  return repository.getBooking(booking.bookingId);
+  const latest = await repository.getBooking(booking.bookingId);
+  if (booking.status === 'PENDING_PAYMENT' && latest?.status === 'EXPIRED') {
+    recordBookingMetric('booking_hold_expired_total', { outcome: 'expired' });
+    recordBookingMetric('bookings_expired_total', { booking_status: 'EXPIRED', payment_status: 'EXPIRED' });
+    recordPaymentMetric('payment_hold_expired_total', {
+      provider: booking.razorpayOrderId ? 'razorpay_test' : 'simulation',
+      payment_status: 'EXPIRED',
+    });
+  }
+  return latest;
+}
+
+function maybeAlertFailedPayments(provider, failureCode) {
+  const totalFailed = metricsRegistry.getCounterTotal('payment_failure_total');
+  if (totalFailed >= environment.observability.failedPaymentThreshold) {
+    triggerAlertSafely({
+      alertName: 'failed_payment_threshold',
+      severity: 'warning',
+      metricValue: totalFailed,
+      threshold: environment.observability.failedPaymentThreshold,
+      dedupeKey: provider,
+      remediationHint: 'Review /api/admin/operations/failed-payments and filter by failureCode.',
+      metadata: { provider, failureCode },
+    });
+  }
 }
 
 function assertHoldActive(booking, nowEpoch) {
@@ -111,32 +143,6 @@ function assertHoldActive(booking, nowEpoch) {
   }
 }
 
-<<<<<<< HEAD
-async function notifySafely(sender, message) {
-  try {
-    await sender(message);
-    return { status: 'SENT' };
-  } catch (error) {
-    logger.warn('booking.email_notification_failed', errorFields(error));
-    return { status: 'FAILED', error };
-=======
-export async function createBooking(
-  repository,
-  { roomId, checkIn, checkOut, guests, userId, userSub, profile },
-  {
-    paymentService = razorpayService,
-    holdMinutes = environment.payment.holdMinutes,
-    now = Date.now,
-  } = {}
-) {
-  const nights = getNights(checkIn, checkOut);
-  const storedRoom = await repository.getRoom(roomId);
-  if (!storedRoom || storedRoom.status !== 'ACTIVE') {
-    throw new AppError(404, 'Room not found.', 'ROOM_NOT_FOUND');
->>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
-  }
-}
-
 /**
  * Resolves and validates rooms, guest counts (adults/children), and server-side room rates.
  */
@@ -151,7 +157,6 @@ async function resolveAndValidateRooms(repository, input, nights) {
     throw new AppError(400, 'Select at least one room to book.', 'INVALID_ROOM_SELECTION');
   }
 
-<<<<<<< HEAD
   const seenRoomIds = new Set();
   for (const item of rawRooms) {
     if (seenRoomIds.has(item.roomId)) {
@@ -169,12 +174,6 @@ async function resolveAndValidateRooms(repository, input, nights) {
         'INVALID_ROOM_QUANTITY'
       );
     }
-=======
-  const totalPrice = room.pricePerNight * nights.length;
-  const paymentAmount = Math.round(totalPrice * 100);
-  if (!Number.isSafeInteger(paymentAmount) || paymentAmount < 100) {
-    throw new AppError(400, 'The room price cannot be processed as a Test Mode payment.', 'INVALID_PAYMENT_AMOUNT');
->>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
   }
 
   const storedRooms = await Promise.all(rawRooms.map((item) => repository.getRoom(item.roomId)));
@@ -408,156 +407,168 @@ export async function quoteBooking(
 export async function createBooking(
   repository,
   input,
-  { holdMinutes = environment.booking.holdMinutes, now = Date.now } = {}
+  {
+    paymentService = null,
+    holdMinutes = environment.booking?.holdMinutes ?? environment.payment?.holdMinutes ?? 15,
+    now = Date.now,
+  } = {}
 ) {
-  const { checkIn, checkOut, userId, userSub, profile, promoCode } = input;
-  const nights = getNights(checkIn, checkOut);
-  const { rooms, adults, children, guestCount } = await resolveAndValidateRooms(
-    repository,
-    input,
-    nights
-  );
+  const startedAt = process.hrtime.bigint();
+  try {
+    const { checkIn, checkOut, userId, userSub, profile, promoCode } = input;
+    const nights = getNights(checkIn, checkOut);
+    const { rooms, adults, children, guestCount } = await resolveAndValidateRooms(
+      repository,
+      input,
+      nights
+    );
 
-  const roomIds = rooms.map((room) => room.roomId);
-  let { nowEpoch } = nowValues(now);
-  await repository.cleanupExpiredHolds(roomIds, nights, nowEpoch);
+    const roomIds = rooms.map((room) => room.roomId);
+    let { nowEpoch } = nowValues(now);
+    await repository.cleanupExpiredHolds(roomIds, nights, nowEpoch);
 
-  const reservationsPerRoom = await Promise.all(
-    rooms.map((room) => repository.getReservations(room.roomId, nights))
-  );
-  if (
-    reservationsPerRoom.some((reservations) =>
-      reservations.some(
-        (reservation) =>
-          reservation.status === 'ACTIVE' ||
-          (reservation.status === 'HELD' && reservation.holdExpiresAtEpoch > nowEpoch)
+    const reservationsPerRoom = await Promise.all(
+      rooms.map((room) => repository.getReservations(room.roomId, nights))
+    );
+    if (
+      reservationsPerRoom.some((reservations) =>
+        reservations.some(
+          (reservation) =>
+            reservation.status === 'ACTIVE' ||
+            (reservation.status === 'HELD' && reservation.holdExpiresAtEpoch > nowEpoch)
+        )
       )
-    )
-  ) {
-    throw new AppError(409, 'One or more selected rooms are no longer available for these dates.', 'ROOM_UNAVAILABLE');
-  }
+    ) {
+      throw new AppError(409, 'One or more selected rooms are no longer available for these dates.', 'ROOM_UNAVAILABLE');
+    }
 
-  const { pricing, promo } = calculateBookingPricing({
-    rooms,
-    nights,
-    promoCode,
-  });
-  const cancellationPolicy = buildCancellationPolicy({ checkIn, rooms, pricing });
+    const { pricing, promo } = calculateBookingPricing({
+      rooms,
+      nights,
+      promoCode,
+    });
+    const cancellationPolicy = buildCancellationPolicy({ checkIn, rooms, pricing });
 
-  const ownerId = userId || userSub;
-  const bookingId = randomUUID();
-  const createdAt = new Date(now()).toISOString();
-  const nightlyRateSum = rooms.reduce((sum, room) => sum + room.pricePerNight, 0);
+    const ownerId = userId || userSub;
+    const bookingId = randomUUID();
+    const createdAt = new Date(now()).toISOString();
+    const nightlyRateSum = rooms.reduce((sum, room) => sum + room.pricePerNight, 0);
 
-  const booking = {
-    bookingId,
-<<<<<<< HEAD
-    paymentAttemptId: randomUUID(),
-    userId: ownerId,
-=======
-    userId: userId || userSub,
->>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
-    guest: {
-      email: profile?.email || '',
-      firstName: profile?.firstName || '',
-      lastName: profile?.lastName || '',
-    },
-    roomId: rooms[0].roomId,
-    roomName: formatRoomTitle(rooms),
-    roomCategory: rooms[0].roomCategory,
-    rooms,
-    checkIn,
-    checkOut,
-    nights,
-    guestCount,
-    adults,
-    children,
-    pricePerNight: nightlyRateSum,
-    totalPrice: pricing.totalAmount,
-    currency: pricing.currency,
-    paymentAmount: pricing.paymentAmountMinorUnits,
-    pricing,
-    promo,
-    cancellationPolicy,
-    paymentStatus: 'CREATED',
-    status: 'PENDING_PAYMENT',
-    invoiceId: null,
-    confirmationEmailStatus: 'PENDING',
-    reminderEmailStatus: 'PENDING',
-    timeline: [
-      createTimelineEvent({
-        type: 'BOOKING_CREATED',
-        label: 'Reservation hold created',
-        description: `Held ${rooms.length} ${rooms.length === 1 ? 'room' : 'rooms'} for ${nights.length} ${nights.length === 1 ? 'night' : 'nights'} awaiting demo payment.`,
-        actorType: 'GUEST',
-        actorId: ownerId,
-        timestamp: createdAt,
-      }),
-    ],
-  };
-<<<<<<< HEAD
+    const booking = {
+      bookingId,
+      paymentAttemptId: randomUUID(),
+      userId: ownerId,
+      guest: {
+        email: profile?.email || '',
+        firstName: profile?.firstName || '',
+        lastName: profile?.lastName || '',
+      },
+      roomId: rooms[0].roomId,
+      roomName: formatRoomTitle(rooms),
+      roomCategory: rooms[0].roomCategory,
+      rooms,
+      checkIn,
+      checkOut,
+      nights,
+      guestCount,
+      adults,
+      children,
+      pricePerNight: nightlyRateSum,
+      totalPrice: pricing.totalAmount,
+      currency: pricing.currency,
+      paymentAmount: pricing.paymentAmountMinorUnits,
+      pricing,
+      promo,
+      cancellationPolicy,
+      paymentStatus: 'CREATED',
+      status: 'PENDING_PAYMENT',
+      invoiceId: null,
+      confirmationEmailStatus: 'PENDING',
+      reminderEmailStatus: 'PENDING',
+      timeline: [
+        createTimelineEvent({
+          type: 'BOOKING_CREATED',
+          label: 'Reservation hold created',
+          description: `Held ${rooms.length} ${rooms.length === 1 ? 'room' : 'rooms'} for ${nights.length} ${nights.length === 1 ? 'night' : 'nights'} awaiting demo payment.`,
+          actorType: 'GUEST',
+          actorId: ownerId,
+          timestamp: createdAt,
+        }),
+      ],
+    };
 
-  ({ nowEpoch } = nowValues(now));
-  await repository.cleanupExpiredHolds(roomIds, nights, nowEpoch);
-  const latestReservations = await Promise.all(
-    rooms.map((room) => repository.getReservations(room.roomId, nights))
-  );
-  if (
-    latestReservations.some((reservations) =>
-      reservations.some(
-        (reservation) =>
-          reservation.status === 'ACTIVE' ||
-          (reservation.status === 'HELD' && reservation.holdExpiresAtEpoch > nowEpoch)
+    if (paymentService) {
+      const receipt = `${bookingId.slice(0, 20)}-${randomUUID().replace(/-/g, '').slice(0, 16)}`;
+      const order = await paymentService.createOrder({
+        amount: booking.paymentAmount,
+        currency: booking.currency,
+        receipt,
+        bookingId,
+      });
+      booking.razorpayOrderId = order.id;
+      booking.razorpayOrderIds = [order.id];
+    }
+
+    ({ nowEpoch } = nowValues(now));
+    await repository.cleanupExpiredHolds(roomIds, nights, nowEpoch);
+    const latestReservations = await Promise.all(
+      rooms.map((room) => repository.getReservations(room.roomId, nights))
+    );
+    if (
+      latestReservations.some((reservations) =>
+        reservations.some(
+          (reservation) =>
+            reservation.status === 'ACTIVE' ||
+            (reservation.status === 'HELD' && reservation.holdExpiresAtEpoch > nowEpoch)
+        )
       )
-    )
-  ) {
-    throw new AppError(409, 'One or more selected rooms are no longer available for these dates.', 'ROOM_UNAVAILABLE');
-=======
-  const receipt = `${bookingId.slice(0, 20)}-${randomUUID().replace(/-/g, '').slice(0, 16)}`;
-  const order = await paymentService.createOrder({
-    amount: paymentAmount,
-    currency: booking.currency,
-    receipt,
-    bookingId,
-  });
-  const persistedAt = nowValues(now);
-  nowEpoch = persistedAt.nowEpoch;
-  await repository.cleanupExpiredHolds(roomId, nights, nowEpoch);
-  const latestReservations = await repository.getReservations(roomId, nights);
-  if (latestReservations.some((reservation) => reservation.status === 'ACTIVE' || reservation.status === 'HELD')) {
-    throw new AppError(409, 'The room is no longer available for these dates.', 'ROOM_UNAVAILABLE');
->>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
+    ) {
+      throw new AppError(409, 'One or more selected rooms are no longer available for these dates.', 'ROOM_UNAVAILABLE');
+    }
+
+    booking.holdExpiresAtEpoch = nowEpoch + holdMinutes * 60;
+    booking.holdExpiresAt = new Date(booking.holdExpiresAtEpoch * 1000).toISOString();
+    booking.createdAt = createdAt;
+    booking.updatedAt = createdAt;
+
+    const roomNights = buildRoomNights(rooms, nights);
+    const created = await repository.createPendingBooking(booking, roomNights, nowEpoch);
+    const normalized = normalizeBookingRecord(created);
+    const durationMs = Math.round((Number(process.hrtime.bigint() - startedAt) / 1e6) * 100) / 100;
+    recordBookingMetric('bookings_created_total', {
+      outcome: 'success',
+      booking_status: 'PENDING_PAYMENT',
+      payment_status: 'CREATED',
+      room_category: normalized.roomCategory || 'unknown',
+    });
+    recordBookingMetric('booking_creation_duration_ms', {
+      outcome: 'success',
+      room_category: normalized.roomCategory || 'unknown',
+    }, durationMs);
+    return { booking: normalized, checkout: checkoutDetails(normalized, paymentService, profile) };
+  } catch (error) {
+    const durationMs = Math.round((Number(process.hrtime.bigint() - startedAt) / 1e6) * 100) / 100;
+    const failureCode = error?.code || 'BOOKING_REJECTED';
+    if (failureCode === 'ROOM_UNAVAILABLE') {
+      recordBookingMetric('room_unavailable_total', { operation: 'create_booking' });
+    }
+    recordBookingMetric('bookings_rejected_total', {
+      operation: 'create_booking',
+      failure_code: failureCode,
+    });
+    recordBookingMetric('booking_creation_duration_ms', {
+      outcome: 'rejected',
+      failure_code: failureCode,
+    }, durationMs);
+    throw error;
   }
-
-  booking.holdExpiresAtEpoch = nowEpoch + holdMinutes * 60;
-  booking.holdExpiresAt = new Date(booking.holdExpiresAtEpoch * 1000).toISOString();
-<<<<<<< HEAD
-  booking.createdAt = createdAt;
-  booking.updatedAt = createdAt;
-
-  const roomNights = buildRoomNights(rooms, nights);
-  const created = await repository.createPendingBooking(booking, roomNights, nowEpoch);
-  const normalized = normalizeBookingRecord(created);
-  return { booking: normalized, checkout: checkoutDetails(normalized) };
-=======
-  booking.createdAt = persistedAt.nowIso;
-  booking.updatedAt = persistedAt.nowIso;
-  booking.razorpayOrderId = order.id;
-  booking.razorpayOrderIds = [order.id];
-
-  const created = await repository.createPendingBooking(booking, nights, nowEpoch);
-  return {
-    booking: created,
-    checkout: checkoutDetails(created, paymentService, profile),
-  };
->>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
 }
 
 export async function retryBookingPayment(
   repository,
   bookingId,
   userId,
-  { paymentService = razorpayService, now = Date.now } = {}
+  { paymentService = null, now = Date.now } = {}
 ) {
   let booking = await repository.getBooking(bookingId);
   if (!booking || (booking.userId || booking.userSub) !== userId) {
@@ -568,20 +579,41 @@ export async function retryBookingPayment(
   if (!booking) throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
   assertHoldActive(booking, nowEpoch);
 
-<<<<<<< HEAD
+  const useRazorpay = Boolean(paymentService || booking.razorpayOrderId);
+  if (useRazorpay) {
+    const gateway = paymentService || razorpayService;
+    if (booking.paymentStatus === 'CREATED' && booking.razorpayOrderId) {
+      return { booking, checkout: checkoutDetails(booking, gateway, booking.guest) };
+    }
+    if (!['FAILED', 'CREATED'].includes(booking.paymentStatus)) {
+      throw new AppError(409, 'This booking cannot be retried.', 'INVALID_BOOKING_TRANSITION');
+    }
+    const receipt = `${bookingId.slice(0, 20)}-${randomUUID().replace(/-/g, '').slice(0, 16)}`;
+    const order = await gateway.createOrder({
+      amount: booking.paymentAmount,
+      currency: booking.currency,
+      receipt,
+      bookingId,
+    });
+    ({ nowEpoch } = nowValues(now));
+    booking = await repository.updatePaymentOrder(
+      bookingId,
+      order.id,
+      nowEpoch,
+      booking.razorpayOrderId
+    );
+    recordPaymentMetric('payment_retry_total', { provider: 'razorpay_test', outcome: 'initiated' });
+    return { booking, checkout: checkoutDetails(booking, gateway, booking.guest) };
+  }
+
   if (booking.paymentStatus === 'CREATED' && booking.paymentAttemptId) {
     const normalized = normalizeBookingRecord(booking);
     return { booking: normalized, checkout: checkoutDetails(normalized) };
-=======
-  if (booking.paymentStatus === 'CREATED' && booking.razorpayOrderId) {
-    return { booking, checkout: checkoutDetails(booking, paymentService, booking.guest) };
->>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
   }
   if (!['FAILED', 'CREATED'].includes(booking.paymentStatus)) {
     throw new AppError(409, 'This booking cannot be retried.', 'INVALID_BOOKING_TRANSITION');
   }
 
-<<<<<<< HEAD
   const previousAttemptId = booking.paymentAttemptId;
   let nowIso;
   ({ nowEpoch, nowIso } = nowValues(now));
@@ -595,118 +627,78 @@ export async function retryBookingPayment(
   });
 
   booking = await repository.updatePaymentAttempt(
-=======
-  const receipt = `${bookingId.slice(0, 20)}-${randomUUID().replace(/-/g, '').slice(0, 16)}`;
-  const order = await paymentService.createOrder({
-    amount: booking.paymentAmount,
-    currency: booking.currency,
-    receipt,
->>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
     bookingId,
-  });
-  ({ nowEpoch } = nowValues(now));
-  booking = await repository.updatePaymentOrder(
-    bookingId,
-    order.id,
+    randomUUID(),
     nowEpoch,
-<<<<<<< HEAD
     previousAttemptId,
     { timelineEvent }
   );
+  recordPaymentMetric('payment_retry_total', { provider: 'simulation', outcome: 'initiated' });
   const normalized = normalizeBookingRecord(booking);
   return { booking: normalized, checkout: checkoutDetails(normalized) };
-=======
-    booking.razorpayOrderId
-  );
-  return { booking, checkout: checkoutDetails(booking, paymentService, booking.guest) };
->>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
 }
 
-export async function verifyBookingPayment(
+export async function simulateBookingPayment(
   repository,
   bookingId,
   userId,
-<<<<<<< HEAD
   outcome,
   { now = Date.now, emailSender = sendBookingConfirmation } = {}
-=======
-  { razorpay_order_id: orderId, razorpay_payment_id: paymentId, razorpay_signature: signature },
-  {
-    paymentService = razorpayService,
-    emailSender = sendBookingConfirmation,
-    now = Date.now,
-  } = {}
->>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
 ) {
+  const startedAt = process.hrtime.bigint();
   let booking = await repository.getBooking(bookingId);
   if (!booking || (booking.userId || booking.userSub) !== userId) {
     throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
   }
-<<<<<<< HEAD
   if (outcome === 'success' && booking.status === 'CONFIRMED' && booking.paymentStatus === 'SIMULATED') {
     return normalizeBookingRecord(booking);
-=======
-  if (booking.razorpayOrderId !== orderId) {
-    throw new AppError(409, 'The Razorpay order does not match this booking.', 'PAYMENT_MISMATCH');
->>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
   }
-  if (!paymentService.verifyCheckoutSignature(orderId, paymentId, signature)) {
-    throw new AppError(400, 'Razorpay payment signature is invalid.', 'INVALID_PAYMENT_SIGNATURE');
-  }
-  const payment = await paymentService.fetchPayment(paymentId);
-  assertPaymentMatchesBooking(payment, booking, paymentId, orderId);
 
   const { nowEpoch, nowIso } = nowValues(now);
-  if (payment.status !== 'captured' || payment.captured !== true) {
-    if (payment.status === 'failed' && booking.status === 'PENDING_PAYMENT') {
-      await repository.cleanupExpiredHolds(booking.roomId, booking.nights, nowEpoch);
-      booking = await repository.getBooking(bookingId);
-      if (booking?.status === 'PENDING_PAYMENT' && booking.holdExpiresAtEpoch > nowEpoch) {
-        await repository.markPaymentFailed(bookingId, {
-          orderId,
-          paymentId,
-          failureCode: paymentFailureCode(payment),
-          nowEpoch,
-        });
-      }
-    }
-    throw new AppError(
-      409,
-      'Razorpay has not captured this payment. The booking remains unconfirmed.',
-      'PAYMENT_NOT_CAPTURED'
-    );
-  }
-
-  if (booking.status === 'CONFIRMED' && booking.razorpayPaymentId === paymentId) return booking;
   booking = await releaseExpiredHolds(repository, booking, nowEpoch);
   if (!booking) throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
-  if (booking.status === 'EXPIRED' || booking.status === 'CANCELLED') {
-    await repository.recordLatePaymentCapture(bookingId, { orderId, paymentId, capturedAt: nowIso });
-    throw new AppError(
-      409,
-      'The payment was captured after the room hold ended. The booking was not confirmed.',
-      'PAYMENT_HOLD_EXPIRED'
-    );
-  }
   assertHoldActive(booking, nowEpoch);
-<<<<<<< HEAD
   if (booking.paymentStatus !== 'CREATED') {
     throw new AppError(409, 'Retry the demo payment before choosing an outcome.', 'INVALID_BOOKING_TRANSITION');
   }
 
+  recordPaymentMetric('payment_attempts_total', { provider: 'simulation' });
+
   if (outcome === 'failure') {
+    const failedEvent = createTimelineEvent({
+      type: 'PAYMENT_FAILED',
+      label: 'Demo payment failed',
+      description: 'Simulated payment failure recorded; room hold remains active.',
+      actorType: 'GUEST',
+      actorId: userId,
+      timestamp: nowIso,
+    });
+    const activeRequestId = getRequestId();
+    if (activeRequestId) failedEvent.requestId = activeRequestId;
     const failed = await repository.markPaymentFailed(bookingId, {
       attemptId: booking.paymentAttemptId,
       failureCode: 'DEMO_PAYMENT_FAILED',
       nowEpoch,
-      timelineEvent: createTimelineEvent({
-        type: 'PAYMENT_FAILED',
-        label: 'Demo payment failed',
-        description: 'Simulated payment failure recorded; room hold remains active.',
-        actorType: 'GUEST',
-        actorId: userId,
-        timestamp: nowIso,
-      }),
+      timelineEvent: failedEvent,
+    });
+    const durationMs = Math.round((Number(process.hrtime.bigint() - startedAt) / 1e6) * 100) / 100;
+    recordPaymentMetric('payment_failure_total', {
+      provider: 'simulation',
+      outcome: 'failed',
+      failure_code: 'DEMO_PAYMENT_FAILED',
+      payment_status: 'FAILED',
+    });
+    recordPaymentMetric('payment_duration_ms', {
+      provider: 'simulation',
+      outcome: 'failed',
+      failure_code: 'DEMO_PAYMENT_FAILED',
+    }, durationMs);
+    maybeAlertFailedPayments('simulation', 'DEMO_PAYMENT_FAILED');
+    logger.warn('payment.simulated_failed', {
+      provider: 'simulation',
+      isSimulated: true,
+      failureCode: 'DEMO_PAYMENT_FAILED',
+      durationMs,
     });
     return normalizeBookingRecord(failed);
   }
@@ -730,21 +722,10 @@ export async function verifyBookingPayment(
       invoiceId,
       confirmationEmailStatus: booking.guest?.email ? 'PENDING' : 'SKIPPED',
       timelineEvent: confirmedEvent,
-=======
-
-  let result;
-  try {
-    result = await repository.confirmPendingBooking(bookingId, {
-      orderId,
-      paymentId,
-      nowEpoch,
-      capturedAt: nowIso,
->>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
     });
   } catch (error) {
     if (error.code !== 'BOOKING_CONFLICT') throw error;
     const latest = await repository.getBooking(bookingId);
-<<<<<<< HEAD
     if (
       latest?.status === 'CONFIRMED' &&
       latest.paymentStatus === 'SIMULATED' &&
@@ -753,6 +734,36 @@ export async function verifyBookingPayment(
       return normalizeBookingRecord(latest);
     }
     throw error;
+  }
+
+  const durationMs = Math.round((Number(process.hrtime.bigint() - startedAt) / 1e6) * 100) / 100;
+  if (result.transitioned) {
+    recordPaymentMetric('payment_success_total', {
+      provider: 'simulation',
+      outcome: 'simulated',
+      payment_status: 'SIMULATED',
+    });
+    recordPaymentMetric('payment_duration_ms', {
+      provider: 'simulation',
+      outcome: 'simulated',
+      payment_status: 'SIMULATED',
+    }, durationMs);
+    recordBookingMetric('bookings_confirmed_total', {
+      outcome: 'simulated',
+      booking_status: 'CONFIRMED',
+      payment_status: 'SIMULATED',
+    });
+    recordBookingMetric('booking_confirmation_duration_ms', {
+      outcome: 'simulated',
+      payment_status: 'SIMULATED',
+    }, durationMs);
+    logger.info('booking.simulated_payment_confirmed', {
+      provider: 'simulation',
+      isSimulated: true,
+      paymentStatus: 'SIMULATED',
+      bookingStatus: 'CONFIRMED',
+      durationMs,
+    });
   }
 
   let confirmedBooking = result.booking;
@@ -784,6 +795,139 @@ export async function verifyBookingPayment(
   }
 
   return normalizeBookingRecord(confirmedBooking);
+}
+
+export async function verifyBookingPayment(
+  repository,
+  bookingId,
+  userId,
+  { razorpay_order_id: orderId, razorpay_payment_id: paymentId, razorpay_signature: signature },
+  {
+    paymentService = razorpayService,
+    emailSender = sendBookingConfirmation,
+    now = Date.now,
+  } = {}
+) {
+  const startedAt = process.hrtime.bigint();
+  let booking = await repository.getBooking(bookingId);
+  if (!booking || (booking.userId || booking.userSub) !== userId) {
+    throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
+  }
+  if (booking.razorpayOrderId !== orderId) {
+    throw new AppError(409, 'The Razorpay order does not match this booking.', 'PAYMENT_MISMATCH');
+  }
+  if (!paymentService.verifyCheckoutSignature(orderId, paymentId, signature)) {
+    throw new AppError(400, 'Razorpay payment signature is invalid.', 'INVALID_PAYMENT_SIGNATURE');
+  }
+  recordPaymentMetric('payment_attempts_total', { provider: 'razorpay_test' });
+  const payment = await paymentService.fetchPayment(paymentId);
+  assertPaymentMatchesBooking(payment, booking, paymentId, orderId);
+
+  const { nowEpoch, nowIso } = nowValues(now);
+  if (payment.status !== 'captured' || payment.captured !== true) {
+    const failureCode = paymentFailureCode(payment);
+    if (payment.status === 'failed' && booking.status === 'PENDING_PAYMENT') {
+      await repository.cleanupExpiredHolds(booking.roomId, booking.nights, nowEpoch);
+      booking = await repository.getBooking(bookingId);
+      if (booking?.status === 'PENDING_PAYMENT' && booking.holdExpiresAtEpoch > nowEpoch) {
+        const activeRequestId = getRequestId();
+        await repository.markPaymentFailed(bookingId, {
+          orderId,
+          paymentId,
+          failureCode,
+          nowEpoch,
+          ...(activeRequestId
+            ? {
+                timelineEvent: createTimelineEvent({
+                  type: 'PAYMENT_FAILED',
+                  label: 'Payment failed',
+                  description: `Payment failed (${failureCode}).`,
+                  actorType: 'SYSTEM',
+                  timestamp: nowIso,
+                }),
+              }
+            : {}),
+        });
+      }
+    }
+    const durationMs = Math.round((Number(process.hrtime.bigint() - startedAt) / 1e6) * 100) / 100;
+    recordPaymentMetric('payment_failure_total', {
+      provider: 'razorpay_test',
+      outcome: 'failed',
+      failure_code: failureCode,
+      payment_status: 'FAILED',
+    });
+    recordPaymentMetric('payment_duration_ms', {
+      provider: 'razorpay_test',
+      outcome: 'failed',
+      failure_code: failureCode,
+    }, durationMs);
+    maybeAlertFailedPayments('razorpay_test', failureCode);
+    throw new AppError(
+      409,
+      'Razorpay has not captured this payment. The booking remains unconfirmed.',
+      'PAYMENT_NOT_CAPTURED'
+    );
+  }
+
+  if (booking.status === 'CONFIRMED' && booking.razorpayPaymentId === paymentId) return booking;
+  booking = await releaseExpiredHolds(repository, booking, nowEpoch);
+  if (!booking) throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
+  if (booking.status === 'EXPIRED' || booking.status === 'CANCELLED') {
+    await repository.recordLatePaymentCapture(bookingId, { orderId, paymentId, capturedAt: nowIso });
+    throw new AppError(
+      409,
+      'The payment was captured after the room hold ended. The booking was not confirmed.',
+      'PAYMENT_HOLD_EXPIRED'
+    );
+  }
+  assertHoldActive(booking, nowEpoch);
+
+  let result;
+  try {
+    result = await repository.confirmPendingBooking(bookingId, {
+      orderId,
+      paymentId,
+      nowEpoch,
+      capturedAt: nowIso,
+    });
+  } catch (error) {
+    if (error.code !== 'BOOKING_CONFLICT') throw error;
+    const latest = await repository.getBooking(bookingId);
+    if (latest?.status === 'CONFIRMED' && latest.razorpayPaymentId === paymentId) {
+      return latest;
+    }
+    throw error;
+  }
+
+  const durationMs = Math.round((Number(process.hrtime.bigint() - startedAt) / 1e6) * 100) / 100;
+  if (result.transitioned) {
+    recordPaymentMetric('payment_success_total', {
+      provider: 'razorpay_test',
+      outcome: 'captured',
+      payment_status: 'CAPTURED',
+    });
+    recordPaymentMetric('payment_duration_ms', {
+      provider: 'razorpay_test',
+      outcome: 'captured',
+      payment_status: 'CAPTURED',
+    }, durationMs);
+    recordBookingMetric('bookings_confirmed_total', {
+      outcome: 'captured',
+      booking_status: 'CONFIRMED',
+      payment_status: 'CAPTURED',
+    });
+    recordBookingMetric('booking_confirmation_duration_ms', {
+      outcome: 'captured',
+      payment_status: 'CAPTURED',
+    }, durationMs);
+  }
+
+  if (result.transitioned && result.booking.guest?.email) {
+    await notifySafely(emailSender, result.booking);
+  }
+
+  return result.booking;
 }
 
 /**
@@ -1081,14 +1225,6 @@ export async function sendBookingReminderEmail(
     updatedAt: nowIso,
   });
   return normalizeBookingRecord(updated);
-=======
-    if (latest?.status === 'CONFIRMED' && latest.razorpayPaymentId === paymentId) {
-      return latest;
-    }
-    throw error;
-  }
-  if (result.transitioned) await notifySafely(emailSender, result.booking);
-  return result.booking;
 }
 
 export async function createAdminTestPaymentOrder(
@@ -1280,5 +1416,4 @@ export async function processRazorpayWebhook(
     processedAt: nowIso,
   });
   return { duplicate: !recorded, processed };
->>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
 }

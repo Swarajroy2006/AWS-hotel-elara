@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  Activity,
   BarChart3,
   BedDouble,
   CalendarCheck,
@@ -30,6 +31,7 @@ const ADMIN_NAV_ITEMS = [
   { label: 'Reports', icon: BarChart3, to: ROUTES.ADMIN_REPORTS },
   { label: 'Guests', icon: Users, to: ROUTES.ADMIN_GUESTS },
   { label: 'Audit logs', icon: FileClock, to: ROUTES.ADMIN_AUDIT_LOGS },
+  { label: 'Operations', icon: Activity, to: ROUTES.ADMIN_OPERATIONS },
   { label: 'Test payments', icon: CircleDollarSign, to: `${ROUTES.ADMIN_DASHBOARD}?view=payments`, view: 'payments' },
 ];
 
