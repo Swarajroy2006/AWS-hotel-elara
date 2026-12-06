@@ -5,7 +5,7 @@ import {
   signOut as endSession,
 } from '../services/api/authService.js';
 
-const AuthContext = createContext(null);
+export const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
