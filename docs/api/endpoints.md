@@ -29,6 +29,8 @@ Authentication uses opaque, HTTP-only same-site session cookies backed by Dynamo
 | `POST /auth/bootstrap-admin` | Public, one-time bootstrap token | `{ email, token }` | Promotes one verified active account to the initial ADMIN |
 | `GET /auth/me` | Optional session | — | `{ authenticated, profile, isAdmin }` |
 | `PATCH /auth/me` | Guest + CSRF | `{ firstName?, lastName? }` | Updates profile fields only; role and contacts cannot be changed here |
+| `POST /auth/me/profile-photo` | Guest/admin + CSRF, rate-limited | Multipart field `photo` | Validates a JPEG/PNG/WebP/AVIF up to 5 MB, stores it as an authenticated Cloudinary asset, and replaces the prior photo safely |
+| `DELETE /auth/me/profile-photo` | Guest/admin + CSRF, rate-limited | — | Removes the current user's photo reference and corresponding authenticated Cloudinary asset |
 | `POST /auth/me/change-email` / `POST /auth/me/change-phone` | Guest + CSRF | New `email` or `phoneNumber`, plus `currentPassword` | Reauthenticates with the current password and sends a verification challenge to the new contact; also supports adding a missing contact |
 | `POST /auth/me/verify-email-change` / `POST /auth/me/verify-phone-change` | Guest + CSRF | `{ code }` | Verifies the new contact and atomically swaps its unique-contact lock |
 

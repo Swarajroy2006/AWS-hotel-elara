@@ -21,6 +21,9 @@ import {
   bootstrapAdminSchema,
 } from '../validators/schemas.js';
 import { safeUser } from '../services/auth-service.js';
+import multer from 'multer';
+import { deleteProfilePhoto, privateProfilePhotoUrl, uploadProfilePhoto } from '../services/cloudinary-service.js';
+import { AppError } from '../utils/app-error.js';
 
 const router = Router();
 const authLimiter = rateLimit({
@@ -35,6 +38,37 @@ const otpLimiter = rateLimit({
   standardHeaders: 'draft-8',
   legacyHeaders: false,
 });
+const profilePhotoLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 8,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+});
+const profilePhotoUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5242880, files: 1 },
+});
+
+export function validateProfilePhoto(file) {
+  if (!file?.buffer?.length) throw new AppError(400, 'Choose a profile photo to upload.', 'PHOTO_REQUIRED');
+  if (file.buffer.length > 5 * 1024 * 1024) throw new AppError(413, 'Profile photos must be 5 MB or smaller.', 'PHOTO_TOO_LARGE');
+  const allowed = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/avif']);
+  if (!allowed.has(file.mimetype)) throw new AppError(400, 'Use a JPEG, PNG, WebP, or AVIF image.', 'PHOTO_TYPE_INVALID');
+  const bytes = file.buffer;
+  const valid = file.mimetype === 'image/jpeg'
+    ? bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+    : file.mimetype === 'image/png'
+      ? bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+      : file.mimetype === 'image/webp'
+        ? bytes.subarray(0, 4).toString() === 'RIFF' && bytes.subarray(8, 12).toString() === 'WEBP'
+        : bytes.subarray(4, 12).toString() === 'ftypavif' || bytes.subarray(4, 12).toString() === 'ftypavis';
+  if (!valid) throw new AppError(400, 'The image contents do not match its file type.', 'PHOTO_SIGNATURE_INVALID');
+}
+
+async function currentProfile(request) {
+  const user = await authRepository(request).getUserById(request.user.userId);
+  return safeUser(user, { profilePhotoUrl: privateProfilePhotoUrl(user?.profilePhoto) });
+}
 
 const sessionCookieOptions = (maxAge) => ({
   httpOnly: true,
@@ -307,11 +341,51 @@ router.get(
     response.json({
       success: true,
       authenticated: true,
-      profile: safeUser(request.user),
+      profile: await currentProfile(request),
       isAdmin: request.user.role === 'ADMIN',
     });
   })
 );
+
+router.post('/me/profile-photo', requireAuth, profilePhotoLimiter, profilePhotoUpload.single('photo'), asyncHandler(async (request, response) => {
+  validateProfilePhoto(request.file);
+  const repository = authRepository(request);
+  const existingUser = await repository.getUserById(request.user.userId);
+  const uploaded = await uploadProfilePhoto(request.file.buffer, {
+    userId: request.user.userId,
+    formatHint: request.file.mimetype === 'image/jpeg' ? 'jpg' : request.file.mimetype.split('/')[1],
+  });
+  let updated;
+  try {
+    updated = await repository.updateUser(request.user.userId, {
+      profilePhoto: uploaded,
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (error) {
+    try { await deleteProfilePhoto(uploaded); } catch (cleanupError) {
+      console.warn('New profile photo cleanup failed after metadata error.', { code: cleanupError.code, userId: request.user.userId });
+    }
+    throw error;
+  }
+  try {
+    if (existingUser.profilePhoto) await deleteProfilePhoto(existingUser.profilePhoto);
+  } catch (cleanupError) {
+    console.warn('Previous profile photo cleanup failed.', { code: cleanupError.code, userId: request.user.userId });
+  }
+  response.json({ success: true, profile: safeUser(updated, { profilePhotoUrl: privateProfilePhotoUrl(uploaded) }) });
+}));
+
+router.delete('/me/profile-photo', requireAuth, profilePhotoLimiter, asyncHandler(async (request, response) => {
+  const repository = authRepository(request);
+  const existingUser = await repository.getUserById(request.user.userId);
+  const updated = await repository.updateUser(request.user.userId, { profilePhoto: null, updatedAt: new Date().toISOString() });
+  try {
+    if (existingUser.profilePhoto) await deleteProfilePhoto(existingUser.profilePhoto);
+  } catch (error) {
+    console.warn('Profile photo cleanup failed after metadata removal.', { code: error.code, userId: request.user.userId });
+  }
+  response.json({ success: true, profile: safeUser(updated, { profilePhotoUrl: null }) });
+}));
 
 router.patch(
   '/me',

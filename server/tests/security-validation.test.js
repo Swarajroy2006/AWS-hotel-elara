@@ -17,6 +17,7 @@ test('production startup requires DynamoDB, secure origins, auth, SMTP, and S3 c
     email: { ...environment.email, provider: 'ses', brevoApiKey: '' },
     smtp: { host: 'smtp.example.com', from: 'hotel@example.com', user: 'smtp-user', pass: 'smtp-pass' },
     s3: { ...environment.s3, bucketName: 'hotel-elara-images' },
+    cloudinary: { ...environment.cloudinary, cloudName: 'hotel', apiKey: 'key', apiSecret: 'secret' },
   };
   assert.doesNotThrow(() => validateProductionEnvironment(validConfig));
 
@@ -48,6 +49,7 @@ test('production startup requires a Brevo API key instead of SMTP credentials fo
     email: { ...environment.email, provider: 'brevo-api', brevoApiKey: 'test-api-key' },
     smtp: { ...environment.smtp, provider: 'brevo-api', host: '', from: 'hotel@example.com', user: '', pass: '' },
     s3: { ...environment.s3, bucketName: 'hotel-elara-images' },
+    cloudinary: { ...environment.cloudinary, cloudName: 'hotel', apiKey: 'key', apiSecret: 'secret' },
   };
   assert.doesNotThrow(() => validateProductionEnvironment(apiConfig));
   assert.throws(
