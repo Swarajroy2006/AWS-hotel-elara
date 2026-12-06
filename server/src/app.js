@@ -84,7 +84,20 @@ export function createApp({
       },
     })
   );
-  app.use(helmet());
+  app.use(helmet({
+    contentSecurityPolicy: {
+      directives: {
+        'script-src': ["'self'", 'https://checkout.razorpay.com'],
+        'frame-src': ["'self'", 'https://api.razorpay.com', 'https://checkout.razorpay.com'],
+        'connect-src': ["'self'", 'https://api.razorpay.com', 'https://checkout.razorpay.com'],
+      },
+    },
+  }));
+  app.use(
+    '/api/webhooks/razorpay',
+    express.raw({ type: 'application/json', limit: '1mb' }),
+    razorpayWebhookRoutes
+  );
   app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
   app.use('/api', requireTrustedOrigin);
@@ -108,38 +121,6 @@ export function createApp({
   app.get('/api/health', async (request, response) => {
     const live = { success: true, status: 'ok', dataStore: environment.dataStore, emailEnabled: environment.email.enabled };
     response.json(live);
-  app.use(helmet({
-    contentSecurityPolicy: {
-      directives: {
-        'script-src': ["'self'", 'https://checkout.razorpay.com'],
-        'frame-src': ["'self'", 'https://api.razorpay.com', 'https://checkout.razorpay.com'],
-        'connect-src': ["'self'", 'https://api.razorpay.com', 'https://checkout.razorpay.com'],
-      },
-    },
-  }));
-  app.use((request, response, next) => {
-    const startedAt = Date.now();
-    response.on('finish', () => {
-      console.info(`${request.method} ${response.statusCode} ${Date.now() - startedAt}ms`);
-    });
-    next();
-  });
-  app.use(
-    '/api/webhooks/razorpay',
-    express.raw({ type: 'application/json', limit: '1mb' }),
-    razorpayWebhookRoutes
-  );
-  app.use(express.json({ limit: '1mb' }));
-  app.use(cookieParser());
-  app.use('/api', requireTrustedOrigin);
-
-  app.get('/api/health', (_request, response) => {
-    response.json({
-      success: true,
-      status: 'ok',
-      dataStore: environment.dataStore,
-      emailEnabled: environment.email.enabled,
-    });
   });
   app.use('/api/auth', authRoutes);
   app.use('/api/test-otp', testOtpRoutes);
