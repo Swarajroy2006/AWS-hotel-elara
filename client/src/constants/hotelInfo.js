@@ -1,8 +1,15 @@
+import fullLogo from '../assets/images/logo/full.png';
+import textLogo from '../assets/images/logo/text.png';
+
 /**
  * Brand identity and property details for Hotel Elara.
  */
 export const HOTEL_INFO = {
   name: 'Hotel Elara',
+  logo: {
+    wordmark: textLogo,
+    scenic: fullLogo,
+  },
   tagline: 'Stay Beyond Expectations.',
   heroSubcopy:
     'Discover exceptional comfort, thoughtful hospitality and unforgettable moments.',

@@ -95,20 +95,14 @@ export function Navbar() {
       <div className="elara-container flex h-16 items-center justify-between gap-2 sm:h-20 sm:gap-6">
         <Link
           to={ROUTES.HOME}
-          className="flex min-w-0 flex-col leading-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-elara-gold"
+          className="flex min-w-0 items-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-elara-gold"
           aria-label={`${HOTEL_INFO.name} Home`}
         >
-          <span className="truncate font-display text-base tracking-[0.12em] uppercase sm:text-2xl sm:tracking-[0.18em]">
-            {HOTEL_INFO.name}
-          </span>
-          <span
-            className={cn(
-              'mt-1 font-ui text-[10px] tracking-[0.26em] uppercase',
-              overHero ? 'text-elara-gold-light' : 'text-elara-muted'
-            )}
-          >
-            Academic Project
-          </span>
+          <img
+            src={HOTEL_INFO.logo.wordmark}
+            alt="Hotel Elara, Salt Lake City, Kolkata"
+            className="h-auto w-32 object-contain sm:w-40"
+          />
         </Link>
 
         <nav aria-label="Primary" className="hidden lg:flex items-center gap-8">
@@ -229,15 +223,14 @@ export function Navbar() {
           <Link
             to={ROUTES.HOME}
             onClick={closeMobileMenu}
-            className="flex flex-col leading-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-elara-gold"
+            className="flex items-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-elara-gold"
             aria-label={`${HOTEL_INFO.name} Home`}
           >
-            <span className="font-display text-xl tracking-[0.12em] uppercase">
-              {HOTEL_INFO.name}
-            </span>
-            <span className="mt-1 font-ui text-[10px] tracking-[0.2em] uppercase text-elara-muted">
-              Stay beyond expectations
-            </span>
+            <img
+              src={HOTEL_INFO.logo.wordmark}
+              alt="Hotel Elara, Salt Lake City, Kolkata"
+              className="h-auto w-36 object-contain"
+            />
           </Link>
           <button
             ref={closeButtonRef}

@@ -80,10 +80,14 @@ function HomePage() {
 
         <div className="elara-container relative z-10 text-center text-elara-ivory">
           <p className="font-ui text-xs font-medium uppercase tracking-[0.28em] text-elara-gold-light">
-            Carmel-by-the-Sea · Coastal Sanctuary
+            Salt Lake City · Kolkata
           </p>
-          <h1 className="mt-4 font-display text-4xl font-normal tracking-[0.08em] uppercase sm:text-6xl lg:text-7xl">
-            {HOTEL_INFO.name.toUpperCase()}
+          <h1 className="mt-4">
+            <img
+              src={HOTEL_INFO.logo.wordmark}
+              alt="Hotel Elara, Salt Lake City, Kolkata"
+              className="mx-auto h-auto w-full max-w-xl object-contain"
+            />
           </h1>
           <p className="mt-4 font-editorial italic text-2xl text-elara-gold-light sm:text-3xl">
             {HOTEL_INFO.tagline}

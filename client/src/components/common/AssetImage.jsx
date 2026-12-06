@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
+import { MEDIA_ASSETS, resolveMediaImage } from '../../constants/media.js';
 
-const FALLBACK_IMAGE = '/images/about-architecture.jpg';
+const FALLBACK_IMAGE = MEDIA_ASSETS.aboutArchitecture;
 
 export function AssetImage({ src, alt, fallbackSrc = FALLBACK_IMAGE, ...props }) {
   const [state, setState] = useState(src ? 'loading' : 'fallback');
@@ -9,7 +10,10 @@ export function AssetImage({ src, alt, fallbackSrc = FALLBACK_IMAGE, ...props })
     setState(src ? 'loading' : 'fallback');
   }, [src]);
 
-  const source = !src || state === 'fallback' || state === 'error' ? fallbackSrc : src;
+  const resolvedFallback = resolveMediaImage(fallbackSrc);
+  const source = !src || state === 'fallback' || state === 'error'
+    ? resolvedFallback
+    : resolveMediaImage(src);
   return (
     <img
       {...props}
@@ -20,7 +24,7 @@ export function AssetImage({ src, alt, fallbackSrc = FALLBACK_IMAGE, ...props })
       decoding="async"
       onLoad={() => setState((current) => current === 'loading' ? 'loaded' : current)}
       onError={() => {
-        setState(source === fallbackSrc ? 'error' : 'fallback');
+        setState(source === resolvedFallback ? 'error' : 'fallback');
       }}
       data-image-state={state}
     />

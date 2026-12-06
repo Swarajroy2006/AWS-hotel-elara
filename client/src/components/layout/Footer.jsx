@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { MapPin, Phone } from 'lucide-react';
 import { ACADEMIC_PROJECT, INSTITUTIONS } from '../../constants/academicInfo.js';
+import { HOTEL_INFO } from '../../constants/hotelInfo.js';
 import { ROUTES } from '../../constants/routes.js';
 
 const QUICK_LINKS = [
@@ -20,11 +21,12 @@ export function Footer() {
       <div className="elara-container py-14 sm:py-16">
         <div className="grid gap-10 border-b border-elara-ivory/15 pb-10 sm:grid-cols-2 lg:grid-cols-12 lg:gap-8">
           <section aria-labelledby="footer-brand" className="space-y-4 sm:col-span-2 lg:col-span-4">
-            <h2
-              id="footer-brand"
-              className="font-display text-2xl tracking-[0.12em] text-elara-ivory"
-            >
-              {ACADEMIC_PROJECT.name}
+            <h2 id="footer-brand">
+              <img
+                src={HOTEL_INFO.logo.wordmark}
+                alt="Hotel Elara, Salt Lake City, Kolkata"
+                className="h-auto w-44 object-contain"
+              />
             </h2>
             <p className="max-w-sm text-sm leading-relaxed text-elara-ivory/75">
               A student-built hotel booking and management web application developed by Team 04

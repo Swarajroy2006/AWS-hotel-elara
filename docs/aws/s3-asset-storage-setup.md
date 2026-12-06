@@ -58,7 +58,7 @@ Set these Vite variables only after the matching version has been uploaded:
 | `VITE_S3_PUBLIC_ASSET_VERSION` | `v1` | Must match `S3_PUBLIC_ASSET_VERSION` used for upload |
 | `VITE_API_BASE_URL` | `/api` in production | Express API base URL |
 
-Vite variables are public browser configuration. Never put AWS credentials, secrets, or privileged S3 operations in them. Local development keeps using checked-in `/images` by default and does not require AWS.
+Vite variables are public browser configuration. Never put AWS credentials, secrets, or privileged S3 operations in them. Local development imports checked-in images from `client/src/assets/images` by default and does not require AWS.
 
 ## Syncing the existing website images
 
@@ -68,7 +68,7 @@ After setting `AWS_REGION`, `S3_BUCKET_NAME`, and `S3_PUBLIC_ASSET_VERSION` in `
 npm run assets:sync --prefix server
 ```
 
-The command syncs supported images from `client/public/images` to categorized `public/<category>/<version>/` keys. It sets MIME type, immutable browser cache metadata, SSE-S3, and a SHA-256 metadata value. Re-running with identical content is safe. It refuses to overwrite an existing versioned key with different bytes; increment `S3_PUBLIC_ASSET_VERSION` and sync again when replacing an asset. No AWS upload is performed during tests or builds.
+The command syncs supported images from `client/src/assets/images` to categorized `public/<category>/<version>/` keys. It sets MIME type, immutable browser cache metadata, SSE-S3, and a SHA-256 metadata value. Re-running with identical content is safe. It refuses to overwrite an existing versioned key with different bytes; increment `S3_PUBLIC_ASSET_VERSION` and sync again when replacing an asset. No AWS upload is performed during tests or builds.
 
 Review and optimize image dimensions/compression before syncing. The sync command intentionally does not resize or recompress files. Uploads from the Admin room-management page remain separate: administrators can upload JPEG, PNG, WebP, or AVIF; the API checks size and file signature and writes a unique object key.
 
@@ -93,9 +93,9 @@ Private asset access is intentionally not exposed until a real application featu
 3. Run `npm run assets:sync --prefix server`. Confirm the command reports all source images as uploaded or unchanged.
 4. Build and deploy the frontend with `VITE_USE_S3_ASSETS=true` and a matching `VITE_S3_PUBLIC_ASSET_VERSION`. Deploy the API with the matching S3 prefix/version and presigned TTL.
 5. Verify the home page, rooms, hotel/dining/facility pages, and room detail pages in a browser. Verify an image request redirects to a signed S3 URL and that direct unsigned S3 access is denied.
-6. Keep `client/public/images` during rollout and rollback. Existing Vercel-hosted image paths and old room database records remain usable.
+6. Keep the source-controlled files in `client/src/assets/images` during rollout and rollback. Existing room database records that still contain `/images/<filename>` paths are resolved to the corresponding bundled images by the client.
 
-No automatic copy from S3 to DynamoDB is needed for existing room-image records: their S3 object keys and metadata remain unchanged. Existing `/images/<filename>` room fields are resolved to fresh S3 signatures at response time after matching static assets have been synced; their DynamoDB references are not rewritten. The website-static sync uploads source-controlled assets but does not create DynamoDB records.
+No automatic copy from S3 to DynamoDB is needed for existing room-image records: their S3 object keys and metadata remain unchanged. Existing `/images/<filename>` room fields are resolved to fresh S3 signatures at response time after matching static assets have been synced; their DynamoDB references are not rewritten. With local media enabled, the client maps those legacy paths to the matching imported image. The website-static sync uploads source-controlled assets but does not create DynamoDB records.
 
 ## Security considerations
 
@@ -121,7 +121,7 @@ No automatic copy from S3 to DynamoDB is needed for existing room-image records:
 
 ## Rollback
 
-1. Set `VITE_USE_S3_ASSETS=false` and redeploy the frontend. The application returns to existing Vercel-hosted `/images` assets.
+1. Set `VITE_USE_S3_ASSETS=false` and redeploy the frontend. Vite serves the checked-in assets bundled from `client/src/assets/images`; legacy `/images/<filename>` room records continue to resolve to those bundled files.
 2. Do not delete the S3 bucket, old object versions, or room image objects. Existing database records still reference room image keys.
 3. Keep the private bucket policy and Block Public Access settings in place. Remove IAM access only after confirming the deployed API no longer needs it.
 4. If rolling back the CloudFormation stack, review the change set. `DeletionPolicy: Retain` and `UpdateReplacePolicy: Retain` protect bucket data; do not manually delete retained resources as part of rollback.
