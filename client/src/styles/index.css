@@ -17,9 +17,14 @@
 @layer base {
   html {
     scroll-behavior: smooth;
+    scroll-padding-top: 6rem;
     background-color: var(--elara-ivory);
     color: var(--elara-charcoal);
     -webkit-text-size-adjust: 100%;
+  }
+
+  [id] {
+    scroll-margin-top: 6.5rem;
   }
 
   body {
@@ -123,7 +128,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   html {
-    scroll-behavior: auto;
+    scroll-behavior: auto !important;
   }
   *,
   *::before,

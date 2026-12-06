@@ -9,6 +9,7 @@ import {
   getDiningOverview,
   getFacilities,
   getGalleryImages,
+  getPublicSettings,
 } from '../../services/api/hotelService.js';
 import Button from '../../components/common/Button.jsx';
 import SectionHeader from '../../components/common/SectionHeader.jsx';
@@ -17,6 +18,8 @@ import RoomCard from '../../components/rooms/RoomCard.jsx';
 import FacilityCard from '../../components/common/FacilityCard.jsx';
 import LightboxModal from '../../components/common/LightboxModal.jsx';
 import AssetImage from '../../components/common/AssetImage.jsx';
+import ErrorState from '../../components/admin/ErrorState.jsx';
+import LoadingSkeleton from '../../components/admin/LoadingSkeleton.jsx';
 
 /**
  * Public homepage with editorial hotel content and live room inventory.
@@ -26,39 +29,45 @@ function HomePage() {
   const [facilities, setFacilities] = useState([]);
   const [dining, setDining] = useState(null);
   const [gallery, setGallery] = useState([]);
+  const [settings, setSettings] = useState(null);
   const [roomsLoading, setRoomsLoading] = useState(true);
   const [roomsError, setRoomsError] = useState('');
   const [contentError, setContentError] = useState('');
   const [lightboxIndex, setLightboxIndex] = useState(null);
 
-  useEffect(() => {
-    let active = true;
+  const loadHomeData = () => {
+    setRoomsLoading(true);
+    setRoomsError('');
+    setContentError('');
+
     getFeaturedRooms()
       .then((roomsRes) => {
-        if (active) setFeaturedRooms(roomsRes.rooms.slice(0, 3));
+        setFeaturedRooms(roomsRes.rooms.slice(0, 3));
       })
       .catch(() => {
-        if (active) setRoomsError('Featured rooms could not be loaded. Please try again later.');
+        setRoomsError('Featured rooms could not be loaded. Please try again.');
       })
       .finally(() => {
-        if (active) setRoomsLoading(false);
+        setRoomsLoading(false);
       });
 
     Promise.all([
       getFacilities(),
       getDiningOverview(),
       getGalleryImages(),
-    ]).then(([facRes, diningRes, galRes]) => {
-      if (!active) return;
-      setFacilities(facRes.facilities.slice(0, 4));
-      setDining(diningRes.dining);
-      setGallery(galRes.images);
+      getPublicSettings(),
+    ]).then(([facRes, diningRes, galRes, settingsRes]) => {
+      setFacilities((facRes.facilities || []).slice(0, 4));
+      setDining(diningRes.dining || null);
+      setGallery(galRes.images || []);
+      setSettings(settingsRes.settings || null);
     }).catch(() => {
-      if (active) setContentError('Hotel information could not be loaded. Please try again later.');
+      setContentError('Hotel editorial content could not be loaded. Please try again.');
     });
-    return () => {
-      active = false;
-    };
+  };
+
+  useEffect(() => {
+    loadHomeData();
   }, []);
 
   return (
@@ -69,8 +78,10 @@ function HomePage() {
         className="relative flex min-h-[86vh] items-center bg-elara-dark pt-24 pb-28 sm:pb-36"
       >
         <AssetImage
-          src={MEDIA_ASSETS.homepageBackground}
+          src={settings?.heroImage || MEDIA_ASSETS.homepageBackground}
           alt=""
+          loading="eager"
+          fetchPriority="high"
           className="absolute inset-0 h-full w-full object-cover"
         />
         <div
@@ -86,14 +97,16 @@ function HomePage() {
             <img
               src={HOTEL_INFO.logo.wordmark}
               alt="Hotel Elara, Salt Lake City, Kolkata"
+              width={576}
+              height={172}
               className="mx-auto h-auto w-full max-w-xl object-contain"
             />
           </h1>
           <p className="mt-4 font-editorial italic text-2xl text-elara-gold-light sm:text-3xl">
-            {HOTEL_INFO.tagline}
+            {settings?.tagline || HOTEL_INFO.tagline}
           </p>
           <p className="mx-auto mt-5 max-w-xl text-base leading-relaxed text-elara-ivory/90 sm:text-lg">
-            &ldquo;{HOTEL_INFO.heroSubcopy}&rdquo;
+            &ldquo;{settings?.heroSubcopy || HOTEL_INFO.heroSubcopy}&rdquo;
           </p>
 
           <div className="mt-9 flex flex-col items-center justify-center gap-4 sm:flex-row">
@@ -119,9 +132,9 @@ function HomePage() {
         </div>
       </section>
       {contentError && (
-        <p role="alert" className="elara-container mt-6 text-sm text-red-800">
-          {contentError}
-        </p>
+        <div className="elara-container mt-6">
+          <ErrorState message={contentError} onRetry={loadHomeData} />
+        </div>
       )}
 
       {/* 4. Hotel Introduction */}
@@ -129,12 +142,12 @@ function HomePage() {
         <div className="elara-container grid items-center gap-12 lg:grid-cols-12 lg:gap-16">
           <div className="lg:col-span-6 space-y-6">
             <SectionHeader
-              eyebrow="The Sanctuary"
-              title="Architecture shaped by stillness, light, and coastal timber."
-              description="Tucked along a quiet cypress ridge above the Pacific mist, Hotel Elara brings thoughtfully proportioned suites together with a saltwater courtyard pool and seasonal hearth dining."
+              eyebrow={settings?.aboutContent?.eyebrow || 'The Sanctuary'}
+              title={settings?.aboutContent?.title || 'Architecture shaped by stillness, light, and coastal timber.'}
+              description={settings?.aboutContent?.description || 'Tucked along a quiet cypress ridge above the Pacific mist, Hotel Elara brings thoughtfully proportioned suites together with a saltwater courtyard pool and seasonal hearth dining.'}
             />
             <p className="max-w-xl text-base leading-relaxed text-elara-muted">
-              Rather than spectacle, we build for quiet permanence—hand-troweled lime plaster, smoked white oak, organic Belgian linen, and warm unhurried hospitality from the moment you cross our threshold.
+              {settings?.aboutContent?.body || 'Rather than spectacle, we build for quiet permanence—hand-troweled lime plaster, smoked white oak, organic Belgian linen, and warm unhurried hospitality from the moment you cross our threshold.'}
             </p>
             <div className="pt-2">
               <Link
@@ -150,8 +163,8 @@ function HomePage() {
           <div className="lg:col-span-6">
             <div className="relative overflow-hidden rounded-sm border elara-hairline bg-elara-cream aspect-[4/3]">
               <AssetImage
-                src={MEDIA_ASSETS.aboutArchitecture}
-                alt="Hotel Elara stone colonnade and arched entry"
+                src={settings?.aboutImage || MEDIA_ASSETS.aboutArchitecture}
+                alt={settings?.aboutImageAsset?.altText || 'Hotel Elara stone colonnade and arched entry'}
                 loading="lazy"
                 className="h-full w-full object-cover"
               />
@@ -176,9 +189,13 @@ function HomePage() {
 
           <div className="mt-12 grid gap-8 md:grid-cols-2 lg:grid-cols-3">
             {roomsLoading ? (
-              <p role="status" className="text-sm text-elara-muted">Loading featured rooms…</p>
+              <div className="md:col-span-2 lg:col-span-3">
+                <LoadingSkeleton rows={3} label="Loading featured rooms…" />
+              </div>
             ) : roomsError ? (
-              <p role="alert" className="text-sm text-red-800">{roomsError}</p>
+              <div className="md:col-span-2 lg:col-span-3">
+                <ErrorState message={roomsError} onRetry={loadHomeData} />
+              </div>
             ) : featuredRooms.length ? (
               featuredRooms.map((room) => <RoomCard key={room.roomId} room={room} />)
             ) : (
@@ -221,16 +238,16 @@ function HomePage() {
             <div className="lg:col-span-6 order-2 lg:order-1 grid grid-cols-2 gap-4">
               <div className="overflow-hidden rounded-sm aspect-[4/5] bg-elara-forest/30">
                 <AssetImage
-                  src={MEDIA_ASSETS.dining.interior}
-                  alt="Veranda dining room at Hotel Elara"
+                  src={dining.heroImage || MEDIA_ASSETS.dining.interior}
+                  alt={dining.heroImageAsset?.altText || `${dining.restaurantName} dining room at Hotel Elara`}
                   loading="lazy"
                   className="h-full w-full object-cover"
                 />
               </div>
               <div className="mt-8 overflow-hidden rounded-sm aspect-[4/5] bg-elara-forest/30">
                 <AssetImage
-                  src={MEDIA_ASSETS.dining.cocktail}
-                  alt="Botanical apéritif at the Conservatory Bar"
+                  src={dining.secondaryImages?.[1] || MEDIA_ASSETS.dining.cocktail}
+                  alt={dining.secondaryImageAssets?.[1]?.altText || 'Botanical apéritif at the Conservatory Bar'}
                   loading="lazy"
                   className="h-full w-full object-cover"
                 />

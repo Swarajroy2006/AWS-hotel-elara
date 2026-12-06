@@ -18,6 +18,7 @@ export function StatusBanner({ title, children, variant = 'ivory', className = '
   return (
     <div
       role={variant === 'error' ? 'alert' : 'status'}
+      aria-live={variant === 'error' ? undefined : 'polite'}
       className={cn(
         'flex items-start gap-3 rounded-sm border px-4 py-3 text-sm leading-relaxed',
         styles,

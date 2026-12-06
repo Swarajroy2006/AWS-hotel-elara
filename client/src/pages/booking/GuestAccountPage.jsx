@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import Button from '../../components/common/Button.jsx';
+import ConfirmActionDialog from '../../components/admin/ConfirmActionDialog.jsx';
 import { ROUTES } from '../../constants/routes.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import {
@@ -87,6 +88,7 @@ function GuestAccountPage() {
   const [photoFile, setPhotoFile] = useState(null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [cancelConfirmBooking, setCancelConfirmBooking] = useState(null);
   const photoInputRef = useRef(null);
 
   useEffect(() => () => {
@@ -236,20 +238,13 @@ function GuestAccountPage() {
     }
   };
 
-  const cancelStay = async (booking) => {
-    const isWithinFreeWindow =
-      booking.status === 'PENDING_PAYMENT' ||
-      !booking.cancellationPolicy?.freeCancellationUntil ||
-      new Date().toISOString() <= booking.cancellationPolicy.freeCancellationUntil;
-    const action = booking.status === 'PENDING_PAYMENT' ? 'Cancel this payment hold' : 'Cancel the stay';
-    const penaltyHint =
-      booking.status === 'CONFIRMED' && !isWithinFreeWindow && booking.cancellationPolicy?.penaltyValue
-        ? `\n\nNote: Free cancellation window has passed. A policy fee of ${formatCurrency(
-            booking.cancellationPolicy.penaltyValue,
-            booking.currency || 'INR'
-          )} applies.`
-        : '';
-    if (!window.confirm(`${action} at ${booking.roomName}?${penaltyHint}`)) return;
+  const cancelStay = (booking) => {
+    setCancelConfirmBooking(booking);
+  };
+
+  const confirmCancelStay = async () => {
+    const booking = cancelConfirmBooking;
+    if (!booking) return;
     setActiveBooking(booking.bookingId);
     setError('');
     setNotice('');
@@ -258,6 +253,7 @@ function GuestAccountPage() {
       setBookings((items) =>
         items.map((item) => (item.bookingId === updated.bookingId ? updated : item))
       );
+      setCancelConfirmBooking(null);
       setNotice('Booking cancelled. The reserved nights have been released.');
     } catch (requestError) {
       setError(requestError.response?.data?.error?.message || 'This booking could not be cancelled.');
@@ -566,7 +562,7 @@ function GuestAccountPage() {
         </p>
       )}
       {notice && (
-        <p role="status" className="rounded-sm border border-green-300 bg-green-50 p-4 text-sm text-green-900">
+        <p role="status" aria-live="polite" className="rounded-sm border border-green-300 bg-green-50 p-4 text-sm text-green-900">
           {notice}
         </p>
       )}
@@ -575,7 +571,7 @@ function GuestAccountPage() {
         <section className="grid gap-6 rounded-sm border elara-hairline bg-white p-5 sm:p-8 lg:grid-cols-[minmax(15rem,0.75fr)_minmax(0,1.35fr)]">
           <aside className="rounded-sm bg-elara-dark p-6 text-center text-elara-ivory">
             <div className="mx-auto flex h-36 w-36 items-center justify-center overflow-hidden rounded-full border-4 border-elara-gold/70 bg-elara-forest font-display text-5xl text-elara-gold shadow-[0_14px_35px_rgba(0,0,0,0.22)]">
-              {photoPreview || user.profilePhotoUrl ? <img src={photoPreview || user.profilePhotoUrl} alt="Profile preview" className="h-full w-full object-cover" /> : initials(user)}
+              {photoPreview || user.profilePhotoUrl ? <img src={photoPreview || user.profilePhotoUrl} alt={`${user.firstName || 'Guest'} profile photo`} width={144} height={144} className="h-full w-full object-cover" /> : initials(user)}
             </div>
             <p className="mt-5 font-display text-2xl">{user.firstName} {user.lastName}</p>
             <p className="mt-1 break-words text-sm text-elara-ivory/70">{user.email || 'Guest account'}</p>
@@ -594,18 +590,24 @@ function GuestAccountPage() {
           <form onSubmit={saveProfile} className="mt-6 space-y-5">
             <div className="grid gap-4 sm:grid-cols-2">
               {[
-                ['firstName', 'First name'],
-                ['lastName', 'Last name'],
-              ].map(([field, label]) => (
-                <label key={field} className="block text-sm text-elara-muted">
-                  {label}
+                ['firstName', 'First name', 'given-name'],
+                ['lastName', 'Last name', 'family-name'],
+              ].map(([field, label, autoComplete]) => (
+                <div key={field}>
+                  <label htmlFor={`profile-${field}`} className="block text-sm text-elara-muted">
+                    {label}
+                  </label>
                   <input
+                    id={`profile-${field}`}
+                    name={field}
+                    type="text"
+                    autoComplete={autoComplete}
                     value={profile[field]}
                     onChange={(event) => setProfile({ ...profile, [field]: event.target.value })}
                     className="mt-1.5 w-full rounded-sm border border-elara-forest/20 px-3 py-2.5 text-elara-dark"
                     required
                   />
-                </label>
+                </div>
               ))}
             </div>
             <div className="block text-sm text-elara-muted">
@@ -616,16 +618,21 @@ function GuestAccountPage() {
               <span className="mt-1 inline-block text-xs">{user.emailVerified ? 'Verified' : 'Not verified'}</span>
             </div>
             <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
-              <label className="block text-sm text-elara-muted">
-                {user.email ? 'New email address' : 'Add email address'}
+              <div>
+                <label htmlFor="profile-new-email" className="block text-sm text-elara-muted">
+                  {user.email ? 'New email address' : 'Add email address'}
+                </label>
                 <input
+                  id="profile-new-email"
+                  name="newEmail"
                   type="email"
                   autoComplete="email"
+                  spellCheck={false}
                   value={newEmail}
                   onChange={(event) => setNewEmail(event.target.value)}
                   className="mt-1.5 w-full rounded-sm border border-elara-forest/20 px-3 py-2.5 text-elara-dark"
                 />
-              </label>
+              </div>
               <Button
                 type="button"
                 variant="outline"
@@ -639,17 +646,22 @@ function GuestAccountPage() {
             </div>
             {pendingContact === 'email' && (
               <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
-                <label className="block text-sm text-elara-muted">
-                  Email verification code
+                <div>
+                  <label htmlFor="profile-email-code" className="block text-sm text-elara-muted">
+                    Email verification code
+                  </label>
                   <input
+                    id="profile-email-code"
+                    name="emailCode"
                     inputMode="numeric"
                     autoComplete="one-time-code"
+                    spellCheck={false}
                     value={emailCode}
                     onChange={(event) => setEmailCode(event.target.value)}
                     className="mt-1.5 w-full rounded-sm border border-elara-forest/20 px-3 py-2.5 text-elara-dark"
                     required
                   />
-                </label>
+                </div>
                 <Button type="button" variant="outline" size="sm" className="self-end" onClick={(event) => verifyContactCode(event, 'email')} disabled={verifyingContact}>
                   {verifyingContact ? 'Verifying…' : 'Confirm email'}
                 </Button>
@@ -662,9 +674,13 @@ function GuestAccountPage() {
               </p>
               <span className="mt-1 inline-block text-xs">{user.phoneVerified ? 'Verified' : 'Not verified'}</span>
               <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
-                <label className="block text-sm text-elara-muted">
-                  {user.phoneNumber ? 'New mobile number' : 'Add mobile number'}
+                <div>
+                  <label htmlFor="profile-new-phone" className="block text-sm text-elara-muted">
+                    {user.phoneNumber ? 'New mobile number' : 'Add mobile number'}
+                  </label>
                   <input
+                    id="profile-new-phone"
+                    name="newPhoneNumber"
                     type="tel"
                     autoComplete="tel"
                     value={newPhoneNumber}
@@ -672,7 +688,7 @@ function GuestAccountPage() {
                     placeholder="+91 98765 43210"
                     className="mt-1.5 w-full rounded-sm border border-elara-forest/20 px-3 py-2.5 text-elara-dark"
                   />
-                </label>
+                </div>
                 <Button
                   type="button"
                   variant="outline"
@@ -686,33 +702,42 @@ function GuestAccountPage() {
               </div>
               {pendingContact === 'phone' && (
                 <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
-                  <label className="block text-sm text-elara-muted">
-                    Mobile verification code
+                  <div>
+                    <label htmlFor="profile-phone-code" className="block text-sm text-elara-muted">
+                      Mobile verification code
+                    </label>
                     <input
+                      id="profile-phone-code"
+                      name="phoneCode"
                       inputMode="numeric"
                       autoComplete="one-time-code"
+                      spellCheck={false}
                       value={phoneCode}
                       onChange={(event) => setPhoneCode(event.target.value)}
                       className="mt-1.5 w-full rounded-sm border border-elara-forest/20 px-3 py-2.5 text-elara-dark"
                       required
                     />
-                  </label>
+                  </div>
                   <Button type="button" variant="outline" size="sm" className="self-end" onClick={(event) => verifyContactCode(event, 'phone')} disabled={verifyingContact}>
                     {verifyingContact ? 'Verifying…' : 'Confirm mobile'}
                   </Button>
                 </div>
               )}
             </div>
-            <label className="block text-sm text-elara-muted">
-              Current password (required to change contact information)
+            <div>
+              <label htmlFor="profile-current-password" className="block text-sm text-elara-muted">
+                Current password (required to change contact information)
+              </label>
               <input
+                id="profile-current-password"
+                name="currentPassword"
                 type="password"
                 autoComplete="current-password"
                 value={currentPassword}
                 onChange={(event) => setCurrentPassword(event.target.value)}
                 className="mt-1.5 w-full rounded-sm border border-elara-forest/20 px-3 py-2.5 text-elara-dark"
               />
-            </label>
+            </div>
             {resendCountdown > 0 && (
               <p role="status" className="text-sm text-elara-muted">
                 You can request another verification code in {resendCountdown} seconds.
@@ -770,18 +795,40 @@ function GuestAccountPage() {
           )}
         </section>
       )}
-      {confirmRemove && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-elara-dark/60 p-4" role="presentation">
-          <div role="dialog" aria-modal="true" aria-labelledby="remove-photo-title" className="w-full max-w-md rounded-sm bg-elara-ivory p-6 shadow-2xl">
-            <h2 id="remove-photo-title" className="font-display text-2xl text-elara-dark">Remove profile photo?</h2>
-            <p className="mt-3 text-sm leading-relaxed text-elara-muted">Your account will use your initials until you add another photo.</p>
-            <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-              <Button type="button" variant="outline" onClick={() => setConfirmRemove(false)} disabled={photoBusy}>Keep photo</Button>
-              <Button type="button" variant="primary" onClick={deletePhoto} disabled={photoBusy}>{photoBusy ? 'Removing…' : 'Remove photo'}</Button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmActionDialog
+        open={confirmRemove}
+        title="Remove profile photo?"
+        description="Your account will use your initials until you add another photo."
+        confirmLabel={photoBusy ? 'Removing…' : 'Remove photo'}
+        cancelLabel="Keep photo"
+        busy={photoBusy}
+        onCancel={() => setConfirmRemove(false)}
+        onConfirm={deletePhoto}
+      />
+      <ConfirmActionDialog
+        open={Boolean(cancelConfirmBooking)}
+        title={
+          cancelConfirmBooking?.status === 'PENDING_PAYMENT'
+            ? `Cancel payment hold at ${cancelConfirmBooking?.roomName}?`
+            : `Cancel stay at ${cancelConfirmBooking?.roomName}?`
+        }
+        description={
+          cancelConfirmBooking?.status === 'CONFIRMED' &&
+          cancelConfirmBooking?.cancellationPolicy?.freeCancellationUntil &&
+          new Date().toISOString() > cancelConfirmBooking.cancellationPolicy.freeCancellationUntil &&
+          cancelConfirmBooking?.cancellationPolicy?.penaltyValue
+            ? `Free cancellation window has passed. A policy fee of ${formatCurrency(
+                cancelConfirmBooking.cancellationPolicy.penaltyValue,
+                cancelConfirmBooking.currency || 'INR'
+              )} applies.`
+            : 'The reserved nights will be released immediately.'
+        }
+        confirmLabel="Cancel booking"
+        cancelLabel="Keep booking"
+        busy={Boolean(cancelConfirmBooking && activeBooking === cancelConfirmBooking.bookingId)}
+        onCancel={() => setCancelConfirmBooking(null)}
+        onConfirm={confirmCancelStay}
+      />
       {invoiceModal && (
         <BookingInvoiceModal invoice={invoiceModal} onClose={() => setInvoiceModal(null)} />
       )}

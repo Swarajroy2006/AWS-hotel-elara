@@ -101,6 +101,8 @@ export function Navbar() {
           <img
             src={HOTEL_INFO.logo.wordmark}
             alt="Hotel Elara, Salt Lake City, Kolkata"
+            width={160}
+            height={48}
             className="h-auto w-32 object-contain sm:w-40"
           />
         </Link>
@@ -150,7 +152,7 @@ export function Navbar() {
             )}
           >
             {user?.profilePhotoUrl ? (
-              <img src={user.profilePhotoUrl} alt="" className="h-7 w-7 rounded-full object-cover" />
+              <img src={user.profilePhotoUrl} alt="" width={28} height={28} className="h-7 w-7 rounded-full object-cover" />
             ) : user ? (
               <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-elara-forest text-[10px] font-semibold text-elara-ivory">{initials(user)}</span>
             ) : <User className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -190,7 +192,7 @@ export function Navbar() {
               : 'border-elara-forest/20 text-elara-dark hover:bg-elara-cream'
           )}
         >
-          {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          {mobileMenuOpen ? <X className="h-5 w-5" aria-hidden="true" /> : <Menu className="h-5 w-5" aria-hidden="true" />}
         </button>
       </div>
 
@@ -215,7 +217,7 @@ export function Navbar() {
         aria-hidden={!mobileMenuOpen}
         inert={mobileMenuOpen ? undefined : ''}
         className={cn(
-          'fixed inset-y-0 right-0 z-50 flex w-[min(88vw,24rem)] flex-col bg-elara-ivory text-elara-dark shadow-2xl transition-transform duration-300 ease-out motion-reduce:transition-none lg:hidden',
+          'fixed inset-y-0 right-0 z-50 flex w-[min(88vw,24rem)] flex-col overscroll-contain bg-elara-ivory text-elara-dark shadow-2xl transition-transform duration-300 ease-out motion-reduce:transition-none lg:hidden',
           mobileMenuOpen ? 'translate-x-0' : 'translate-x-full'
         )}
       >
@@ -229,6 +231,8 @@ export function Navbar() {
             <img
               src={HOTEL_INFO.logo.wordmark}
               alt="Hotel Elara, Salt Lake City, Kolkata"
+              width={144}
+              height={43}
               className="h-auto w-36 object-contain"
             />
           </Link>

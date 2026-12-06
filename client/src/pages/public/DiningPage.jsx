@@ -7,6 +7,8 @@ import { formatCurrency } from '../../utils/formatters.js';
 import SectionHeader from '../../components/common/SectionHeader.jsx';
 import Button from '../../components/common/Button.jsx';
 import AssetImage from '../../components/common/AssetImage.jsx';
+import ErrorState from '../../components/admin/ErrorState.jsx';
+import LoadingSkeleton from '../../components/admin/LoadingSkeleton.jsx';
 
 /**
  * Dining Page (/dining) presenting Veranda at Hotel Elara,
@@ -17,28 +19,28 @@ function DiningPage() {
   const [error, setError] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
 
+  const loadDining = () => {
+    setError('');
+    getDiningOverview()
+      .then((res) => {
+        setDining(res.dining);
+      })
+      .catch(() => {
+        setError('Dining information could not be loaded. Please try again.');
+      });
+  };
+
   useEffect(() => {
-    let active = true;
-    getDiningOverview().then((res) => {
-      if (!active) return;
-      setDining(res.dining);
-    }).catch(() => {
-      if (active) setError('Dining information could not be loaded. Please try again later.');
-    });
-    return () => {
-      active = false;
-    };
+    loadDining();
   }, []);
 
   if (!dining) {
     return (
       <div className="elara-container pt-36 pb-24">
         {error ? (
-          <p role="alert" className="rounded-sm border border-red-300 bg-red-50 p-5 text-sm text-red-900">
-            {error}
-          </p>
+          <ErrorState message={error} onRetry={loadDining} />
         ) : (
-          <div role="status" className="h-72 animate-pulse rounded-sm bg-elara-cream" />
+          <LoadingSkeleton rows={5} label="Loading dining overview…" />
         )}
       </div>
     );
@@ -79,23 +81,25 @@ function DiningPage() {
           <div className="lg:col-span-6 grid grid-cols-12 gap-4">
             <div className="col-span-7 overflow-hidden rounded-sm border elara-hairline aspect-[4/5] bg-elara-cream">
               <AssetImage
-                src={MEDIA_ASSETS.dining.interior}
-                alt="Sunlit dining salon at Veranda"
+                src={dining.heroImage || MEDIA_ASSETS.dining.interior}
+                alt={dining.heroImageAsset?.altText || `Sunlit dining salon at ${dining.restaurantName}`}
+                loading="eager"
+                fetchPriority="high"
                 className="h-full w-full object-cover"
               />
             </div>
             <div className="col-span-5 flex flex-col gap-4">
               <div className="overflow-hidden rounded-sm border elara-hairline aspect-square bg-elara-cream">
                 <AssetImage
-                  src={MEDIA_ASSETS.dining.dishOne}
-                  alt="Artisanal plated course at Veranda"
+                  src={dining.secondaryImages?.[0] || MEDIA_ASSETS.dining.dishOne}
+                  alt={dining.secondaryImageAssets?.[0]?.altText || `Artisanal plated course at ${dining.restaurantName}`}
                   className="h-full w-full object-cover"
                 />
               </div>
               <div className="overflow-hidden rounded-sm border elara-hairline aspect-square bg-elara-cream">
                 <AssetImage
-                  src={MEDIA_ASSETS.dining.cocktail}
-                  alt="Conservatory botanical cocktail"
+                  src={dining.secondaryImages?.[1] || MEDIA_ASSETS.dining.cocktail}
+                  alt={dining.secondaryImageAssets?.[1]?.altText || 'Conservatory botanical cocktail'}
                   className="h-full w-full object-cover"
                 />
               </div>
@@ -145,6 +149,7 @@ function DiningPage() {
                 <button
                   key={cat}
                   type="button"
+                  aria-pressed={selectedCategory === cat}
                   onClick={() => setSelectedCategory(cat)}
                   className={`rounded-sm border px-4 py-2 font-ui text-xs uppercase tracking-[0.13em] transition-colors ${
                     selectedCategory === cat

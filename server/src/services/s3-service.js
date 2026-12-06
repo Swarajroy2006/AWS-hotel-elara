@@ -221,6 +221,169 @@ export async function getRoomImageUrl(
   );
 }
 
+const CONTENT_TYPE_FOLDERS = {
+  FACILITY: 'facilities',
+  DINING_OVERVIEW: 'dining',
+  DINING_ITEM: 'dining',
+  GALLERY: 'gallery',
+  TESTIMONIAL: 'testimonials',
+  SETTINGS: 'settings',
+};
+
+export function contentFolderForType(contentType) {
+  const folder = CONTENT_TYPE_FOLDERS[contentType];
+  if (!folder) {
+    throw new AppError(400, 'Unsupported editorial content type.', 'INVALID_CONTENT_TYPE');
+  }
+  return folder;
+}
+
+export function generateContentAssetKey({
+  contentType,
+  contentId,
+  assetId = randomUUID(),
+  contentTypeMime,
+  config = environment,
+}) {
+  const extension = extensions[contentTypeMime];
+  if (!extension) {
+    throw new AppError(400, 'Upload a JPEG, PNG, WebP, or AVIF image.', 'INVALID_IMAGE_TYPE');
+  }
+  const folder = contentFolderForType(contentType);
+  const safeContentId = String(contentId || '');
+  if (!/^[A-Za-z0-9._-]{1,128}$/.test(safeContentId) || safeContentId.includes('..')) {
+    throw new AppError(400, 'The content identifier is invalid.', 'INVALID_ASSET_OWNER');
+  }
+  if (!/^[a-z0-9-]+$/.test(config.s3.publicAssetPrefix)) {
+    throw new AppError(503, 'The public S3 asset prefix is invalid.', 'S3_INVALID_CONFIGURATION');
+  }
+  return `${config.s3.publicAssetPrefix}/content/${folder}/${safeContentId}/${assetId}.${extension}`;
+}
+
+export async function uploadContentImage(
+  contentType,
+  contentId,
+  file,
+  uploadedBy,
+  { altText = '', client = s3Client, config = environment } = {}
+) {
+  validateRoomImage(file, config);
+  assertS3Configured(config);
+
+  const assetId = randomUUID();
+  const key = generateContentAssetKey({
+    contentType,
+    contentId,
+    assetId,
+    contentTypeMime: file.mimetype,
+    config,
+  });
+  const now = new Date().toISOString();
+  let result;
+  try {
+    result = await client.send(
+      new PutObjectCommand({
+        Bucket: config.s3.bucketName,
+        Key: key,
+        Body: file.buffer,
+        ContentType: file.mimetype,
+        ContentLength: file.buffer.length,
+        ContentDisposition: 'inline',
+        CacheControl: 'private, max-age=300',
+        ServerSideEncryption: 'AES256',
+        Metadata: {
+          assetid: assetId,
+          contenttype: contentType,
+          contentid: contentId,
+          visibility: 'public',
+          uploadedby: String(uploadedBy || 'unknown')
+            .replace(/[^A-Za-z0-9._-]/g, '-')
+            .slice(0, 100),
+          originalname: sanitizeAssetFilename(file.originalname),
+        },
+      })
+    );
+  } catch (error) {
+    const storageError = new AppError(503, 'The image could not be uploaded to S3.', 'S3_UPLOAD_FAILED');
+    storageError.cause = error;
+    throw storageError;
+  }
+
+  return {
+    assetId,
+    key,
+    contentType: 'CONTENT_ASSET',
+    ownerContentType: contentType,
+    ownerContentId: contentId,
+    mimeType: file.mimetype,
+    size: file.buffer.length,
+    width: null,
+    height: null,
+    altText: String(altText || '').trim().slice(0, 240),
+    visibility: 'public',
+    uploadedBy: uploadedBy || null,
+    etag: result?.ETag || null,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+export async function deleteContentImage(key, { client = s3Client, config = environment } = {}) {
+  assertS3Configured(config);
+  const prefix = config.s3.publicAssetPrefix;
+  const pattern = new RegExp(
+    `^${prefix}/content/(facilities|dining|gallery|testimonials|settings)/[A-Za-z0-9._-]+/[^/\\\\]+$`
+  );
+  if (typeof key !== 'string' || !pattern.test(key) || key.includes('..')) {
+    throw new AppError(400, 'The editorial image key is invalid.', 'INVALID_ASSET_KEY');
+  }
+  try {
+    await client.send(
+      new DeleteObjectCommand({
+        Bucket: config.s3.bucketName,
+        Key: key,
+      })
+    );
+  } catch (error) {
+    const storageError = new AppError(503, 'The image could not be deleted from S3.', 'S3_DELETE_FAILED');
+    storageError.cause = error;
+    throw storageError;
+  }
+}
+
+export async function getContentImageUrl(
+  asset,
+  { client = s3Client, config = environment, signer = getSignedUrl } = {}
+) {
+  if (!asset?.key) return null;
+  if (asset.key.startsWith('/images/')) {
+    const match = asset.key.match(/^\/images\/([^/]+)$/);
+    if (!match || !config.aws?.region || !config.s3?.bucketName) return asset.key;
+    const filename = match[1];
+    return getPublicAssetUrl(
+      {
+        category: publicAssetCategoryForFilename(filename),
+        version: config.s3.publicAssetVersion,
+        filename,
+      },
+      { client, config, signer }
+    );
+  }
+  assertS3Configured(config);
+  const prefix = config.s3.publicAssetPrefix;
+  const pattern = new RegExp(
+    `^${prefix}/content/(facilities|dining|gallery|testimonials|settings)/[A-Za-z0-9._-]+/[^/\\\\]+$`
+  );
+  if (!pattern.test(asset.key) || asset.key.includes('..')) {
+    throw new AppError(400, 'The editorial image key is invalid.', 'INVALID_ASSET_KEY');
+  }
+  return signer(
+    client,
+    new GetObjectCommand({ Bucket: config.s3.bucketName, Key: asset.key }),
+    { expiresIn: config.s3.presignedUrlTtlSeconds }
+  );
+}
+
 export async function getPublicAssetUrl(
   { category, version, filename },
   { client = s3Client, config = environment, signer = getSignedUrl } = {}

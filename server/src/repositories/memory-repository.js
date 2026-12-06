@@ -1,4 +1,6 @@
 import { DEVELOPMENT_ROOMS } from '../data/development-rooms.js';
+import { ALL_DEVELOPMENT_CONTENT } from '../data/development-content.js';
+import { CONTENT_TYPES } from '../validators/content-schemas.js';
 import { AppError } from '../utils/app-error.js';
 import {
   compareAdminBookings,
@@ -14,10 +16,32 @@ function normalizeRoomNightsInput(booking, nightsOrRoomNights = []) {
 }
 
 export class MemoryRepository {
-  constructor({ seedRooms = true } = {}) {
+  constructor({ seedRooms = true, seedContent = true } = {}) {
     this.rooms = new Map(
       (seedRooms ? DEVELOPMENT_ROOMS : []).map((room) => [room.roomId, structuredClone(room)])
     );
+    this.content = new Map();
+    this.contentSlugs = new Map();
+    this.contentAssets = new Map();
+    if (seedContent) {
+      for (const item of ALL_DEVELOPMENT_CONTENT) {
+        const key = `${item.contentType}#${item.contentId}`;
+        this.content.set(key, structuredClone(item));
+        this.contentSlugs.set(`${item.contentType}#${item.slug}`, item.contentId);
+        if (item.imageAsset?.assetId) {
+          this.contentAssets.set(item.imageAsset.assetId, structuredClone(item.imageAsset));
+        }
+        if (item.heroImageAsset?.assetId) {
+          this.contentAssets.set(item.heroImageAsset.assetId, structuredClone(item.heroImageAsset));
+        }
+        if (item.aboutImageAsset?.assetId) {
+          this.contentAssets.set(item.aboutImageAsset.assetId, structuredClone(item.aboutImageAsset));
+        }
+        for (const sec of item.secondaryImageAssets || []) {
+          if (sec?.assetId) this.contentAssets.set(sec.assetId, structuredClone(sec));
+        }
+      }
+    }
     this.bookings = new Map();
     this.reservations = new Map();
     this.webhookEvents = new Map();
@@ -1135,5 +1159,204 @@ export class MemoryRepository {
     delete booking.refundPending;
     booking.updatedAt = failedAt;
     return structuredClone(booking);
+  }
+
+  // --- Editorial Content Methods ---
+
+  async listContent({ contentType, status, limit = 50, cursor } = {}) {
+    const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 200);
+    const decoded = cursor ? decodeCursor(cursor) : null;
+    const offset = decoded?.offset || 0;
+
+    let items = [...this.content.values()];
+    if (contentType) {
+      if (!CONTENT_TYPES.includes(contentType)) {
+        throw new AppError(400, 'Unsupported editorial content type.', 'INVALID_CONTENT_TYPE');
+      }
+      items = items.filter((item) => item.contentType === contentType);
+    }
+    if (status) {
+      items = items.filter((item) => item.status === status);
+    }
+
+    items.sort((a, b) => {
+      if (contentType) {
+        const orderDiff = (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
+        if (orderDiff !== 0) return orderDiff;
+        return String(a.contentId).localeCompare(String(b.contentId));
+      }
+      const timeDiff = String(b.updatedAt).localeCompare(String(a.updatedAt));
+      if (timeDiff !== 0) return timeDiff;
+      return String(a.contentId).localeCompare(String(b.contentId));
+    });
+
+    const pageItems = items.slice(offset, offset + safeLimit).map((item) => structuredClone(item));
+    const hasNextPage = offset + safeLimit < items.length;
+    const nextCursor = hasNextPage ? encodeCursor({ offset: offset + safeLimit }) : null;
+
+    return {
+      items: pageItems,
+      page: {
+        limit: safeLimit,
+        hasNextPage,
+        nextCursor,
+        total: items.length,
+      },
+    };
+  }
+
+  async getContent(contentType, contentId) {
+    const item = this.content.get(`${contentType}#${contentId}`);
+    return item ? structuredClone(item) : null;
+  }
+
+  async getContentBySlug(contentType, slug) {
+    const contentId = this.contentSlugs.get(`${contentType}#${slug}`);
+    if (!contentId) return null;
+    return this.getContent(contentType, contentId);
+  }
+
+  async createContent(item) {
+    const key = `${item.contentType}#${item.contentId}`;
+    const slugKey = `${item.contentType}#${item.slug}`;
+    if (this.content.has(key)) {
+      throw new AppError(409, 'Editorial content with this ID already exists.', 'CONTENT_EXISTS');
+    }
+    if (this.contentSlugs.has(slugKey)) {
+      throw new AppError(409, `Slug "${item.slug}" is already in use for ${item.contentType}.`, 'CONTENT_SLUG_EXISTS');
+    }
+    this.content.set(key, structuredClone(item));
+    this.contentSlugs.set(slugKey, item.contentId);
+    return structuredClone(item);
+  }
+
+  async updateContent(item, { previousSlug, expectedVersion, expectedUpdatedAt } = {}) {
+    const key = `${item.contentType}#${item.contentId}`;
+    const current = this.content.get(key);
+    if (!current) {
+      throw new AppError(404, 'Editorial content item not found.', 'CONTENT_NOT_FOUND');
+    }
+    if (expectedVersion !== undefined && current.version !== expectedVersion) {
+      throw new AppError(409, 'Content was modified by another editor. Reload and try again.', 'CONTENT_CONFLICT');
+    }
+    if (expectedUpdatedAt !== undefined && current.updatedAt !== expectedUpdatedAt) {
+      throw new AppError(409, 'Content was modified by another editor. Reload and try again.', 'CONTENT_CONFLICT');
+    }
+    if (previousSlug && previousSlug !== item.slug) {
+      const newSlugKey = `${item.contentType}#${item.slug}`;
+      if (this.contentSlugs.has(newSlugKey)) {
+        throw new AppError(409, `Slug "${item.slug}" is already in use for ${item.contentType}.`, 'CONTENT_SLUG_EXISTS');
+      }
+      this.contentSlugs.delete(`${item.contentType}#${previousSlug}`);
+      this.contentSlugs.set(newSlugKey, item.contentId);
+    }
+    this.content.set(key, structuredClone(item));
+    return structuredClone(item);
+  }
+
+  async _transitionContentStatus(contentType, contentId, nextStatus, { expectedVersion, expectedUpdatedAt, actorUserId } = {}) {
+    const key = `${contentType}#${contentId}`;
+    const current = this.content.get(key);
+    if (!current) {
+      throw new AppError(404, 'Editorial content item not found.', 'CONTENT_NOT_FOUND');
+    }
+    if (expectedVersion !== undefined && current.version !== expectedVersion) {
+      throw new AppError(409, 'Content was modified by another editor. Reload and try again.', 'CONTENT_CONFLICT');
+    }
+    if (expectedUpdatedAt !== undefined && current.updatedAt !== expectedUpdatedAt) {
+      throw new AppError(409, 'Content was modified by another editor. Reload and try again.', 'CONTENT_CONFLICT');
+    }
+    const now = new Date().toISOString();
+    const updated = {
+      ...current,
+      status: nextStatus,
+      version: (current.version ?? 1) + 1,
+      updatedAt: now,
+      updatedBy: actorUserId || current.updatedBy || null,
+      publishedAt: nextStatus === 'PUBLISHED' ? (current.publishedAt || now) : (current.publishedAt || null),
+    };
+    this.content.set(key, structuredClone(updated));
+    return structuredClone(updated);
+  }
+
+  async publishContent(contentType, contentId, options = {}) {
+    return this._transitionContentStatus(contentType, contentId, 'PUBLISHED', options);
+  }
+
+  async unpublishContent(contentType, contentId, options = {}) {
+    return this._transitionContentStatus(contentType, contentId, 'DRAFT', options);
+  }
+
+  async archiveContent(contentType, contentId, options = {}) {
+    return this._transitionContentStatus(contentType, contentId, 'ARCHIVED', options);
+  }
+
+  async restoreContent(contentType, contentId, options = {}) {
+    return this._transitionContentStatus(contentType, contentId, 'DRAFT', options);
+  }
+
+  async getContentAsset(assetId) {
+    const asset = this.contentAssets.get(assetId);
+    return asset ? structuredClone(asset) : null;
+  }
+
+  async saveContentAsset(asset) {
+    this.contentAssets.set(asset.assetId, structuredClone(asset));
+    return structuredClone(asset);
+  }
+
+  async deleteContentAsset(assetId) {
+    this.contentAssets.delete(assetId);
+  }
+
+  async attachContentAsset(contentType, contentId, asset, { field = 'image', actorUserId } = {}) {
+    const key = `${contentType}#${contentId}`;
+    const current = this.content.get(key);
+    if (!current) {
+      throw new AppError(404, 'Editorial content item not found.', 'CONTENT_NOT_FOUND');
+    }
+    await this.saveContentAsset(asset);
+    const now = new Date().toISOString();
+    const updated = {
+      ...current,
+      version: (current.version ?? 1) + 1,
+      updatedAt: now,
+      updatedBy: actorUserId || current.updatedBy || null,
+    };
+    if (field === 'heroImage') {
+      updated.heroImageAsset = structuredClone(asset);
+    } else if (field === 'aboutImage') {
+      updated.aboutImageAsset = structuredClone(asset);
+    } else if (field === 'secondaryImage') {
+      updated.secondaryImageAssets = [...(current.secondaryImageAssets || []), structuredClone(asset)];
+    } else {
+      updated.imageAsset = structuredClone(asset);
+    }
+    this.content.set(key, structuredClone(updated));
+    return structuredClone(updated);
+  }
+
+  async detachContentAsset(contentType, contentId, assetId, { actorUserId } = {}) {
+    const key = `${contentType}#${contentId}`;
+    const current = this.content.get(key);
+    if (!current) {
+      throw new AppError(404, 'Editorial content item not found.', 'CONTENT_NOT_FOUND');
+    }
+    const now = new Date().toISOString();
+    const updated = {
+      ...current,
+      version: (current.version ?? 1) + 1,
+      updatedAt: now,
+      updatedBy: actorUserId || current.updatedBy || null,
+    };
+    if (updated.imageAsset?.assetId === assetId) updated.imageAsset = null;
+    if (updated.heroImageAsset?.assetId === assetId) updated.heroImageAsset = null;
+    if (updated.aboutImageAsset?.assetId === assetId) updated.aboutImageAsset = null;
+    if (Array.isArray(updated.secondaryImageAssets)) {
+      updated.secondaryImageAssets = updated.secondaryImageAssets.filter((a) => a?.assetId !== assetId);
+    }
+    this.content.set(key, structuredClone(updated));
+    this.contentAssets.delete(assetId);
+    return structuredClone(updated);
   }
 }

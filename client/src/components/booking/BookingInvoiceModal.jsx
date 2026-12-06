@@ -1,4 +1,5 @@
 import Button from '../common/Button.jsx';
+import ModalDialog from '../common/ModalDialog.jsx';
 import { formatCurrency } from '../../utils/formatters.js';
 
 function formatDate(value) {
@@ -12,20 +13,17 @@ function formatDate(value) {
 }
 
 export function BookingInvoiceModal({ invoice, onClose }) {
-  if (!invoice) return null;
-  const currency = invoice.pricing?.currency || 'INR';
+  const currency = invoice?.pricing?.currency || 'INR';
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-elara-dark/60 p-4"
-      role="presentation"
+    <ModalDialog
+      open={Boolean(invoice)}
+      onClose={onClose}
+      labelledBy="invoice-modal-title"
+      className="max-w-2xl p-6 sm:p-8"
     >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="invoice-modal-title"
-        className="my-8 w-full max-w-2xl rounded-sm bg-white p-6 shadow-2xl sm:p-8"
-      >
+      {invoice && (
+        <>
         <div className="flex flex-wrap items-start justify-between gap-4 border-b elara-hairline pb-5">
           <div>
             <p className="font-ui text-[11px] uppercase tracking-[0.18em] text-elara-gold">
@@ -67,6 +65,7 @@ export function BookingInvoiceModal({ invoice, onClose }) {
             Itemized charges
           </h3>
           <table className="mt-3 w-full text-sm">
+            <caption className="sr-only">Itemized booking charges</caption>
             <tbody>
               {(invoice.pricing?.lineItems || []).map((item) => (
                 <tr key={item.code} className="border-b elara-hairline/60">
@@ -111,8 +110,9 @@ export function BookingInvoiceModal({ invoice, onClose }) {
             Close invoice
           </Button>
         </div>
-      </section>
-    </div>
+        </>
+      )}
+    </ModalDialog>
   );
 }
 

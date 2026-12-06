@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Clock, Mail, MapPin, Phone } from 'lucide-react';
 import { HOTEL_INFO } from '../../constants/hotelInfo.js';
-import { submitContactInquiry } from '../../services/api/hotelService.js';
+import { getPublicSettings, submitContactInquiry } from '../../services/api/hotelService.js';
 import SectionHeader from '../../components/common/SectionHeader.jsx';
 import Button from '../../components/common/Button.jsx';
 import StatusBanner from '../../components/common/StatusBanner.jsx';
+import { focusFirstInvalidField } from '../../utils/formAccessibility.js';
 
 const INITIAL_FORM = {
   fullName: '',
@@ -24,6 +25,20 @@ function ContactPage() {
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [submissionStatus, setSubmissionStatus] = useState(null);
+  const [settings, setSettings] = useState(null);
+  const [settingsError, setSettingsError] = useState('');
+
+  useEffect(() => {
+    getPublicSettings()
+      .then((res) => {
+        setSettings(res.settings || null);
+      })
+      .catch(() => {
+        setSettingsError('Property contact details could not be loaded from the server.');
+      });
+  }, []);
+
+  const propertyInfo = settings || HOTEL_INFO;
 
   const validate = () => {
     const next = {};
@@ -35,7 +50,18 @@ function ContactPage() {
       next.message = 'Please share a brief note (at least 15 characters).';
     }
     setErrors(next);
-    return Object.keys(next).length === 0;
+    if (Object.keys(next).length > 0) {
+      focusFirstInvalidField(
+        {
+          'contact-name': next.fullName,
+          'contact-email': next.email,
+          'contact-message': next.message,
+        },
+        ['contact-name', 'contact-email', 'contact-message']
+      );
+      return false;
+    }
+    return true;
   };
 
   const handleSubmit = async (event) => {
@@ -109,16 +135,22 @@ function ContactPage() {
                   </label>
                   <input
                     id="contact-name"
+                    name="fullName"
                     type="text"
+                    autoComplete="name"
                     value={form.fullName}
-                    onChange={(e) => setForm({ ...form, fullName: e.target.value })}
+                    onChange={(e) => {
+                      setForm({ ...form, fullName: e.target.value });
+                      setErrors((prev) => ({ ...prev, fullName: undefined }));
+                    }}
                     placeholder="Claire Beaumont"
                     aria-invalid={Boolean(errors.fullName)}
+                    aria-describedby={errors.fullName ? 'contact-name-error' : undefined}
                     className="w-full rounded-sm border border-elara-forest/20 bg-elara-ivory/50 px-3.5 py-2.5 text-sm text-elara-dark"
                     required
                   />
                   {errors.fullName && (
-                    <p className="mt-1 text-xs text-red-700">{errors.fullName}</p>
+                    <p id="contact-name-error" className="mt-1 text-xs text-red-700">{errors.fullName}</p>
                   )}
                 </div>
 
@@ -131,15 +163,24 @@ function ContactPage() {
                   </label>
                   <input
                     id="contact-email"
+                    name="email"
                     type="email"
+                    autoComplete="email"
+                    spellCheck={false}
                     value={form.email}
-                    onChange={(e) => setForm({ ...form, email: e.target.value })}
+                    onChange={(e) => {
+                      setForm({ ...form, email: e.target.value });
+                      setErrors((prev) => ({ ...prev, email: undefined }));
+                    }}
                     placeholder="claire@example.com"
                     aria-invalid={Boolean(errors.email)}
+                    aria-describedby={errors.email ? 'contact-email-error' : undefined}
                     className="w-full rounded-sm border border-elara-forest/20 bg-elara-ivory/50 px-3.5 py-2.5 text-sm text-elara-dark"
                     required
                   />
-                  {errors.email && <p className="mt-1 text-xs text-red-700">{errors.email}</p>}
+                  {errors.email && (
+                    <p id="contact-email-error" className="mt-1 text-xs text-red-700">{errors.email}</p>
+                  )}
                 </div>
               </div>
 
@@ -153,7 +194,9 @@ function ContactPage() {
                   </label>
                   <input
                     id="contact-phone"
+                    name="phone"
                     type="tel"
+                    autoComplete="tel"
                     value={form.phone}
                     onChange={(e) => setForm({ ...form, phone: e.target.value })}
                     placeholder="+1 (555) 000-0000"
@@ -191,16 +234,21 @@ function ContactPage() {
                 </label>
                 <textarea
                   id="contact-message"
+                  name="message"
                   rows={5}
                   value={form.message}
-                  onChange={(e) => setForm({ ...form, message: e.target.value })}
+                  onChange={(e) => {
+                    setForm({ ...form, message: e.target.value });
+                    setErrors((prev) => ({ ...prev, message: undefined }));
+                  }}
                   placeholder="Share preferred travel dates, suite wishes, or special requests..."
                   aria-invalid={Boolean(errors.message)}
+                  aria-describedby={errors.message ? 'contact-message-error' : undefined}
                   className="w-full rounded-sm border border-elara-forest/20 bg-elara-ivory/50 px-3.5 py-2.5 text-sm text-elara-dark"
                   required
                 />
                 {errors.message && (
-                  <p className="mt-1 text-xs text-red-700">{errors.message}</p>
+                  <p id="contact-message-error" className="mt-1 text-xs text-red-700">{errors.message}</p>
                 )}
               </div>
 
@@ -223,40 +271,43 @@ function ContactPage() {
           <aside className="lg:col-span-5 space-y-6">
             <div className="rounded-sm border elara-hairline bg-white p-6 sm:p-8 space-y-5">
               <h2 className="font-display text-2xl text-elara-dark">Property Coordinates</h2>
+              {settingsError && (
+                <p role="alert" className="text-xs text-red-800">{settingsError}</p>
+              )}
               <div className="space-y-4 text-sm text-elara-charcoal">
                 <div className="flex items-start gap-3">
                   <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-elara-gold" aria-hidden="true" />
                   <div>
-                    <p className="font-medium text-elara-dark">{HOTEL_INFO.name}</p>
-                    <p className="text-elara-muted">{HOTEL_INFO.address.street}</p>
+                    <p className="font-medium text-elara-dark">{propertyInfo.hotelName || HOTEL_INFO.name}</p>
+                    <p className="text-elara-muted">{propertyInfo.address.street}</p>
                     <p className="text-elara-muted">
-                      {HOTEL_INFO.address.city}-{HOTEL_INFO.address.postalCode},{' '}
-                      {HOTEL_INFO.address.region}
+                      {propertyInfo.address.city}-{propertyInfo.address.postalCode},{' '}
+                      {propertyInfo.address.region}
                     </p>
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
                   <Phone className="h-4 w-4 shrink-0 text-elara-gold" aria-hidden="true" />
                   <a
-                    href={`tel:${HOTEL_INFO.contact.phone.replace(/[^\d+]/g, '')}`}
+                    href={`tel:${propertyInfo.contact.phone.replace(/[^\d+]/g, '')}`}
                     className="transition-colors hover:text-elara-forest focus-visible:outline focus-visible:outline-2 focus-visible:outline-elara-gold"
                   >
-                    {HOTEL_INFO.contact.phone}
+                    {propertyInfo.contact.phone}
                   </a>
                 </div>
                 <div className="flex items-center gap-3">
                   <Mail className="h-4 w-4 shrink-0 text-elara-gold" aria-hidden="true" />
                   <a
-                    href={`mailto:${HOTEL_INFO.contact.conciergeEmail}`}
+                    href={`mailto:${propertyInfo.contact.conciergeEmail}`}
                     className="transition-colors hover:text-elara-forest focus-visible:outline focus-visible:outline-2 focus-visible:outline-elara-gold"
                   >
-                    {HOTEL_INFO.contact.conciergeEmail}
+                    {propertyInfo.contact.conciergeEmail}
                   </a>
                 </div>
                 <div className="flex items-center gap-3">
                   <Clock className="h-4 w-4 shrink-0 text-elara-gold" aria-hidden="true" />
                   <span>
-                    Check-in {HOTEL_INFO.hours.checkIn} · Check-out {HOTEL_INFO.hours.checkOut}
+                    Check-in {propertyInfo.hours.checkIn} · Check-out {propertyInfo.hours.checkOut}
                   </span>
                 </div>
               </div>
@@ -266,7 +317,7 @@ function ContactPage() {
                   Connect
                 </p>
                 <div className="flex flex-wrap gap-4 text-sm">
-                  {HOTEL_INFO.socials.map((item) => (
+                  {(propertyInfo.socials || []).map((item) => (
                     <a
                       key={item.label}
                       href={item.href}

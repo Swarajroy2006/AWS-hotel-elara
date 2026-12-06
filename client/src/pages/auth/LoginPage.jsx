@@ -4,6 +4,7 @@ import { Eye, EyeOff } from 'lucide-react';
 import { ROUTES } from '../../constants/routes.js';
 import Button from '../../components/common/Button.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
+import { focusFirstInvalidField } from '../../utils/formAccessibility.js';
 import {
   resendRegistrationOtp,
   sendLoginOtp,
@@ -50,9 +51,19 @@ function LoginPage({ adminMode = false }) {
     if (adminMode && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier.trim())) {
       next.identifier = 'Enter a valid email address.';
     }
+    if (!password) next.password = 'Enter your password.';
     setErrors(next);
     setServerError('');
-    if (Object.keys(next).length > 0) return;
+    if (Object.keys(next).length > 0) {
+      focusFirstInvalidField(
+        {
+          'login-identifier': next.identifier,
+          'login-password': next.password,
+        },
+        ['login-identifier', 'login-password']
+      );
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -167,6 +178,17 @@ function LoginPage({ adminMode = false }) {
 
   const handleSendOtp = async (event) => {
     event.preventDefault();
+    const next = {};
+    if (!identifier.trim()) {
+      next.identifier = otpChannel === 'sms'
+        ? 'Enter your mobile number.'
+        : 'Enter your email address.';
+    }
+    setErrors(next);
+    if (Object.keys(next).length > 0) {
+      focusFirstInvalidField({ 'login-identifier': next.identifier }, ['login-identifier']);
+      return;
+    }
     await requestLoginOtp();
   };
 
@@ -176,6 +198,13 @@ function LoginPage({ adminMode = false }) {
 
   const handleOtpSignIn = async (event) => {
     event.preventDefault();
+    const next = {};
+    if (!otpCode.trim()) next.otpCode = 'Enter the verification code.';
+    setErrors(next);
+    if (Object.keys(next).length > 0) {
+      focusFirstInvalidField({ 'login-otp-code': next.otpCode }, ['login-otp-code']);
+      return;
+    }
     setServerError('');
     setSubmitting(true);
     try {
@@ -220,15 +249,32 @@ function LoginPage({ adminMode = false }) {
           ].map(([method, label]) => (
             <button
               key={method}
+              id={`login-tab-${method}`}
               type="button"
               role="tab"
               aria-selected={loginMethod === method}
+              aria-controls="login-method-panel"
+              tabIndex={loginMethod === method ? 0 : -1}
               onClick={() => {
                 setLoginMethod(method);
                 setOtpSent(false);
                 setOtpCode('');
                 setResendCountdown(0);
+                setErrors({});
                 setServerError('');
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+                  event.preventDefault();
+                  const nextMethod = loginMethod === 'password' ? 'otp' : 'password';
+                  setLoginMethod(nextMethod);
+                  setOtpSent(false);
+                  setOtpCode('');
+                  setResendCountdown(0);
+                  setErrors({});
+                  setServerError('');
+                  document.getElementById(`login-tab-${nextMethod}`)?.focus();
+                }
               }}
               className={`border-b-2 px-1 pb-3 text-sm ${
                 loginMethod === method
@@ -243,6 +289,9 @@ function LoginPage({ adminMode = false }) {
       )}
 
       <form
+        id="login-method-panel"
+        role={!adminMode ? 'tabpanel' : undefined}
+        aria-labelledby={!adminMode ? `login-tab-${loginMethod}` : undefined}
         onSubmit={loginMethod === 'password' || adminMode
           ? handleSubmit
           : otpSent ? handleOtpSignIn : handleSendOtp}
@@ -266,11 +315,16 @@ function LoginPage({ adminMode = false }) {
             onChange={(e) => setIdentifier(e.target.value)}
             placeholder={adminMode ? 'admin@example.com' : 'Email or +91 mobile number'}
             aria-invalid={Boolean(errors.identifier)}
+            aria-describedby={errors.identifier ? 'login-identifier-error' : undefined}
             disabled={loginMethod === 'otp' && otpSent}
             className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
             required
           />
-          {errors.identifier && <p className="mt-1 text-xs text-red-700">{errors.identifier}</p>}
+          {errors.identifier && (
+            <p id="login-identifier-error" className="mt-1 text-xs text-red-700">
+              {errors.identifier}
+            </p>
+          )}
         </div>
 
         {loginMethod === 'otp' && !adminMode && (
@@ -318,6 +372,7 @@ function LoginPage({ adminMode = false }) {
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
               aria-invalid={Boolean(errors.password)}
+              aria-describedby={errors.password ? 'login-password-error' : undefined}
               className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 pr-11 text-sm text-elara-dark"
               required
             />
@@ -328,28 +383,45 @@ function LoginPage({ adminMode = false }) {
               aria-pressed={showPassword}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-elara-muted hover:text-elara-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-elara-forest"
             >
-              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              {showPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
             </button>
           </div>
-          {errors.password && <p className="mt-1 text-xs text-red-700">{errors.password}</p>}
+          {errors.password && (
+            <p id="login-password-error" className="mt-1 text-xs text-red-700">
+              {errors.password}
+            </p>
+          )}
         </div>}
 
         {loginMethod === 'otp' && !adminMode && otpSent && (
           <>
-            <p role="status" className="text-sm text-elara-muted">{otpMessage}</p>
-            <label htmlFor="login-otp-code" className="block text-sm text-elara-muted">
-              Verification code
+            <p role="status" aria-live="polite" className="text-sm text-elara-muted">{otpMessage}</p>
+            <div>
+              <label htmlFor="login-otp-code" className="block text-sm text-elara-muted">
+                Verification code
+              </label>
               <input
                 id="login-otp-code"
                 name="one-time-code"
                 inputMode="numeric"
                 autoComplete="one-time-code"
+                spellCheck={false}
                 value={otpCode}
-                onChange={(event) => setOtpCode(event.target.value)}
+                onChange={(event) => {
+                  setOtpCode(event.target.value);
+                  setErrors((prev) => ({ ...prev, otpCode: undefined }));
+                }}
+                aria-invalid={Boolean(errors.otpCode)}
+                aria-describedby={errors.otpCode ? 'login-otp-code-error' : undefined}
                 className="mt-1.5 w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
                 required
               />
-            </label>
+              {errors.otpCode && (
+                <p id="login-otp-code-error" className="mt-1 text-xs text-red-700">
+                  {errors.otpCode}
+                </p>
+              )}
+            </div>
             <button
               type="button"
               className="text-sm text-elara-forest underline"
@@ -424,6 +496,7 @@ function LoginPage({ adminMode = false }) {
             name="verification-code"
             inputMode="numeric"
             autoComplete="one-time-code"
+            spellCheck={false}
             value={verificationCode}
             onChange={(event) => setVerificationCode(event.target.value)}
             className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"

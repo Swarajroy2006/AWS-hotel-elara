@@ -29,6 +29,12 @@ export const ROUTES = {
   getAdminGuestDetail: (userId) => `/admin/guests/${encodeURIComponent(userId)}`,
   ADMIN_AUDIT_LOGS: '/admin/audit-logs',
   ADMIN_OPERATIONS: '/admin/operations',
+  ADMIN_CONTENT: '/admin/content',
+  ADMIN_CONTENT_FACILITIES: '/admin/content/facilities',
+  ADMIN_CONTENT_DINING: '/admin/content/dining',
+  ADMIN_CONTENT_GALLERY: '/admin/content/gallery',
+  ADMIN_CONTENT_TESTIMONIALS: '/admin/content/testimonials',
+  ADMIN_CONTENT_SETTINGS: '/admin/content/settings',
 };
 
 export const PUBLIC_NAV_LINKS = [

@@ -38,6 +38,8 @@ export function AuthLayout({ children }) {
             <img
               src={HOTEL_INFO.logo.wordmark}
               alt="Hotel Elara, Salt Lake City, Kolkata"
+              width={224}
+              height={67}
               className="h-auto w-56 object-contain"
             />
           </h1>
@@ -66,6 +68,8 @@ export function AuthLayout({ children }) {
             <img
               src={HOTEL_INFO.logo.wordmark}
               alt="Hotel Elara, Salt Lake City, Kolkata"
+              width={128}
+              height={38}
               className="h-auto w-32 object-contain"
             />
           </Link>

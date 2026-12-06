@@ -12,7 +12,9 @@
     "lint": "eslint src tests scripts lambda",
     "test:openapi": "node --test tests/openapi.test.js",
     "assets:sync": "node scripts/sync-public-assets.js",
+    "content:migrate": "node scripts/migrate-editorial-content.js",
     "seed:demo-user": "node scripts/seed-demo-user.js",
+    "seed:demo-rooms": "node scripts/seed-demo-rooms.js",
     "bootstrap:admin": "node scripts/bootstrap-admin.js",
     "cloudinary:create-profile-photo-preset": "node scripts/create-cloudinary-profile-photo-preset.js"
   },

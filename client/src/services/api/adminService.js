@@ -182,3 +182,91 @@ export async function getAdminFailedPayments(params = {}) {
   const response = await httpClient.get('/admin/operations/failed-payments', { params });
   return response.data.failedPayments;
 }
+
+export async function getAdminContent(params = {}) {
+  const response = await httpClient.get('/admin/content', { params });
+  return {
+    items: response.data.items,
+    page: response.data.page,
+  };
+}
+
+export async function getAdminContentItem(type, id) {
+  const response = await httpClient.get(
+    `/admin/content/${encodeURIComponent(type)}/${encodeURIComponent(id)}`
+  );
+  return response.data.item;
+}
+
+export async function createAdminContentItem(type, payload) {
+  const response = await httpClient.post(`/admin/content/${encodeURIComponent(type)}`, payload);
+  return response.data.item;
+}
+
+export async function updateAdminContentItem(type, id, payload) {
+  const response = await httpClient.put(
+    `/admin/content/${encodeURIComponent(type)}/${encodeURIComponent(id)}`,
+    payload
+  );
+  return response.data.item;
+}
+
+export async function publishAdminContentItem(type, id, payload = {}) {
+  const response = await httpClient.patch(
+    `/admin/content/${encodeURIComponent(type)}/${encodeURIComponent(id)}/publish`,
+    payload
+  );
+  return response.data.item;
+}
+
+export async function unpublishAdminContentItem(type, id, payload = {}) {
+  const response = await httpClient.patch(
+    `/admin/content/${encodeURIComponent(type)}/${encodeURIComponent(id)}/unpublish`,
+    payload
+  );
+  return response.data.item;
+}
+
+export async function archiveAdminContentItem(type, id, payload = {}) {
+  const response = await httpClient.patch(
+    `/admin/content/${encodeURIComponent(type)}/${encodeURIComponent(id)}/archive`,
+    payload
+  );
+  return response.data.item;
+}
+
+export async function restoreAdminContentItem(type, id, payload = {}) {
+  const response = await httpClient.patch(
+    `/admin/content/${encodeURIComponent(type)}/${encodeURIComponent(id)}/restore`,
+    payload
+  );
+  return response.data.item;
+}
+
+export async function reorderAdminContentItems(type, items) {
+  const response = await httpClient.patch(
+    `/admin/content/${encodeURIComponent(type)}/reorder`,
+    { items }
+  );
+  return response.data.items;
+}
+
+export async function uploadAdminContentAsset(type, id, file, { altText = '', field = 'image' } = {}) {
+  const body = new FormData();
+  body.append('image', file);
+  if (altText) body.append('altText', altText);
+  if (field) body.append('field', field);
+  const response = await httpClient.post(
+    `/admin/content/${encodeURIComponent(type)}/${encodeURIComponent(id)}/assets`,
+    body,
+    { headers: { 'Content-Type': 'multipart/form-data' } }
+  );
+  return response.data;
+}
+
+export async function deleteAdminContentAsset(type, id, assetId) {
+  const response = await httpClient.delete(
+    `/admin/content/${encodeURIComponent(type)}/${encodeURIComponent(id)}/assets/${encodeURIComponent(assetId)}`
+  );
+  return response.data;
+}

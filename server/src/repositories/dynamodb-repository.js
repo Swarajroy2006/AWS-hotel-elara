@@ -18,6 +18,42 @@ import {
 } from '../utils/admin-booking-query.js';
 import { decodeCursor, encodeCursor } from '../utils/pagination.js';
 import { createTimelineEvent, getBookingRoomNights } from '../services/booking-domain.js';
+import { CONTENT_TYPES } from '../validators/content-schemas.js';
+
+function stripUndefined(value) {
+  if (Array.isArray(value)) {
+    return value.map(stripUndefined).filter((item) => item !== undefined);
+  }
+  if (value && typeof value === 'object') {
+    const cleaned = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (v !== undefined) {
+        cleaned[k] = stripUndefined(v);
+      }
+    }
+    return cleaned;
+  }
+  return value;
+}
+
+function padSortOrder(sortOrder = 0) {
+  return String(Math.max(0, Math.min(999999, Number(sortOrder) || 0))).padStart(6, '0');
+}
+
+function contentKey(contentType, contentId) {
+  return { PK: `CONTENT#${contentType}#${contentId}`, SK: 'META' };
+}
+
+function contentSlugKey(contentType, slug) {
+  return { PK: `UNIQUE#CONTENT_SLUG#${contentType}#${slug}`, SK: 'LOCK' };
+}
+
+function contentGsiKeys(item) {
+  return {
+    GSI1PK: `CONTENT#${item.contentType}`,
+    GSI1SK: `${item.status}#${padSortOrder(item.sortOrder)}#${item.contentId}`,
+  };
+}
 
 function normalizeRoomNightsInput(booking, nightsOrRoomNights = []) {
   return nightsOrRoomNights.map((item) =>
@@ -2365,5 +2401,360 @@ export class DynamoRepository {
       }
       throw error;
     }
+  }
+
+  // --- Editorial Content Methods ---
+
+  async listContent({ contentType, status, limit = 50, cursor } = {}) {
+    const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 200);
+    const decoded = cursor ? decodeCursor(cursor) : null;
+
+    if (contentType) {
+      if (!CONTENT_TYPES.includes(contentType)) {
+        throw new AppError(400, 'Unsupported editorial content type.', 'INVALID_CONTENT_TYPE');
+      }
+      const params = {
+        TableName: tableName,
+        IndexName: roomsIndex,
+        Limit: safeLimit,
+        ...(decoded?.exclusiveStartKey ? { ExclusiveStartKey: decoded.exclusiveStartKey } : {}),
+        ...(status
+          ? {
+            KeyConditionExpression: 'GSI1PK = :pk AND begins_with(GSI1SK, :statusPrefix)',
+            ExpressionAttributeValues: {
+              ':pk': `CONTENT#${contentType}`,
+              ':statusPrefix': `${status}#`,
+            },
+          }
+          : {
+            KeyConditionExpression: 'GSI1PK = :pk',
+            ExpressionAttributeValues: {
+              ':pk': `CONTENT#${contentType}`,
+            },
+          }),
+      };
+
+      const result = await sendDynamoCommand(new QueryCommand(params));
+      const items = (result.Items || []).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+      const nextCursor = result.LastEvaluatedKey
+        ? encodeCursor({ exclusiveStartKey: result.LastEvaluatedKey })
+        : null;
+      return {
+        items,
+        page: {
+          limit: safeLimit,
+          hasNextPage: Boolean(nextCursor),
+          nextCursor,
+        },
+      };
+    }
+
+    // Query all content types via GSI1 (never a table Scan)
+    const offset = decoded?.offset || 0;
+    const perTypeResults = await Promise.all(
+      CONTENT_TYPES.map((type) =>
+        queryAll({
+          TableName: tableName,
+          IndexName: roomsIndex,
+          ...(status
+            ? {
+              KeyConditionExpression: 'GSI1PK = :pk AND begins_with(GSI1SK, :statusPrefix)',
+              ExpressionAttributeValues: {
+                ':pk': `CONTENT#${type}`,
+                ':statusPrefix': `${status}#`,
+              },
+            }
+            : {
+              KeyConditionExpression: 'GSI1PK = :pk',
+              ExpressionAttributeValues: {
+                ':pk': `CONTENT#${type}`,
+              },
+            }),
+        })
+      )
+    );
+    const merged = perTypeResults.flat().sort((a, b) => {
+      const timeDiff = String(b.updatedAt).localeCompare(String(a.updatedAt));
+      if (timeDiff !== 0) return timeDiff;
+      return String(a.contentId).localeCompare(String(b.contentId));
+    });
+    const pageItems = merged.slice(offset, offset + safeLimit);
+    const hasNextPage = offset + safeLimit < merged.length;
+    const nextCursor = hasNextPage ? encodeCursor({ offset: offset + safeLimit }) : null;
+    return {
+      items: pageItems,
+      page: {
+        limit: safeLimit,
+        hasNextPage,
+        nextCursor,
+        total: merged.length,
+      },
+    };
+  }
+
+  async getContent(contentType, contentId) {
+    const result = await sendDynamoCommand(
+      new GetCommand({
+        TableName: tableName,
+        Key: contentKey(contentType, contentId),
+      })
+    );
+    return result.Item || null;
+  }
+
+  async getContentBySlug(contentType, slug) {
+    const lockResult = await sendDynamoCommand(
+      new GetCommand({
+        TableName: tableName,
+        Key: contentSlugKey(contentType, slug),
+      })
+    );
+    if (!lockResult.Item?.contentId) return null;
+    return this.getContent(contentType, lockResult.Item.contentId);
+  }
+
+  async createContent(item) {
+    const cleanItem = stripUndefined({
+      ...item,
+      ...contentKey(item.contentType, item.contentId),
+      ...contentGsiKeys(item),
+    });
+    const slugLock = stripUndefined({
+      ...contentSlugKey(item.contentType, item.slug),
+      contentType: item.contentType,
+      contentId: item.contentId,
+      slug: item.slug,
+      createdAt: item.createdAt,
+    });
+
+    try {
+      await sendDynamoCommand(
+        new TransactWriteCommand({
+          TransactItems: [
+            {
+              Put: {
+                TableName: tableName,
+                Item: cleanItem,
+                ConditionExpression: 'attribute_not_exists(PK)',
+              },
+            },
+            {
+              Put: {
+                TableName: tableName,
+                Item: slugLock,
+                ConditionExpression: 'attribute_not_exists(PK)',
+              },
+            },
+          ],
+        })
+      );
+      return cleanItem;
+    } catch (error) {
+      if (isConditionalFailure(error)) {
+        throw new AppError(
+          409,
+          `Editorial content ID or slug "${item.slug}" already exists.`,
+          'CONTENT_CONFLICT'
+        );
+      }
+      throw error;
+    }
+  }
+
+  async updateContent(item, { previousSlug, expectedVersion, expectedUpdatedAt } = {}) {
+    const cleanItem = stripUndefined({
+      ...item,
+      ...contentKey(item.contentType, item.contentId),
+      ...contentGsiKeys(item),
+    });
+
+    const conditions = ['attribute_exists(PK)'];
+    const names = {};
+    const values = {};
+    if (expectedVersion !== undefined) {
+      conditions.push('#version = :expectedVersion');
+      names['#version'] = 'version';
+      values[':expectedVersion'] = expectedVersion;
+    }
+    if (expectedUpdatedAt !== undefined) {
+      conditions.push('updatedAt = :expectedUpdatedAt');
+      values[':expectedUpdatedAt'] = expectedUpdatedAt;
+    }
+
+    const putParams = {
+      TableName: tableName,
+      Item: cleanItem,
+      ConditionExpression: conditions.join(' AND '),
+      ...(Object.keys(names).length ? { ExpressionAttributeNames: names } : {}),
+      ...(Object.keys(values).length ? { ExpressionAttributeValues: values } : {}),
+    };
+
+    try {
+      if (previousSlug && previousSlug !== item.slug) {
+        await sendDynamoCommand(
+          new TransactWriteCommand({
+            TransactItems: [
+              { Put: putParams },
+              {
+                Put: {
+                  TableName: tableName,
+                  Item: stripUndefined({
+                    ...contentSlugKey(item.contentType, item.slug),
+                    contentType: item.contentType,
+                    contentId: item.contentId,
+                    slug: item.slug,
+                    createdAt: item.updatedAt,
+                  }),
+                  ConditionExpression: 'attribute_not_exists(PK)',
+                },
+              },
+              {
+                Delete: {
+                  TableName: tableName,
+                  Key: contentSlugKey(item.contentType, previousSlug),
+                },
+              },
+            ],
+          })
+        );
+      } else {
+        await sendDynamoCommand(new PutCommand(putParams));
+      }
+      return cleanItem;
+    } catch (error) {
+      if (isConditionalFailure(error)) {
+        throw new AppError(
+          409,
+          'Content was modified by another editor or the slug is already in use.',
+          'CONTENT_CONFLICT'
+        );
+      }
+      throw error;
+    }
+  }
+
+  async _transitionContentStatus(
+    contentType,
+    contentId,
+    nextStatus,
+    { expectedVersion, expectedUpdatedAt, actorUserId } = {}
+  ) {
+    const current = await this.getContent(contentType, contentId);
+    if (!current) {
+      throw new AppError(404, 'Editorial content item not found.', 'CONTENT_NOT_FOUND');
+    }
+    const now = new Date().toISOString();
+    const updated = stripUndefined({
+      ...current,
+      status: nextStatus,
+      version: (current.version ?? 1) + 1,
+      updatedAt: now,
+      updatedBy: actorUserId || current.updatedBy || null,
+      publishedAt: nextStatus === 'PUBLISHED' ? (current.publishedAt || now) : (current.publishedAt || null),
+    });
+    return this.updateContent(updated, {
+      expectedVersion: expectedVersion ?? current.version,
+      expectedUpdatedAt,
+    });
+  }
+
+  async publishContent(contentType, contentId, options = {}) {
+    return this._transitionContentStatus(contentType, contentId, 'PUBLISHED', options);
+  }
+
+  async unpublishContent(contentType, contentId, options = {}) {
+    return this._transitionContentStatus(contentType, contentId, 'DRAFT', options);
+  }
+
+  async archiveContent(contentType, contentId, options = {}) {
+    return this._transitionContentStatus(contentType, contentId, 'ARCHIVED', options);
+  }
+
+  async restoreContent(contentType, contentId, options = {}) {
+    return this._transitionContentStatus(contentType, contentId, 'DRAFT', options);
+  }
+
+  async getContentAsset(assetId) {
+    const result = await sendDynamoCommand(
+      new GetCommand({
+        TableName: tableName,
+        Key: { PK: `CONTENT_ASSET#${assetId}`, SK: 'META' },
+      })
+    );
+    return result.Item || null;
+  }
+
+  async saveContentAsset(asset) {
+    const cleanAsset = stripUndefined({
+      ...asset,
+      PK: `CONTENT_ASSET#${asset.assetId}`,
+      SK: 'META',
+      GSI1PK: `CONTENT_ASSET#${asset.ownerContentType}#${asset.ownerContentId}`,
+      GSI1SK: `${asset.createdAt}#${asset.assetId}`,
+    });
+    await sendDynamoCommand(
+      new PutCommand({
+        TableName: tableName,
+        Item: cleanAsset,
+      })
+    );
+    return cleanAsset;
+  }
+
+  async deleteContentAsset(assetId) {
+    await sendDynamoCommand(
+      new DeleteCommand({
+        TableName: tableName,
+        Key: { PK: `CONTENT_ASSET#${assetId}`, SK: 'META' },
+      })
+    );
+  }
+
+  async attachContentAsset(contentType, contentId, asset, { field = 'image', actorUserId } = {}) {
+    const current = await this.getContent(contentType, contentId);
+    if (!current) {
+      throw new AppError(404, 'Editorial content item not found.', 'CONTENT_NOT_FOUND');
+    }
+    await this.saveContentAsset(asset);
+    const now = new Date().toISOString();
+    const updated = {
+      ...current,
+      version: (current.version ?? 1) + 1,
+      updatedAt: now,
+      updatedBy: actorUserId || current.updatedBy || null,
+    };
+    if (field === 'heroImage') {
+      updated.heroImageAsset = asset;
+    } else if (field === 'aboutImage') {
+      updated.aboutImageAsset = asset;
+    } else if (field === 'secondaryImage') {
+      updated.secondaryImageAssets = [...(current.secondaryImageAssets || []), asset];
+    } else {
+      updated.imageAsset = asset;
+    }
+    return this.updateContent(updated, { expectedVersion: current.version });
+  }
+
+  async detachContentAsset(contentType, contentId, assetId, { actorUserId } = {}) {
+    const current = await this.getContent(contentType, contentId);
+    if (!current) {
+      throw new AppError(404, 'Editorial content item not found.', 'CONTENT_NOT_FOUND');
+    }
+    const now = new Date().toISOString();
+    const updated = {
+      ...current,
+      version: (current.version ?? 1) + 1,
+      updatedAt: now,
+      updatedBy: actorUserId || current.updatedBy || null,
+    };
+    if (updated.imageAsset?.assetId === assetId) updated.imageAsset = null;
+    if (updated.heroImageAsset?.assetId === assetId) updated.heroImageAsset = null;
+    if (updated.aboutImageAsset?.assetId === assetId) updated.aboutImageAsset = null;
+    if (Array.isArray(updated.secondaryImageAssets)) {
+      updated.secondaryImageAssets = updated.secondaryImageAssets.filter((a) => a?.assetId !== assetId);
+    }
+    const saved = await this.updateContent(updated, { expectedVersion: current.version });
+    await this.deleteContentAsset(assetId);
+    return saved;
   }
 }

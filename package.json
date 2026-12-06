@@ -20,6 +20,7 @@
     "test:integration": "npm run test:integration --prefix server",
     "test:client": "npm run test --prefix client",
     "lint": "npm run lint --prefix client && npm run lint --prefix server",
+    "seed:demo-rooms": "npm run seed:demo-rooms --prefix server",
     "format": "prettier --write eslint.config.js .github/workflows/ci.yml",
     "format:check": "prettier --check eslint.config.js .github/workflows/ci.yml"
   },

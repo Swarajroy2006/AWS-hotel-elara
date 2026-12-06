@@ -12,6 +12,9 @@ import { ROOM_PRICE_FILTER } from '../../constants/currency.js';
 import { formatCurrency } from '../../utils/formatters.js';
 import RoomCard from '../../components/rooms/RoomCard.jsx';
 import Button from '../../components/common/Button.jsx';
+import EmptyState from '../../components/admin/EmptyState.jsx';
+import ErrorState from '../../components/admin/ErrorState.jsx';
+import LoadingSkeleton from '../../components/admin/LoadingSkeleton.jsx';
 
 /**
  * Public Room Catalog (/rooms) with category, price, capacity, bed type,
@@ -35,6 +38,7 @@ function RoomsPage() {
   const [rooms, setRooms] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(() => {
     const paramCheckIn = searchParams.get('checkIn');
@@ -90,6 +94,7 @@ function RoomsPage() {
     sortBy,
     searchCriteria.checkIn,
     searchCriteria.checkOut,
+    reloadTick,
   ]);
 
   const toggleAmenity = (amenity) => {
@@ -155,6 +160,7 @@ function RoomsPage() {
                 <button
                   key={item}
                   type="button"
+                  aria-pressed={category === item}
                   onClick={() => setCategory(item)}
                   className={`rounded-sm px-3.5 py-2 font-ui text-xs uppercase tracking-[0.13em] transition-colors border ${
                     category === item
@@ -170,6 +176,8 @@ function RoomsPage() {
             <div className="flex items-center gap-3 self-start lg:self-auto">
               <button
                 type="button"
+                aria-expanded={mobileFiltersOpen}
+                aria-controls="rooms-filter-panel"
                 onClick={() => setMobileFiltersOpen((open) => !open)}
                 className="inline-flex items-center gap-2 rounded-sm border border-elara-forest/25 bg-white px-4 py-2 font-ui text-xs uppercase tracking-[0.13em] text-elara-dark lg:hidden"
               >
@@ -197,6 +205,7 @@ function RoomsPage() {
           <div className="mt-8 grid gap-8 lg:grid-cols-12">
             {/* Sidebar Filters */}
             <aside
+              id="rooms-filter-panel"
               aria-label="Room filters"
               className={`lg:col-span-3 space-y-6 rounded-sm border elara-hairline bg-white p-6 h-fit ${
                 mobileFiltersOpen ? 'block' : 'hidden lg:block'
@@ -327,31 +336,32 @@ function RoomsPage() {
             {/* Room Results Grid */}
             <div className="lg:col-span-9">
               <div className="mb-5 flex items-center justify-between">
-                <p className="font-ui text-xs uppercase tracking-[0.14em] text-elara-muted">
+                <p role="status" aria-live="polite" className="font-ui text-xs uppercase tracking-[0.14em] text-elara-muted">
                   {loading
                     ? 'Loading suites…'
                     : `Showing ${rooms.length} ${rooms.length === 1 ? 'residence' : 'residences'}`}
                 </p>
               </div>
 
+              {loading && <LoadingSkeleton rows={4} label="Loading suites…" />}
+
               {error && (
-                <div className="rounded-sm border border-red-300 bg-red-50 p-6 text-sm text-red-900">
-                  {error}
-                </div>
+                <ErrorState
+                  message={error}
+                  onRetry={() => setReloadTick((tick) => tick + 1)}
+                />
               )}
 
               {!loading && !error && rooms.length === 0 && (
-                <div className="rounded-sm border elara-hairline bg-white p-12 text-center">
-                  <h3 className="font-display text-2xl text-elara-dark">
-                    No suites match your current filters
-                  </h3>
-                  <p className="mt-2 text-sm text-elara-muted">
-                    Adjust your maximum rate, capacity, or amenity selections to view additional accommodations.
-                  </p>
-                  <Button onClick={resetFilters} variant="primary" size="md" className="mt-6">
-                    Clear All Filters
-                  </Button>
-                </div>
+                <EmptyState
+                  title="No suites match your current filters"
+                  message="Adjust your maximum rate, capacity, or amenity selections to view additional accommodations."
+                  action={
+                    <Button onClick={resetFilters} variant="primary" size="md">
+                      Clear All Filters
+                    </Button>
+                  }
+                />
               )}
 
               {!loading && !error && rooms.length > 0 && (

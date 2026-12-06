@@ -16,6 +16,7 @@ import { getRooms } from '../../services/api/roomsService.js';
 import { getApiErrorMessage } from '../../services/api/request.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { openRazorpayCheckout } from '../../services/payments/razorpayCheckout.js';
+import { focusFirstInvalidField } from '../../utils/formAccessibility.js';
 
 const formatStayDate = (value) =>
   new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' }).format(
@@ -50,6 +51,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
   const [bookingComplete, setBookingComplete] = useState(false);
   const [pendingBooking, setPendingBooking] = useState(null);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({});
 
   useEffect(() => {
     if (mode !== 'detail') return;
@@ -81,8 +83,29 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
     0
   );
 
+  const validateStayDates = (prefix) => {
+    const checkInId = `${prefix}-checkin`;
+    const checkOutId = `${prefix}-checkout`;
+    const next = {};
+    if (!searchCriteria.checkIn) {
+      next[checkInId] = 'Select a check-in date.';
+    }
+    if (!searchCriteria.checkOut) {
+      next[checkOutId] = 'Select a check-out date.';
+    } else if (searchCriteria.checkIn && searchCriteria.checkOut <= searchCriteria.checkIn) {
+      next[checkOutId] = 'Check-out must be at least one night after check-in.';
+    }
+    setFieldErrors(next);
+    if (Object.keys(next).length > 0) {
+      focusFirstInvalidField(next, [checkInId, checkOutId]);
+      return false;
+    }
+    return true;
+  };
+
   const handleHeroSubmit = (event) => {
     event.preventDefault();
+    if (!validateStayDates('hero')) return;
     const totalGuests = Number(searchCriteria.adults || 1) + Number(searchCriteria.children || 0);
     const params = new URLSearchParams({
       checkIn: searchCriteria.checkIn,
@@ -95,6 +118,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
 
   const fetchServerQuote = async (overridePromo) => {
     if (!room) return;
+    if (!validateStayDates('detail')) return;
     setQuote(null);
     setRequestError('');
     setBookingComplete(false);
@@ -227,7 +251,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
           </span>
         </div>
 
-        <form onSubmit={handleDetailInquiry} className="mt-6 space-y-4">
+        <form onSubmit={handleDetailInquiry} noValidate className="mt-6 space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
             <div>
               <label
@@ -238,18 +262,27 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
               </label>
               <input
                 id="detail-checkin"
+                name="checkIn"
                 type="date"
                 min={new Date(Date.now() + 86400000).toISOString().slice(0, 10)}
                 value={searchCriteria.checkIn}
                 onChange={(e) => {
                   updateSearchCriteria({ checkIn: e.target.value });
+                  setFieldErrors((prev) => ({ ...prev, 'detail-checkin': undefined, 'detail-checkout': undefined }));
                   setQuote(null);
                   setBookingComplete(false);
                   setPendingBooking(null);
                 }}
+                aria-invalid={Boolean(fieldErrors['detail-checkin'])}
+                aria-describedby={fieldErrors['detail-checkin'] ? 'detail-checkin-error' : undefined}
                 className="w-full rounded-sm border border-elara-forest/20 bg-elara-ivory/60 px-3 py-2.5 text-sm text-elara-dark"
                 required
               />
+              {fieldErrors['detail-checkin'] && (
+                <p id="detail-checkin-error" className="mt-1 text-xs text-red-700">
+                  {fieldErrors['detail-checkin']}
+                </p>
+              )}
             </div>
             <div>
               <label
@@ -260,18 +293,27 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
               </label>
               <input
                 id="detail-checkout"
+                name="checkOut"
                 type="date"
                 min={searchCriteria.checkIn}
                 value={searchCriteria.checkOut}
                 onChange={(e) => {
                   updateSearchCriteria({ checkOut: e.target.value });
+                  setFieldErrors((prev) => ({ ...prev, 'detail-checkout': undefined }));
                   setQuote(null);
                   setBookingComplete(false);
                   setPendingBooking(null);
                 }}
+                aria-invalid={Boolean(fieldErrors['detail-checkout'])}
+                aria-describedby={fieldErrors['detail-checkout'] ? 'detail-checkout-error' : undefined}
                 className="w-full rounded-sm border border-elara-forest/20 bg-elara-ivory/60 px-3 py-2.5 text-sm text-elara-dark"
                 required
               />
+              {fieldErrors['detail-checkout'] && (
+                <p id="detail-checkout-error" className="mt-1 text-xs text-red-700">
+                  {fieldErrors['detail-checkout']}
+                </p>
+              )}
             </div>
           </div>
 
@@ -347,21 +389,21 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
                         setQuote(null);
                       }}
                       aria-label={`Remove ${item.name}`}
-                      className="text-red-700 hover:text-red-900"
+                      className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-sm text-red-700 hover:bg-red-50 hover:text-red-900"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                   )}
                 </li>
               ))}
             </ul>
             {addableRooms.length > 0 && (
-              <div className="mt-2.5 flex gap-2">
+              <div className="mt-2.5 flex flex-wrap gap-2">
                 <select
                   aria-label="Add another room to stay"
                   value={extraRoomId}
                   onChange={(e) => setExtraRoomId(e.target.value)}
-                  className="flex-1 rounded-sm border border-elara-forest/20 bg-white px-2.5 py-1.5 text-xs text-elara-dark"
+                  className="min-w-0 flex-1 rounded-sm border border-elara-forest/20 bg-white px-2.5 py-1.5 text-xs text-elara-dark"
                 >
                   <option value="">Add another suite…</option>
                   {addableRooms.map((item) => (
@@ -383,7 +425,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
                   }}
                   className="inline-flex items-center gap-1 rounded-sm border border-elara-forest/30 bg-white px-2.5 py-1.5 text-xs font-medium text-elara-forest hover:bg-elara-ivory disabled:opacity-50"
                 >
-                  <Plus className="h-3.5 w-3.5" /> Add
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" /> Add
                 </button>
               </div>
             )}
@@ -398,9 +440,10 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
               <Tag className="h-3 w-3 text-elara-gold" aria-hidden="true" />
               Promo Code
             </label>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <input
                 id="detail-promo"
+                name="promoCode"
                 type="text"
                 placeholder="e.g. ELARA10 or WELCOME2000"
                 value={promoInput}
@@ -408,7 +451,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
                   setPromoInput(e.target.value.toUpperCase());
                   setQuote(null);
                 }}
-                className="flex-1 rounded-sm border border-elara-forest/20 bg-elara-ivory/60 px-3 py-2 text-sm text-elara-dark"
+                className="min-w-0 flex-1 rounded-sm border border-elara-forest/20 bg-elara-ivory/60 px-3 py-2 text-sm text-elara-dark"
               />
               <Button
                 type="button"
@@ -478,8 +521,14 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
           </Button>
         </form>
 
+        {availabilityLoading && (
+          <p role="status" aria-live="polite" className="sr-only">
+            Checking dates and pricing…
+          </p>
+        )}
+
         {isAvailable && !pendingBooking && !bookingComplete && (
-          <div className="mt-4 space-y-3 rounded-sm border border-green-300 bg-green-50 p-4 text-sm text-green-950">
+          <div role="status" aria-live="polite" className="mt-4 space-y-3 rounded-sm border border-green-300 bg-green-50 p-4 text-sm text-green-950">
             <p>
               All selected rooms are available. Total due:{' '}
               <strong>{formatCurrency(activePricing?.totalAmount)}</strong>.
@@ -527,14 +576,26 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
         )}
 
         {quote && !isAvailable && (
-          <p role="status" className="mt-4 rounded-sm border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+          <p role="status" aria-live="polite" className="mt-4 rounded-sm border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
             One or more selected rooms are unavailable for these dates. Adjust your selection or stay window.
           </p>
         )}
         {requestError && (
-          <p role="alert" className="mt-4 rounded-sm border border-red-300 bg-red-50 p-3 text-sm text-red-900">
-            {requestError}
-          </p>
+          <div role="alert" className="mt-4 rounded-sm border border-red-300 bg-red-50 p-3 text-sm text-red-900">
+            <p>{requestError}</p>
+            {!pendingBooking && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="mt-2.5"
+                onClick={() => fetchServerQuote()}
+                disabled={availabilityLoading}
+              >
+                Try again
+              </Button>
+            )}
+          </div>
         )}
         {bookingComplete && (
           <div role="status" aria-labelledby="booking-confirmation-title" className="mt-4 rounded-sm border border-green-300 bg-green-50 p-4 text-sm text-green-950">
@@ -587,6 +648,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
   return (
     <form
       onSubmit={handleHeroSubmit}
+      noValidate
       aria-label="Search hotel availability"
       className="rounded-sm border border-elara-forest/15 bg-elara-ivory p-5 shadow-sm sm:p-6 lg:p-7"
     >
@@ -601,12 +663,23 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
           </label>
           <input
             id="hero-checkin"
+            name="checkIn"
             type="date"
             value={searchCriteria.checkIn}
-            onChange={(e) => updateSearchCriteria({ checkIn: e.target.value })}
+            onChange={(e) => {
+              updateSearchCriteria({ checkIn: e.target.value });
+              setFieldErrors((prev) => ({ ...prev, 'hero-checkin': undefined, 'hero-checkout': undefined }));
+            }}
+            aria-invalid={Boolean(fieldErrors['hero-checkin'])}
+            aria-describedby={fieldErrors['hero-checkin'] ? 'hero-checkin-error' : undefined}
             className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
             required
           />
+          {fieldErrors['hero-checkin'] && (
+            <p id="hero-checkin-error" className="mt-1 text-xs text-red-700">
+              {fieldErrors['hero-checkin']}
+            </p>
+          )}
         </div>
 
         <div className="lg:col-span-3">
@@ -619,13 +692,24 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
           </label>
           <input
             id="hero-checkout"
+            name="checkOut"
             type="date"
             min={searchCriteria.checkIn}
             value={searchCriteria.checkOut}
-            onChange={(e) => updateSearchCriteria({ checkOut: e.target.value })}
+            onChange={(e) => {
+              updateSearchCriteria({ checkOut: e.target.value });
+              setFieldErrors((prev) => ({ ...prev, 'hero-checkout': undefined }));
+            }}
+            aria-invalid={Boolean(fieldErrors['hero-checkout'])}
+            aria-describedby={fieldErrors['hero-checkout'] ? 'hero-checkout-error' : undefined}
             className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
             required
           />
+          {fieldErrors['hero-checkout'] && (
+            <p id="hero-checkout-error" className="mt-1 text-xs text-red-700">
+              {fieldErrors['hero-checkout']}
+            </p>
+          )}
         </div>
 
         <div className="lg:col-span-2">
@@ -638,6 +722,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
           </label>
           <select
             id="hero-guests"
+            name="guests"
             value={searchCriteria.adults}
             onChange={(e) => updateSearchCriteria({ adults: Number(e.target.value) })}
             className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
@@ -660,6 +745,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
           </label>
           <select
             id="hero-category"
+            name="category"
             value={searchCriteria.preferredCategory}
             onChange={(e) => updateSearchCriteria({ preferredCategory: e.target.value })}
             className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
