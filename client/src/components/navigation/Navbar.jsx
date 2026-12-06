@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { Menu, User, X } from 'lucide-react';
+import { ChevronRight, Menu, User, X } from 'lucide-react';
 import { PUBLIC_NAV_LINKS, ROUTES } from '../../constants/routes.js';
 import { HOTEL_INFO } from '../../constants/hotelInfo.js';
 import { cn } from '../../utils/cn.js';
@@ -15,6 +15,9 @@ export function Navbar() {
   const isHome = pathname === ROUTES.HOME;
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const menuButtonRef = useRef(null);
+  const closeButtonRef = useRef(null);
+  const drawerRef = useRef(null);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -30,11 +33,44 @@ export function Navbar() {
   }, [pathname]);
 
   useEffect(() => {
-    document.body.style.overflow = mobileMenuOpen ? 'hidden' : '';
+    if (!mobileMenuOpen) return undefined;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    closeButtonRef.current?.focus();
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setMobileMenuOpen(false);
+        menuButtonRef.current?.focus();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+
+      const focusable = drawerRef.current?.querySelectorAll('a[href], button:not(:disabled)');
+      if (!focusable?.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.body.style.overflow = '';
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', handleKeyDown);
     };
   }, [mobileMenuOpen]);
+
+  const closeMobileMenu = () => {
+    setMobileMenuOpen(false);
+    menuButtonRef.current?.focus();
+  };
 
   const overHero = isHome && !isScrolled && !mobileMenuOpen;
 
@@ -44,7 +80,10 @@ export function Navbar() {
         'fixed inset-x-0 top-0 z-40 transition-colors duration-300',
         overHero
           ? 'bg-gradient-to-b from-elara-dark/75 via-elara-dark/40 to-transparent text-elara-ivory'
-          : 'border-b elara-hairline bg-elara-ivory/95 text-elara-dark backdrop-blur-md'
+          : cn(
+              'border-b elara-hairline bg-elara-ivory/95 text-elara-dark',
+              !mobileMenuOpen && 'backdrop-blur-md'
+            )
       )}
     >
       <div className="elara-container flex h-16 items-center justify-between gap-2 sm:h-20 sm:gap-6">
@@ -134,8 +173,9 @@ export function Navbar() {
         </div>
 
         <button
+          ref={menuButtonRef}
           type="button"
-          onClick={() => setMobileMenuOpen((open) => !open)}
+          onClick={() => (mobileMenuOpen ? closeMobileMenu() : setMobileMenuOpen(true))}
           aria-expanded={mobileMenuOpen}
           aria-controls="mobile-navigation-drawer"
           aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
@@ -150,54 +190,125 @@ export function Navbar() {
         </button>
       </div>
 
-      {/* Mobile navigation drawer */}
-      {mobileMenuOpen && (
-        <div
-          id="mobile-navigation-drawer"
-          className="fixed inset-x-0 bottom-0 top-16 z-40 overflow-y-auto bg-elara-ivory px-4 py-6 text-elara-dark sm:px-6 lg:hidden border-t elara-hairline"
+      <button
+        type="button"
+        aria-label="Close navigation menu"
+        tabIndex={mobileMenuOpen ? 0 : -1}
+        disabled={!mobileMenuOpen}
+        onClick={closeMobileMenu}
+        className={cn(
+          'fixed inset-0 z-40 bg-elara-dark/45 backdrop-blur-[2px] transition-opacity duration-300 motion-reduce:transition-none lg:hidden',
+          mobileMenuOpen ? 'opacity-100' : 'pointer-events-none opacity-0'
+        )}
+      />
+
+      <aside
+        ref={drawerRef}
+        id="mobile-navigation-drawer"
+        role="dialog"
+        aria-modal={mobileMenuOpen}
+        aria-label="Mobile navigation"
+        aria-hidden={!mobileMenuOpen}
+        inert={mobileMenuOpen ? undefined : ''}
+        className={cn(
+          'fixed inset-y-0 right-0 z-50 flex w-[min(88vw,24rem)] flex-col bg-elara-ivory text-elara-dark shadow-2xl transition-transform duration-300 ease-out motion-reduce:transition-none lg:hidden',
+          mobileMenuOpen ? 'translate-x-0' : 'translate-x-full'
+        )}
+      >
+        <div className="flex items-center justify-between border-b elara-hairline px-5 py-5 sm:px-7">
+          <Link
+            to={ROUTES.HOME}
+            onClick={closeMobileMenu}
+            className="flex flex-col leading-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-elara-gold"
+            aria-label={`${HOTEL_INFO.name} Home`}
+          >
+            <span className="font-display text-xl tracking-[0.12em] uppercase">
+              {HOTEL_INFO.name}
+            </span>
+            <span className="mt-1 font-ui text-[10px] tracking-[0.2em] uppercase text-elara-muted">
+              Stay beyond expectations
+            </span>
+          </Link>
+          <button
+            ref={closeButtonRef}
+            type="button"
+            onClick={closeMobileMenu}
+            aria-label="Close navigation menu"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-elara-cream/70 text-elara-dark transition-colors hover:bg-elara-cream focus-visible:outline focus-visible:outline-2 focus-visible:outline-elara-gold"
+          >
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="grid gap-3 border-b elara-hairline px-5 py-5 sm:px-7">
+          <Button
+            to={ROUTES.ROOMS}
+            variant="primary"
+            size="lg"
+            className="w-full"
+            onClick={closeMobileMenu}
+          >
+            Book Your Stay
+          </Button>
+          <Button
+            to={ROUTES.LOGIN}
+            variant="outline"
+            size="lg"
+            className="w-full"
+            onClick={closeMobileMenu}
+          >
+            Guest Sign In
+          </Button>
+        </div>
+
+        <nav
+          aria-label="Mobile navigation"
+          className="flex-1 overflow-y-auto px-4 py-4 sm:px-6"
         >
-          <nav aria-label="Mobile navigation" className="flex flex-col divide-y divide-elara-forest/10">
+          <div className="flex flex-col gap-1">
             {PUBLIC_NAV_LINKS.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
                 end={item.to === ROUTES.HOME}
+                onClick={closeMobileMenu}
                 className={({ isActive }) =>
                   cn(
-                    'flex items-center justify-between py-4 font-display text-2xl transition-colors',
-                    isActive ? 'text-elara-forest' : 'text-elara-charcoal hover:text-elara-forest'
+                    'flex min-h-12 items-center justify-between rounded-r-sm border-l-2 px-4 py-3 font-ui text-base transition-colors',
+                    isActive
+                      ? 'border-elara-gold bg-elara-forest/5 font-medium text-elara-forest'
+                      : 'border-transparent text-elara-charcoal hover:bg-elara-cream/60 hover:text-elara-forest'
                   )
                 }
               >
-                <span>{item.label}</span>
-                <span className="font-ui text-[11px] uppercase tracking-[0.2em] text-elara-gold">
-                  View
-                </span>
+                {item.label}
+                <ChevronRight className="h-4 w-4 text-elara-muted" aria-hidden="true" />
               </NavLink>
             ))}
-          </nav>
-
-          <div className="mt-8 flex flex-col gap-3 border-t elara-hairline pt-8">
-            <Button to={ROUTES.ROOMS} variant="primary" size="lg" className="w-full">
-              Explore Rooms & Suites
-            </Button>
-            <Button to={ROUTES.LOGIN} variant="outline" size="lg" className="w-full">
-              Guest Sign In
-            </Button>
-            <Button to={ROUTES.ADMIN_LOGIN} variant="ghost" size="lg" className="w-full">
-              Admin Login
-            </Button>
           </div>
 
-          <div className="mt-8 space-y-1 text-sm text-elara-muted">
-            <p className="font-ui text-xs uppercase tracking-[0.16em] text-elara-gold">
-              Concierge Desk
-            </p>
-            <p>{HOTEL_INFO.address.full}</p>
-            <p>{HOTEL_INFO.contact.phone}</p>
-          </div>
+          <Link
+            to={ROUTES.ADMIN_LOGIN}
+            onClick={closeMobileMenu}
+            className="mt-6 inline-flex min-h-11 items-center px-4 font-ui text-xs font-medium uppercase tracking-[0.12em] text-elara-muted transition-colors hover:text-elara-forest"
+          >
+            Admin Login
+          </Link>
+        </nav>
+
+        <div className="border-t elara-hairline bg-white/70 px-5 py-5 text-sm text-elara-muted sm:px-7">
+          <p className="mb-1 font-ui text-xs font-medium uppercase tracking-[0.14em] text-elara-gold">
+            Concierge
+          </p>
+          <p>{HOTEL_INFO.address.full}</p>
+          <a
+            href={`tel:${HOTEL_INFO.contact.phone}`}
+            className="mt-3 inline-flex min-h-11 items-center font-medium text-elara-forest hover:text-elara-dark"
+          >
+            {HOTEL_INFO.contact.phone}
+          </a>
         </div>
-      )}
+      </aside>
     </header>
   );
 }
