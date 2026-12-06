@@ -6,7 +6,6 @@ import { ZodError } from 'zod';
 import { environment } from './config/environment.js';
 import { createRepository } from './repositories/index.js';
 import { authService as defaultAuthService } from './services/auth-service.js';
-import { razorpayService as defaultRazorpayService } from './services/razorpay-service.js';
 import {
   testEmailOtpService as defaultTestEmailOtpService,
   testOtpService as defaultTestOtpService,
@@ -17,7 +16,6 @@ import testOtpRoutes from './routes/otp-test-routes.js';
 import testEmailOtpRoutes from './routes/email-otp-test-routes.js';
 import roomRoutes from './routes/room-routes.js';
 import bookingRoutes from './routes/booking-routes.js';
-import razorpayWebhookRoutes from './routes/razorpay-webhook-routes.js';
 import adminRoutes from './routes/admin-routes.js';
 import assetRoutes from './routes/asset-routes.js';
 import { AppError } from './utils/app-error.js';
@@ -26,7 +24,6 @@ import { errorFields, logger, requestId } from './utils/logger.js';
 export function createApp({
   repository = createRepository(),
   authService = defaultAuthService,
-  paymentService = defaultRazorpayService,
   testOtpService = defaultTestOtpService,
   testEmailOtpService = defaultTestEmailOtpService,
 } = {}) {
@@ -36,7 +33,6 @@ export function createApp({
   app.locals.repository = repository;
   app.locals.authRepository = repository;
   app.locals.authService = authService;
-  app.locals.paymentService = paymentService;
   app.locals.testOtpService = testOtpService;
   app.locals.testEmailOtpService = testEmailOtpService;
   app.locals.metrics = { requests: 0, errors: 0, byStatus: {}, totalLatencyMs: 0 };
@@ -84,20 +80,7 @@ export function createApp({
       },
     })
   );
-  app.use(helmet({
-    contentSecurityPolicy: {
-      directives: {
-        'script-src': ["'self'", 'https://checkout.razorpay.com'],
-        'frame-src': ["'self'", 'https://api.razorpay.com', 'https://checkout.razorpay.com'],
-        'connect-src': ["'self'", 'https://api.razorpay.com', 'https://checkout.razorpay.com'],
-      },
-    },
-  }));
-  app.use(
-    '/api/webhooks/razorpay',
-    express.raw({ type: 'application/json', limit: '1mb' }),
-    razorpayWebhookRoutes
-  );
+  app.use(helmet());
   app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
   app.use('/api', requireTrustedOrigin);

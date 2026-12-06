@@ -7,9 +7,9 @@ import {
   cancelBooking,
   getMyBookings,
   retryBookingPayment,
-  verifyBookingPayment,
+  simulateBookingPayment,
 } from '../../services/api/bookingsService.js';
-import { openRazorpayCheckout } from '../../services/payments/razorpayCheckout.js';
+import DemoPaymentDialog from '../../components/booking/DemoPaymentDialog.jsx';
 import {
   requestEmailChange,
   requestPhoneChange,
@@ -45,8 +45,9 @@ const bookingStatusLabel = {
 };
 const paymentStatusLabel = {
   CREATED: 'Pending',
-  FAILED: 'Failed',
-  CAPTURED: 'Successful · Test Mode',
+  FAILED: 'Demo failed · no money charged',
+  SIMULATED: 'Demo complete · no money charged',
+  CAPTURED: 'Legacy test payment',
   EXPIRED: 'Expired',
 };
 
@@ -72,6 +73,8 @@ function GuestAccountPage() {
   const [phoneCode, setPhoneCode] = useState('');
   const [resendCountdown, setResendCountdown] = useState(0);
   const [activeBooking, setActiveBooking] = useState('');
+  const [demoCheckout, setDemoCheckout] = useState(null);
+  const [paymentSubmitting, setPaymentSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [photoPreview, setPhotoPreview] = useState('');
@@ -251,36 +254,44 @@ function GuestAccountPage() {
     setError('');
     setNotice('');
     try {
-      const { checkout } = await retryBookingPayment(booking.bookingId);
-      await openRazorpayCheckout(checkout, {
-        onSuccess: async (result) => {
-          const updated = await verifyBookingPayment(booking.bookingId, result);
-          if (updated.status !== 'CONFIRMED' || updated.paymentStatus !== 'CAPTURED') {
-            throw new Error('Payment could not be verified. The booking remains unconfirmed.');
-          }
-          setBookings((items) =>
-            items.map((item) => (item.bookingId === updated.bookingId ? updated : item))
-          );
-          setNotice('Test payment captured and booking confirmed.');
-          setActiveBooking('');
-        },
-        onFailure: () => {
-          setError('Payment was not completed. The booking remains unconfirmed.');
-          setActiveBooking('');
-        },
-        onDismiss: () => {
-          setActiveBooking('');
-          setNotice('Payment window closed. The room hold remains active until it expires.');
-        },
-      });
+      const { booking: updated, checkout } = await retryBookingPayment(booking.bookingId);
+      setBookings((items) =>
+        items.map((item) => (item.bookingId === updated.bookingId ? updated : item))
+      );
+      setDemoCheckout(checkout);
     } catch (requestError) {
       setError(
         requestError.response?.data?.error?.message ||
           requestError.message ||
-          'Test payment could not be started.'
+          'Demo payment could not be started.'
       );
       setActiveBooking('');
     }
+  };
+
+  const finishDemoPayment = async (outcome) => {
+    if (!activeBooking) return;
+    setPaymentSubmitting(true);
+    setError('');
+    setNotice('');
+    try {
+      const updated = await simulateBookingPayment(activeBooking, outcome);
+      setBookings((items) =>
+        items.map((item) => (item.bookingId === updated.bookingId ? updated : item))
+      );
+      setDemoCheckout(null);
+      setActiveBooking('');
+      if (updated.status === 'CONFIRMED' && updated.paymentStatus === 'SIMULATED') {
+        setNotice('Demo payment completed and booking confirmed. No money was collected.');
+      } else {
+        setError('The demo payment failed. No money moved; you can retry while the room hold remains active.');
+      }
+    } catch (requestError) {
+      setError(requestError.response?.data?.error?.message || 'The demo payment could not be recorded.');
+      setDemoCheckout(null);
+      setActiveBooking('');
+    }
+    setPaymentSubmitting(false);
   };
 
   const renderBooking = (booking) => (
@@ -317,7 +328,7 @@ function GuestAccountPage() {
                 disabled={activeBooking === booking.bookingId}
                 className="rounded-sm bg-elara-forest px-4 py-2 text-sm text-white hover:bg-elara-forest/90 disabled:opacity-60"
               >
-                {activeBooking === booking.bookingId ? 'Checkout is open…' : 'Continue to Test Mode payment'}
+                {activeBooking === booking.bookingId ? 'Demo payment is open…' : 'Continue to demo payment'}
               </button>
             )}
           {((booking.status === 'CONFIRMED' && booking.checkIn > today()) ||
@@ -373,6 +384,18 @@ function GuestAccountPage() {
         <p role="status" className="rounded-sm border border-green-300 bg-green-50 p-4 text-sm text-green-900">
           {notice}
         </p>
+      )}
+      {demoCheckout && (
+        <DemoPaymentDialog
+          checkout={demoCheckout}
+          busy={paymentSubmitting}
+          onOutcome={finishDemoPayment}
+          onClose={() => {
+            setDemoCheckout(null);
+            setActiveBooking('');
+            setNotice('Demo payment closed. The room hold remains active until it expires.');
+          }}
+        />
       )}
 
       {currentView === 'profile' ? (
@@ -534,7 +557,7 @@ function GuestAccountPage() {
             <div>
               <h2 className="font-display text-2xl text-elara-dark">Your bookings</h2>
               <p className="mt-1 text-sm text-elara-muted">
-                Simulated Razorpay payments use Test Mode only. No real money is charged.
+                Payments here are simulated for testing; no money is charged or transferred.
               </p>
             </div>
             <Button to={ROUTES.ROOMS} variant="outline" size="sm">

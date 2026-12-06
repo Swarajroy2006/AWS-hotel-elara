@@ -77,7 +77,7 @@ test('pending booking creation holds 98 nights in one 100-action DynamoDB transa
     roomId: 'room-1',
     status: 'PENDING_PAYMENT',
     paymentStatus: 'CREATED',
-    razorpayOrderId: 'order_test_1',
+    paymentAttemptId: 'demo-attempt-1',
     holdExpiresAtEpoch: 1_800_000_900,
     createdAt: '2026-01-01T00:00:00.000Z',
   };
@@ -86,7 +86,7 @@ test('pending booking creation holds 98 nights in one 100-action DynamoDB transa
 
   assert.equal(transaction.length, 100);
   assert.deepEqual(transaction.slice(0, 2).map((item) => Object.keys(item)[0]), ['ConditionCheck', 'Put']);
-  assert.equal(transaction[1].Put.Item.GSI3PK, 'PAYMENT_ORDER#order_test_1');
+  assert.equal(transaction[1].Put.Item.GSI3PK, undefined);
   assert.equal(transaction[2].Put.Item.status, 'HELD');
   assert.equal(transaction[2].Put.Item.holdExpiresAtEpoch, booking.holdExpiresAtEpoch);
   assert.equal(transaction[2].Put.Item.ttl, undefined);
@@ -100,7 +100,7 @@ test('payment confirmation atomically activates held nights only while the hold 
     nights: ['2030-01-01', '2030-01-02'],
     status: 'PENDING_PAYMENT',
     paymentStatus: 'CREATED',
-    razorpayOrderId: 'order_test_1',
+    paymentAttemptId: 'demo-attempt-1',
     holdExpiresAtEpoch: 1_800_000_900,
   };
   let transaction;
@@ -108,25 +108,26 @@ test('payment confirmation atomically activates held nights only while the hold 
     if (command.constructor.name === 'GetCommand') return { Item: booking };
     transaction = command.input.TransactItems;
     booking.status = 'CONFIRMED';
-    booking.paymentStatus = 'CAPTURED';
-    booking.razorpayPaymentId = 'pay_test_1';
+    booking.paymentStatus = 'SIMULATED';
+    booking.simulatedAt = '2026-01-01T00:00:00.000Z';
     return {};
   });
 
   const result = await new DynamoRepository().confirmPendingBooking('pending-booking', {
-    orderId: 'order_test_1',
-    paymentId: 'pay_test_1',
+    attemptId: 'demo-attempt-1',
     nowEpoch: 1_800_000_000,
-    capturedAt: '2026-01-01T00:00:00.000Z',
+    simulatedAt: '2026-01-01T00:00:00.000Z',
   });
 
   assert.equal(transaction.length, 3);
   assert.equal(transaction[0].Update.ExpressionAttributeValues[':pending'], 'PENDING_PAYMENT');
+  assert.equal(transaction[0].Update.ExpressionAttributeValues[':simulated'], 'SIMULATED');
+  assert.match(transaction[0].Update.ConditionExpression, /paymentAttemptId = :attemptId/);
   assert.match(transaction[0].Update.ConditionExpression, /holdExpiresAtEpoch > :nowEpoch/);
   assert.equal(transaction[1].Update.ExpressionAttributeValues[':held'], 'HELD');
   assert.match(transaction[1].Update.ConditionExpression, /bookingId = :bookingId/);
   assert.equal(result.transitioned, true);
-  assert.equal(result.booking.paymentStatus, 'CAPTURED');
+  assert.equal(result.booking.paymentStatus, 'SIMULATED');
 });
 
 test('expiration releases pending holds transactionally instead of relying on TTL', async (context) => {
@@ -155,46 +156,59 @@ test('expiration releases pending holds transactionally instead of relying on TT
   assert.match(transaction[1].Update.ConditionExpression, /#status = :held/);
 });
 
-test('payment order lookup uses GSI3 and returns the strongly-read booking', async (context) => {
-  const booking = { bookingId: 'booking-1', razorpayOrderId: 'order_test_1' };
-  let query;
-  context.mock.method(dynamoDocumentClient, 'send', async (command) => {
-    if (command.constructor.name === 'QueryCommand') {
-      query = command.input;
-      return { Items: [{ bookingId: 'booking-1' }] };
-    }
-    return { Item: booking };
-  });
-
-  const result = await new DynamoRepository().findBookingByOrderId('order_test_1');
-
-  assert.equal(query.IndexName, 'GSI3');
-  assert.equal(query.ExpressionAttributeValues[':order'], 'PAYMENT_ORDER#order_test_1');
-  assert.equal(result, booking);
-});
-
-test('a stale payment retry cannot replace a newer order', async (context) => {
+test('a stale payment retry cannot replace a newer payment attempt', async (context) => {
   const booking = {
     bookingId: 'booking-1',
     status: 'PENDING_PAYMENT',
     holdExpiresAtEpoch: 1_800_000_900,
-    razorpayOrderId: 'order_current',
+    paymentAttemptId: 'attempt_current',
   };
   let writes = 0;
   context.mock.method(dynamoDocumentClient, 'send', async (command) => {
-    if (command.constructor.name === 'TransactWriteCommand') writes += 1;
+    if (command.constructor.name === 'UpdateCommand') writes += 1;
     return { Item: booking };
   });
 
-  const result = await new DynamoRepository().updatePaymentOrder(
+  const result = await new DynamoRepository().updatePaymentAttempt(
     'booking-1',
-    'order_stale_retry',
+    'attempt_stale_retry',
     1_800_000_000,
-    'order_previous'
+    'attempt_previous'
   );
 
-  assert.equal(result.razorpayOrderId, 'order_current');
+  assert.equal(result.paymentAttemptId, 'attempt_current');
   assert.equal(writes, 0);
+});
+
+test('payment retry replaces the attempt and removes legacy provider fields', async (context) => {
+  const booking = {
+    bookingId: 'booking-1',
+    status: 'PENDING_PAYMENT',
+    paymentStatus: 'FAILED',
+    paymentAttemptId: 'attempt_previous',
+    razorpayOrderId: 'legacy-order',
+    holdExpiresAtEpoch: 1_800_000_900,
+  };
+  let update;
+  context.mock.method(dynamoDocumentClient, 'send', async (command) => {
+    if (command.constructor.name === 'GetCommand') return { Item: booking };
+    update = command.input;
+    booking.paymentAttemptId = 'attempt_next';
+    booking.paymentStatus = 'CREATED';
+    delete booking.razorpayOrderId;
+    return { Attributes: booking };
+  });
+
+  const result = await new DynamoRepository().updatePaymentAttempt(
+    'booking-1',
+    'attempt_next',
+    1_800_000_000,
+    'attempt_previous'
+  );
+
+  assert.equal(result.paymentAttemptId, 'attempt_next');
+  assert.match(update.ConditionExpression, /paymentAttemptId = :previousAttempt/);
+  assert.match(update.UpdateExpression, /REMOVE .*razorpayOrderId/);
 });
 
 test('createUser transactionally writes the profile and contact uniqueness locks', async (context) => {

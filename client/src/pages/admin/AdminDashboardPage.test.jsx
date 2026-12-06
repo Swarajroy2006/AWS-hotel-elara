@@ -17,18 +17,17 @@ vi.mock('../../services/api/adminService.js', () => ({
   uploadAdminRoomImage: vi.fn(),
 }));
 
-describe('AdminDashboardPage payment readiness', () => {
+describe('AdminDashboardPage demo payments', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     adminService.getAdminDashboard.mockResolvedValue({
-      paymentMode: 'test',
-      paymentConfigured: true,
+      paymentSimulationEnabled: true,
     });
     adminService.getAdminRooms.mockResolvedValue([]);
     adminService.getAdminBookings.mockResolvedValue([]);
   });
 
-  it('opens the read-only Test payments view from admin navigation', async () => {
+  it('opens the demo payments information view from admin navigation', async () => {
     const user = userEvent.setup();
     renderWithProviders(
       <AdminLayout>
@@ -42,7 +41,7 @@ describe('AdminDashboardPage payment readiness', () => {
 
     await user.click(await screen.findByRole('link', { name: 'Test payments' }));
 
-    expect(await screen.findByText('Test checkout credentials are ready')).toBeInTheDocument();
+    expect(await screen.findByText('Payment simulation is active')).toBeInTheDocument();
     expect(adminService.getAdminBookings).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: /^(pay|checkout|create booking)/i })).not.toBeInTheDocument();
   });
