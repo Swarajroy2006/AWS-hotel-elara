@@ -1030,7 +1030,7 @@ test('IndiaHost provider logs safe response diagnostics and handles HTTP and mal
       code: '123456',
       purpose: 'test',
     }),
-    (error) => error.message === 'IndiaHost returned HTTP 502. Check provider status and endpoint.'
+    (error) => error.message === 'DLT PROVIDER returned HTTP 502. Check provider status and endpoint.'
   );
   assert.equal(logs[2].details.providerCategory, 'http_failure');
   assert.equal(logs[2].details.httpStatus, 502);
@@ -1048,7 +1048,7 @@ test('IndiaHost provider logs safe response diagnostics and handles HTTP and mal
       code: '123456',
       purpose: 'test',
     }),
-    (error) => error.message === 'IndiaHost returned HTTP 503. Check provider status and endpoint.'
+    (error) => error.message === 'DLT PROVIDER returned HTTP 503. Check provider status and endpoint.'
   );
   assert.equal(logs[3].details.providerCategory, 'http_failure');
   assert.equal(logs[3].details.responseCategory, 'success');
@@ -1064,7 +1064,7 @@ test('IndiaHost provider logs safe response diagnostics and handles HTTP and mal
       destination: '+919876543210',
       code: '123456',      purpose: 'test',
     }),
-    (error) => error.message === 'IndiaHost returned HTTP 201. Check provider status and endpoint.'
+    (error) => error.message === 'DLT PROVIDER returned HTTP 201. Check provider status and endpoint.'
   );
   assert.equal(logs[4].details.providerCategory, 'http_failure');
 
