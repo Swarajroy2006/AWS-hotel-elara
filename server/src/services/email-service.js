@@ -2,6 +2,19 @@ import nodemailer from 'nodemailer';
 import { environment } from '../config/environment.js';
 import { AppError } from '../utils/app-error.js';
 import { formatCurrency } from '../utils/currency.js';
+import { logger } from '../utils/logger.js';
+import { metricsRegistry } from '../observability/metrics.js';
+import { recordProviderOutcome } from '../observability/health.js';
+
+function classifyEmailFailure(error) {
+  const code = String(error?.code || '').toUpperCase();
+  if (code.includes('CONFIGURATION') || code === 'EMAIL_DELIVERY_DISABLED') return 'configuration';
+  if (code.includes('AUTHENTICATION') || code === 'EAUTH') return 'authentication';
+  if (code.includes('RATE_LIMITED')) return 'rate_limited';
+  if (code === 'ETIMEDOUT' || /timed out/i.test(error?.message || '')) return 'timeout';
+  if (code.includes('CONNECTION') || code === 'ENOTFOUND' || code === 'ECONNREFUSED') return 'network';
+  return 'delivery_failed';
+}
 
 let transporter;
 let brevoFetch = (...args) => globalThis.fetch(...args);
@@ -170,13 +183,46 @@ async function sendBrevoApiEmail(config, { to, subject, text, html, replyTo }) {
 
 export async function verifyEmailProvider() {
   if (!environment.email.enabled) return { verified: false, reason: 'disabled' };
+  const startedAt = process.hrtime.bigint();
   const config = requireEmailConfiguration();
-  if (config.provider === 'brevo-api') return verifyBrevoApi(config);
   try {
-    await getSmtpTransporter().verify();
-    return { verified: true };
+    const result = config.provider === 'brevo-api'
+      ? await verifyBrevoApi(config)
+      : await (async () => {
+          try {
+            await getSmtpTransporter().verify();
+            return { verified: true };
+          } catch (error) {
+            throw smtpDeliveryError(error);
+          }
+        })();
+    const latencyMs = Math.round((Number(process.hrtime.bigint() - startedAt) / 1e6) * 100) / 100;
+    metricsRegistry.observeHistogram('email_verification_duration_ms', {
+      provider: config.provider,
+      outcome: 'success',
+      environment: environment.nodeEnv,
+    }, latencyMs);
+    recordProviderOutcome('email', { outcome: 'success', verified: true, latencyMs });
+    logger.info('email.verify', { provider: config.provider, outcome: 'success', latencyMs });
+    return result;
   } catch (error) {
-    throw smtpDeliveryError(error);
+    const latencyMs = Math.round((Number(process.hrtime.bigint() - startedAt) / 1e6) * 100) / 100;
+    const failureCategory = classifyEmailFailure(error);
+    metricsRegistry.observeHistogram('email_verification_duration_ms', {
+      provider: config.provider,
+      outcome: 'failed',
+      failure_category: failureCategory,
+      environment: environment.nodeEnv,
+    }, latencyMs);
+    recordProviderOutcome('email', { outcome: 'failed', failureCategory, latencyMs, verified: false });
+    logger.warn('email.verify_failed', {
+      provider: config.provider,
+      outcome: 'failed',
+      failureCategory,
+      errorCode: error?.code || 'EMAIL_VERIFY_FAILED',
+      latencyMs,
+    });
+    throw error;
   }
 }
 
@@ -232,27 +278,91 @@ function wrapTemplate({ subject, title, intro, bodyRows = [], callout = '' }) {
 
 export async function sendEmail({ to, subject, text, html, replyTo }) {
   if (!to) throw new AppError(400, 'An email recipient is required.', 'EMAIL_RECIPIENT_REQUIRED');
-  const config = requireEmailConfiguration();
-  if (config.provider === 'brevo-api') {
-    return sendBrevoApiEmail(config, { to, subject, text, html, replyTo });
-  }
-  let result;
+  const startedAt = process.hrtime.bigint();
+  let config;
   try {
-    result = await getSmtpTransporter().sendMail({
-      from: { name: environment.smtp.fromName, address: config.from },
-      to,
-      ...(replyTo ? { replyTo } : {}),
-      subject,
-      text,
-      html,
-    });
+    config = requireEmailConfiguration();
   } catch (error) {
-    throw smtpDeliveryError(error);
+    const failureCategory = classifyEmailFailure(error);
+    metricsRegistry.incCounter('email_send_attempts_total', {
+      provider: environment.email.provider || 'ses',
+      outcome: 'rejected',
+      failure_category: failureCategory,
+      environment: environment.nodeEnv,
+    });
+    recordProviderOutcome('email', { outcome: 'failed', failureCategory, verified: false });
+    throw error;
   }
-  if (!Array.isArray(result?.accepted) || result.accepted.length === 0) {
-    throw new AppError(503, 'Email delivery could not be confirmed.', 'EMAIL_DELIVERY_FAILED');
+
+  try {
+    let outcomeResult;
+    if (config.provider === 'brevo-api') {
+      outcomeResult = await sendBrevoApiEmail(config, { to, subject, text, html, replyTo });
+    } else {
+      let result;
+      try {
+        result = await getSmtpTransporter().sendMail({
+          from: { name: environment.smtp.fromName, address: config.from },
+          to,
+          ...(replyTo ? { replyTo } : {}),
+          subject,
+          text,
+          html,
+        });
+      } catch (error) {
+        throw smtpDeliveryError(error);
+      }
+      if (!Array.isArray(result?.accepted) || result.accepted.length === 0) {
+        throw new AppError(503, 'Email delivery could not be confirmed.', 'EMAIL_DELIVERY_FAILED');
+      }
+      outcomeResult = { messageId: result.messageId, accepted: result.accepted };
+    }
+
+    const latencyMs = Math.round((Number(process.hrtime.bigint() - startedAt) / 1e6) * 100) / 100;
+    metricsRegistry.incCounter('email_send_attempts_total', {
+      provider: config.provider,
+      outcome: 'accepted',
+      failure_category: 'none',
+      environment: environment.nodeEnv,
+    });
+    metricsRegistry.observeHistogram('email_send_duration_ms', {
+      provider: config.provider,
+      outcome: 'accepted',
+      environment: environment.nodeEnv,
+    }, latencyMs);
+    recordProviderOutcome('email', { outcome: 'accepted', latencyMs, verified: true });
+    logger.info('email.send', {
+      provider: config.provider,
+      outcome: 'accepted',
+      latencyMs,
+    });
+    return outcomeResult;
+  } catch (error) {
+    const latencyMs = Math.round((Number(process.hrtime.bigint() - startedAt) / 1e6) * 100) / 100;
+    const failureCategory = classifyEmailFailure(error);
+    const outcome = error?.code === 'EMAIL_DELIVERY_FAILED' ? 'rejected' : 'failed';
+    metricsRegistry.incCounter('email_send_attempts_total', {
+      provider: config.provider,
+      outcome,
+      failure_category: failureCategory,
+      environment: environment.nodeEnv,
+    });
+    metricsRegistry.observeHistogram('email_send_duration_ms', {
+      provider: config.provider,
+      outcome,
+      failure_category: failureCategory,
+      environment: environment.nodeEnv,
+    }, latencyMs);
+    recordProviderOutcome('email', { outcome, failureCategory, latencyMs, verified: false });
+    logger.warn('email.send_failed', {
+      provider: config.provider,
+      outcome,
+      failureCategory,
+      errorCode: error?.code || 'EMAIL_DELIVERY_FAILED',
+      latencyMs,
+    });
+    throw error;
   }
-  return { messageId: result.messageId, accepted: result.accepted };
 }
 
 export async function sendContactInquiry({ fullName, email, phone, topic, message }) {

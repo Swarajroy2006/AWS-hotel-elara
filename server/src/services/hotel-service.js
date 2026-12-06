@@ -16,6 +16,7 @@ import {
   sendBookingStatusUpdate,
 } from './email-service.js';
 import { errorFields, logger } from '../utils/logger.js';
+import { recordBookingMetric } from '../observability/metrics.js';
 import {
   createTimelineEvent,
   evaluateCancellation,
@@ -339,6 +340,11 @@ export async function cancelBooking(
       }
     );
     const normalized = normalizeBookingRecord(cancelled);
+    recordBookingMetric('bookings_cancelled_total', {
+      outcome: admin ? 'admin_cancelled' : 'guest_cancelled',
+      booking_status: 'CANCELLED',
+      payment_status: normalized.paymentStatus || 'UNKNOWN',
+    });
     await notifySafely(emailSender, bookingEmailMessage(normalized));
     return normalized;
   } catch (error) {

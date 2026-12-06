@@ -7,29 +7,21 @@ import {
   modifyBooking,
   quoteBooking,
   retryBookingPayment,
-<<<<<<< HEAD
   sendBookingConfirmationEmail,
   sendBookingReminderEmail,
-  simulateBookingPayment,
-=======
   verifyBookingPayment,
->>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
 } from '../services/booking-payment-service.js';
 import {
   cancelBooking,
   getGuestBooking,
   listBookings,
 } from "../services/hotel-service.js";
-<<<<<<< HEAD
 import {
   bookingModifySchema,
   bookingQuoteSchema,
   bookingSchema,
-  simulatedPaymentSchema,
+  paymentVerificationSchema,
 } from "../validators/schemas.js";
-=======
-import { bookingSchema, paymentVerificationSchema } from "../validators/schemas.js";
->>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
 import { asyncHandler } from "../utils/async-handler.js";
 
 const router = Router();

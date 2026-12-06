@@ -29,6 +29,7 @@ import AdminReportsPage from '../pages/admin/AdminReportsPage.jsx';
 import AdminGuestsPage from '../pages/admin/AdminGuestsPage.jsx';
 import AdminGuestDetailPage from '../pages/admin/AdminGuestDetailPage.jsx';
 import AdminAuditLogsPage from '../pages/admin/AdminAuditLogsPage.jsx';
+import AdminOperationsPage from '../pages/admin/AdminOperationsPage.jsx';
 import GuestAccountPage from '../pages/booking/GuestAccountPage.jsx';
 
 function GuestLoginRoute() {
@@ -106,6 +107,7 @@ export function AppRouter() {
           <Route path={ROUTES.ADMIN_GUESTS} element={<AdminGuestsPage />} />
           <Route path={ROUTES.ADMIN_GUEST_DETAIL} element={<AdminGuestDetailPage />} />
           <Route path={ROUTES.ADMIN_AUDIT_LOGS} element={<AdminAuditLogsPage />} />
+          <Route path={ROUTES.ADMIN_OPERATIONS} element={<AdminOperationsPage />} />
         </Route>
       </Route>
 

@@ -2715,6 +2715,84 @@
                 }
             }
         },
+        "/admin/operations/health": {
+            "get": {
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "Get runtime operational health, provider status, and runtime-local metrics",
+                "security": [
+                    {
+                        "sessionCookie": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Operational health snapshot."
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Error"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                }
+            }
+        },
+        "/admin/operations/errors": {
+            "get": {
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "List bounded grouped error summaries",
+                "security": [
+                    {
+                        "sessionCookie": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Grouped error summaries."
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Error"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Error"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                }
+            }
+        },
+        "/admin/operations/failed-payments": {
+            "get": {
+                "tags": [
+                    "Admin"
+                ],
+                "summary": "List safe failed-payment operational records",
+                "security": [
+                    {
+                        "sessionCookie": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Paginated safe failed-payment records."
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Error"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Error"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Error"
+                    }
+                }
+            }
+        },
         "/admin/test-payments/order": {
             "post": {
                 "tags": [
@@ -3919,7 +3997,6 @@
                     }
                 }
             },
-<<<<<<< HEAD
             "SimulatedPaymentRequest": {
                 "type": "object",
                 "additionalProperties": false,
@@ -3936,8 +4013,6 @@
                     }
                 }
             },
-=======
->>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
             "ProfilePatchRequest": {
                 "type": "object",
                 "additionalProperties": false,

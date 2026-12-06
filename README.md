@@ -165,5 +165,6 @@ Bookings snapshot the nightly price and guest/room details. A DynamoDB transacti
 - DynamoDB/S3 and SMTP require external configuration and have not been integration-tested against live resources.
 - Mobile OTP delivery uses IndiaHost's documented API and requires valid provider credentials and available balance. Live delivery must be confirmed separately in production.
 - Razorpay API calls and webhooks require separately configured Test Mode credentials and the payment-order `GSI3`; no live transaction or settlement path exists.
+- In-process observability metrics (`server/src/observability/metric-registry.js`) and grouped errors (`ErrorAggregator`) are runtime-local and reset on serverless or Node.js instance restarts; structured JSON logs (`http.request`, `metric.recorded`, `error.aggregated`, `alert.triggered`) are emitted for external log-based monitoring.
 - Importing profile data does not migrate passwords. Users must reset passwords and reverify contact details.
 - The development room seed is not production inventory. Import real room records into DynamoDB before enabling production traffic.

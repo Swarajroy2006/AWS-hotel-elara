@@ -10,7 +10,7 @@ import {
 } from '@aws-sdk/lib-dynamodb';
 import { DescribeTableCommand } from '@aws-sdk/client-dynamodb';
 import { environment } from '../config/environment.js';
-import { dynamoDocumentClient } from '../config/aws.config.js';
+import { sendDynamoCommand } from '../observability/dynamodb-metrics.js';
 import { AppError } from '../utils/app-error.js';
 import {
   compareAdminBookings,
@@ -38,7 +38,7 @@ async function queryAll(params) {
   const items = [];
   let ExclusiveStartKey;
   do {
-    const result = await dynamoDocumentClient.send(
+    const result = await sendDynamoCommand(
       new QueryCommand({ ...params, ExclusiveStartKey, Limit: pageSize })
     );
     items.push(...(result.Items || []));
@@ -61,7 +61,10 @@ function testOtpKey(destinationHash) {
 
 export class DynamoRepository {
   async healthCheck() {
-    const result = await dynamoDocumentClient.send(new DescribeTableCommand({ TableName: tableName }));
+    const result = await sendDynamoCommand(new DescribeTableCommand({ TableName: tableName }), {
+      isHealthCheck: true,
+      operationGroup: 'health',
+    });
     return result.Table?.TableStatus === 'ACTIVE';
   }
   async listRooms() {
@@ -74,7 +77,7 @@ export class DynamoRepository {
   }
 
   async getRoom(roomId) {
-    const result = await dynamoDocumentClient.send(
+    const result = await sendDynamoCommand(
       new GetCommand({
         TableName: tableName,
         Key: { PK: `ROOM#${roomId}`, SK: 'META' },
@@ -85,7 +88,7 @@ export class DynamoRepository {
 
   async saveRoom(room, { create = false, expectedUpdatedAt } = {}) {
     try {
-      await dynamoDocumentClient.send(
+      await sendDynamoCommand(
         new PutCommand({
           TableName: tableName,
           Item: {
@@ -113,7 +116,7 @@ export class DynamoRepository {
   }
 
   async addRoomImage(roomId, image) {
-    const result = await dynamoDocumentClient.send(
+    const result = await sendDynamoCommand(
       new UpdateCommand({
         TableName: tableName,
         Key: { PK: `ROOM#${roomId}`, SK: 'META' },
@@ -140,7 +143,7 @@ export class DynamoRepository {
     if (images.length === (room.images || []).length) {
       throw new AppError(404, 'Room image not found.', 'ROOM_IMAGE_NOT_FOUND');
     }
-    const result = await dynamoDocumentClient.send(
+    const result = await sendDynamoCommand(
       new UpdateCommand({
         TableName: tableName,
         Key: { PK: `ROOM#${roomId}`, SK: 'META' },
@@ -167,7 +170,7 @@ export class DynamoRepository {
     const reservations = [];
 
     for (let attempt = 0; attempt < maxBatchGetAttempts; attempt += 1) {
-      const response = await dynamoDocumentClient.send(
+      const response = await sendDynamoCommand(
         new BatchGetCommand({
           RequestItems: {
             [tableName]: {
@@ -238,7 +241,7 @@ export class DynamoRepository {
 
   async releaseExpiredOrphanHold(roomId, sortKey, nowEpoch) {
     try {
-      await dynamoDocumentClient.send(
+      await sendDynamoCommand(
         new UpdateCommand({
           TableName: tableName,
           Key: { PK: `ROOM#${roomId}`, SK: sortKey },
@@ -316,7 +319,7 @@ export class DynamoRepository {
     }
 
     try {
-      await dynamoDocumentClient.send(
+      await sendDynamoCommand(
         new TransactWriteCommand({ TransactItems, ReturnConsumedCapacity: 'TOTAL' })
       );
       return booking;
@@ -328,22 +331,7 @@ export class DynamoRepository {
     }
   }
 
-<<<<<<< HEAD
   async updatePaymentAttempt(bookingId, attemptId, nowEpoch, expectedAttemptId, { timelineEvent } = {}) {
-=======
-  async findBookingByOrderId(orderId) {
-    const items = await queryAll({
-      TableName: tableName,
-      IndexName: paymentOrdersIndex,
-      KeyConditionExpression: 'GSI3PK = :order',
-      ExpressionAttributeValues: { ':order': `PAYMENT_ORDER#${orderId}` },
-      Limit: 2,
-    });
-    return items[0]?.bookingId ? this.getBooking(items[0].bookingId) : null;
-  }
-
-  async updatePaymentOrder(bookingId, orderId, nowEpoch, expectedOrderId) {
->>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
     const current = await this.getBooking(bookingId);
     if (
       !current ||
@@ -352,9 +340,8 @@ export class DynamoRepository {
     ) {
       throw new AppError(409, 'The payment hold is no longer active.', 'PAYMENT_HOLD_EXPIRED');
     }
-    if (current.razorpayOrderId !== expectedOrderId) return current;
+    if (current.paymentAttemptId !== expectedAttemptId) return current;
     const now = new Date(nowEpoch * 1000).toISOString();
-<<<<<<< HEAD
     const attemptCondition = expectedAttemptId
       ? 'paymentAttemptId = :previousAttempt'
       : 'attribute_not_exists(paymentAttemptId)';
@@ -362,7 +349,7 @@ export class DynamoRepository {
       ? [...(Array.isArray(current.timeline) ? current.timeline : []), timelineEvent]
       : undefined;
     try {
-      const result = await dynamoDocumentClient.send(
+      const result = await sendDynamoCommand(
         new UpdateCommand({
           TableName: tableName,
           Key: { PK: `BOOKING#${bookingId}`, SK: 'META' },
@@ -380,7 +367,49 @@ export class DynamoRepository {
             ...(nextTimeline ? { ':timeline': nextTimeline } : {}),
             ':now': now,
             ':nowEpoch': nowEpoch,
-=======
+          },
+          ReturnValues: 'ALL_NEW',
+        })
+      );
+      return result.Attributes;
+    } catch (error) {
+      if (isConditionalFailure(error)) {
+        const latest = await this.getBooking(bookingId);
+        if (
+          latest?.status === 'PENDING_PAYMENT' &&
+          latest.holdExpiresAtEpoch > nowEpoch &&
+          latest.paymentAttemptId !== expectedAttemptId
+        ) {
+          return latest;
+        }
+        throw new AppError(409, 'The payment hold is no longer active.', 'PAYMENT_HOLD_EXPIRED');
+      }
+      throw error;
+    }
+  }
+
+  async findBookingByOrderId(orderId) {
+    const items = await queryAll({
+      TableName: tableName,
+      IndexName: paymentOrdersIndex,
+      KeyConditionExpression: 'GSI3PK = :order',
+      ExpressionAttributeValues: { ':order': `PAYMENT_ORDER#${orderId}` },
+      Limit: 2,
+    });
+    return items[0]?.bookingId ? this.getBooking(items[0].bookingId) : null;
+  }
+
+  async updatePaymentOrder(bookingId, orderId, nowEpoch, expectedOrderId) {
+    const current = await this.getBooking(bookingId);
+    if (
+      !current ||
+      current.status !== 'PENDING_PAYMENT' ||
+      current.holdExpiresAtEpoch <= nowEpoch
+    ) {
+      throw new AppError(409, 'The payment hold is no longer active.', 'PAYMENT_HOLD_EXPIRED');
+    }
+    if (current.razorpayOrderId !== expectedOrderId) return current;
+    const now = new Date(nowEpoch * 1000).toISOString();
     const TransactItems = [];
     if (current.razorpayOrderId) {
       TransactItems.push({
@@ -396,7 +425,6 @@ export class DynamoRepository {
             orderId: current.razorpayOrderId,
             createdAt: now,
             ttl: nowEpoch + 90 * 24 * 60 * 60,
->>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
           },
           ConditionExpression: 'attribute_not_exists(PK)',
         },
@@ -426,7 +454,7 @@ export class DynamoRepository {
       },
     });
     try {
-      await dynamoDocumentClient.send(new TransactWriteCommand({ TransactItems }));
+      await sendDynamoCommand(new TransactWriteCommand({ TransactItems }));
       return this.getBooking(bookingId);
     } catch (error) {
       if (isConditionalFailure(error)) {
@@ -444,16 +472,27 @@ export class DynamoRepository {
     }
   }
 
-<<<<<<< HEAD
   async confirmPendingBooking(
     bookingId,
-    { attemptId, nowEpoch, simulatedAt, timelineEvent, invoiceId, confirmationEmailStatus }
+    {
+      attemptId,
+      orderId,
+      paymentId,
+      nowEpoch,
+      simulatedAt,
+      capturedAt,
+      timelineEvent,
+      invoiceId,
+      confirmationEmailStatus,
+    }
   ) {
-=======
-  async confirmPendingBooking(bookingId, { orderId, paymentId, nowEpoch, capturedAt }) {
->>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
+    const isRazorpay = Boolean(orderId || paymentId);
     const current = await this.getBooking(bookingId);
-    if (current?.status === 'CONFIRMED' && current.razorpayPaymentId === paymentId) {
+    if (isRazorpay) {
+      if (current?.status === 'CONFIRMED' && current.razorpayPaymentId === paymentId) {
+        return { booking: current, transitioned: false };
+      }
+    } else if (current?.status === 'CONFIRMED' && (!attemptId || current.paymentAttemptId === attemptId)) {
       return { booking: current, transitioned: false };
     }
     if (!current || current.status !== 'PENDING_PAYMENT') {
@@ -468,28 +507,35 @@ export class DynamoRepository {
       ...(confirmationEmailStatus ? ['confirmationEmailStatus = :confirmationEmailStatus'] : []),
       ...(nextTimeline ? ['timeline = :timeline'] : []),
     ];
+    const effectiveTimestamp = capturedAt || simulatedAt || new Date(nowEpoch * 1000).toISOString();
     const TransactItems = [
       {
         Update: {
           TableName: tableName,
           Key: { PK: `BOOKING#${bookingId}`, SK: 'META' },
-          UpdateExpression:
-<<<<<<< HEAD
-            `SET #status = :confirmed, paymentStatus = :simulated, simulatedAt = :simulatedAt, updatedAt = :simulatedAt${extraSetClauses.length ? `, ${extraSetClauses.join(', ')}` : ''} REMOVE paymentFailureCode`,
-=======
-            'SET #status = :confirmed, paymentStatus = :captured, razorpayPaymentId = :paymentId, paymentCapturedAt = :capturedAt, updatedAt = :capturedAt',
->>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
-          ConditionExpression:
-            '#status = :pending AND razorpayOrderId = :orderId AND paymentStatus <> :captured AND holdExpiresAtEpoch > :nowEpoch',
+          UpdateExpression: isRazorpay
+            ? `SET #status = :confirmed, paymentStatus = :captured, razorpayPaymentId = :paymentId, paymentCapturedAt = :capturedAt, updatedAt = :capturedAt${extraSetClauses.length ? `, ${extraSetClauses.join(', ')}` : ''}`
+            : `SET #status = :confirmed, paymentStatus = :simulated, simulatedAt = :simulatedAt, updatedAt = :simulatedAt${extraSetClauses.length ? `, ${extraSetClauses.join(', ')}` : ''} REMOVE paymentFailureCode`,
+          ConditionExpression: isRazorpay
+            ? '#status = :pending AND razorpayOrderId = :orderId AND paymentStatus <> :captured AND holdExpiresAtEpoch > :nowEpoch'
+            : `#status = :pending AND ${attemptId ? 'paymentAttemptId = :attemptId AND ' : ''}paymentStatus <> :simulated AND holdExpiresAtEpoch > :nowEpoch`,
           ExpressionAttributeNames: { '#status': 'status' },
           ExpressionAttributeValues: {
             ':confirmed': 'CONFIRMED',
-            ':captured': 'CAPTURED',
-            ':paymentId': paymentId,
-            ':capturedAt': capturedAt,
             ':pending': 'PENDING_PAYMENT',
-            ':orderId': orderId,
             ':nowEpoch': nowEpoch,
+            ...(isRazorpay
+              ? {
+                  ':captured': 'CAPTURED',
+                  ':paymentId': paymentId,
+                  ':capturedAt': effectiveTimestamp,
+                  ':orderId': orderId,
+                }
+              : {
+                  ':simulated': 'SIMULATED',
+                  ':simulatedAt': effectiveTimestamp,
+                  ...(attemptId ? { ':attemptId': attemptId } : {}),
+                }),
             ...(invoiceId ? { ':invoiceId': invoiceId } : {}),
             ...(confirmationEmailStatus ? { ':confirmationEmailStatus': confirmationEmailStatus } : {}),
             ...(nextTimeline ? { ':timeline': nextTimeline } : {}),
@@ -501,7 +547,7 @@ export class DynamoRepository {
           TableName: tableName,
           Key: { PK: `ROOM#${night.roomId}`, SK: `NIGHT#${night.date}` },
           UpdateExpression:
-            'SET #status = :active, updatedAt = :capturedAt REMOVE holdExpiresAtEpoch, ttl',
+            'SET #status = :active, updatedAt = :updatedAt REMOVE holdExpiresAtEpoch, ttl',
           ConditionExpression:
             '#status = :held AND bookingId = :bookingId AND holdExpiresAtEpoch > :nowEpoch',
           ExpressionAttributeNames: { '#status': 'status' },
@@ -509,7 +555,7 @@ export class DynamoRepository {
             ':active': 'ACTIVE',
             ':held': 'HELD',
             ':bookingId': bookingId,
-            ':capturedAt': capturedAt,
+            ':updatedAt': effectiveTimestamp,
             ':nowEpoch': nowEpoch,
           },
         },
@@ -517,12 +563,16 @@ export class DynamoRepository {
     ];
 
     try {
-      await dynamoDocumentClient.send(new TransactWriteCommand({ TransactItems }));
+      await sendDynamoCommand(new TransactWriteCommand({ TransactItems }));
       return { booking: await this.getBooking(bookingId), transitioned: true };
     } catch (error) {
       if (isConditionalFailure(error)) {
         const latest = await this.getBooking(bookingId);
-        if (latest?.status === 'CONFIRMED' && latest.razorpayPaymentId === paymentId) {
+        if (
+          isRazorpay
+            ? latest?.status === 'CONFIRMED' && latest.razorpayPaymentId === paymentId
+            : latest?.status === 'CONFIRMED' && (!attemptId || latest.paymentAttemptId === attemptId)
+        ) {
           return { booking: latest, transitioned: false };
         }
         throw new AppError(409, 'The booking is no longer eligible for payment confirmation.', 'BOOKING_CONFLICT');
@@ -590,7 +640,7 @@ export class DynamoRepository {
       })),
     ];
     try {
-      await dynamoDocumentClient.send(new TransactWriteCommand({ TransactItems }));
+      await sendDynamoCommand(new TransactWriteCommand({ TransactItems }));
       return true;
     } catch (error) {
       if (isConditionalFailure(error)) return false;
@@ -598,49 +648,48 @@ export class DynamoRepository {
     }
   }
 
-<<<<<<< HEAD
-  async markPaymentFailed(bookingId, { attemptId, failureCode, nowEpoch, timelineEvent }) {
+  async markPaymentFailed(bookingId, { attemptId, orderId, paymentId, failureCode, nowEpoch, timelineEvent }) {
+    const isRazorpay = Boolean(orderId || paymentId);
     const current = await this.getBooking(bookingId);
     if (
       current?.status === 'PENDING_PAYMENT' &&
       current.paymentStatus === 'FAILED' &&
-      current.paymentAttemptId === attemptId
+      (isRazorpay ? current.razorpayOrderId === orderId : current.paymentAttemptId === attemptId)
     ) {
       return current;
     }
     const nextTimeline = timelineEvent
       ? [...(Array.isArray(current?.timeline) ? current.timeline : []), timelineEvent]
       : undefined;
-=======
-  async markPaymentFailed(bookingId, { orderId, paymentId, failureCode, nowEpoch }) {
->>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
     try {
-      const result = await dynamoDocumentClient.send(
+      const result = await sendDynamoCommand(
         new UpdateCommand({
           TableName: tableName,
           Key: { PK: `BOOKING#${bookingId}`, SK: 'META' },
-          UpdateExpression:
-<<<<<<< HEAD
-            `SET paymentStatus = :failed, paymentFailureCode = :failureCode, updatedAt = :now${nextTimeline ? ', timeline = :timeline' : ''}`,
-=======
-            'SET paymentStatus = :failed, razorpayPaymentId = :paymentId, paymentFailureCode = :failureCode, updatedAt = :now',
->>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
-          ConditionExpression:
-            '#status = :pending AND razorpayOrderId = :orderId AND holdExpiresAtEpoch > :nowEpoch AND paymentStatus <> :captured',
+          UpdateExpression: isRazorpay
+            ? `SET paymentStatus = :failed, razorpayPaymentId = :paymentId, paymentFailureCode = :failureCode, updatedAt = :now${nextTimeline ? ', timeline = :timeline' : ''}`
+            : `SET paymentStatus = :failed, paymentFailureCode = :failureCode, updatedAt = :now${nextTimeline ? ', timeline = :timeline' : ''}`,
+          ConditionExpression: isRazorpay
+            ? '#status = :pending AND razorpayOrderId = :orderId AND holdExpiresAtEpoch > :nowEpoch AND paymentStatus <> :captured'
+            : `#status = :pending AND ${attemptId ? 'paymentAttemptId = :attemptId AND ' : ''}holdExpiresAtEpoch > :nowEpoch AND paymentStatus <> :simulated`,
           ExpressionAttributeNames: { '#status': 'status' },
           ExpressionAttributeValues: {
             ':failed': 'FAILED',
-            ':paymentId': paymentId,
             ':failureCode': failureCode || 'PAYMENT_FAILED',
             ':now': new Date(nowEpoch * 1000).toISOString(),
             ':pending': 'PENDING_PAYMENT',
-            ':orderId': orderId,
             ':nowEpoch': nowEpoch,
-<<<<<<< HEAD
+            ...(isRazorpay
+              ? {
+                  ':paymentId': paymentId,
+                  ':orderId': orderId,
+                  ':captured': 'CAPTURED',
+                }
+              : {
+                  ':simulated': 'SIMULATED',
+                  ...(attemptId ? { ':attemptId': attemptId } : {}),
+                }),
             ...(nextTimeline ? { ':timeline': nextTimeline } : {}),
-=======
-            ':captured': 'CAPTURED',
->>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
           },
           ReturnValues: 'ALL_NEW',
         })
@@ -656,7 +705,7 @@ export class DynamoRepository {
 
   async recordLatePaymentCapture(bookingId, { orderId, paymentId, capturedAt }) {
     try {
-      await dynamoDocumentClient.send(
+      await sendDynamoCommand(
         new UpdateCommand({
           TableName: tableName,
           Key: { PK: `BOOKING#${bookingId}`, SK: 'META' },
@@ -683,7 +732,7 @@ export class DynamoRepository {
   }
 
   async hasWebhookEvent(eventId) {
-    const result = await dynamoDocumentClient.send(
+    const result = await sendDynamoCommand(
       new GetCommand({
         TableName: tableName,
         Key: { PK: `RAZORPAY_EVENT#${eventId}`, SK: 'META' },
@@ -696,7 +745,7 @@ export class DynamoRepository {
   async recordWebhookEvent(eventId, details) {
     const nowEpoch = Math.floor(Date.now() / 1000);
     try {
-      await dynamoDocumentClient.send(
+      await sendDynamoCommand(
         new PutCommand({
           TableName: tableName,
           Item: {
@@ -716,7 +765,7 @@ export class DynamoRepository {
   }
 
   async getBooking(bookingId) {
-    const result = await dynamoDocumentClient.send(
+    const result = await sendDynamoCommand(
       new GetCommand({
         TableName: tableName,
         Key: { PK: `BOOKING#${bookingId}`, SK: 'META' },
@@ -796,7 +845,7 @@ export class DynamoRepository {
     );
 
     if (sortBy === 'createdAt' && !hasSecondaryFilters) {
-      const result = await dynamoDocumentClient.send(
+      const result = await sendDynamoCommand(
         new QueryCommand({
           TableName: tableName,
           IndexName: indexName,
@@ -828,7 +877,7 @@ export class DynamoRepository {
     const collected = [];
     let pages = 0;
     do {
-      const result = await dynamoDocumentClient.send(
+      const result = await sendDynamoCommand(
         new QueryCommand({
           TableName: tableName,
           IndexName: indexName,
@@ -886,7 +935,7 @@ export class DynamoRepository {
     do {
       const remaining = maxItems - items.length;
       if (remaining <= 0) break;
-      const result = await dynamoDocumentClient.send(
+      const result = await sendDynamoCommand(
         new QueryCommand({
           TableName: tableName,
           IndexName: adminBookingsIndex,
@@ -917,7 +966,7 @@ export class DynamoRepository {
           }
         : {}),
     };
-    await dynamoDocumentClient.send(
+    await sendDynamoCommand(
       new PutCommand({
         TableName: tableName,
         Item: item,
@@ -978,7 +1027,7 @@ export class DynamoRepository {
     const collected = [];
     let pages = 0;
     do {
-      const result = await dynamoDocumentClient.send(
+      const result = await sendDynamoCommand(
         new QueryCommand({
           ...queryParams,
           ScanIndexForward: false,
@@ -1065,7 +1114,7 @@ export class DynamoRepository {
       })),
     ];
     try {
-      await dynamoDocumentClient.send(new TransactWriteCommand({ TransactItems }));
+      await sendDynamoCommand(new TransactWriteCommand({ TransactItems }));
     } catch (error) {
       if (isConditionalFailure(error)) {
         throw new AppError(409, 'The booking changed and could not be cancelled. Reload and try again.', 'BOOKING_CONFLICT');
@@ -1162,7 +1211,7 @@ export class DynamoRepository {
     }
 
     try {
-      await dynamoDocumentClient.send(new TransactWriteCommand({ TransactItems }));
+      await sendDynamoCommand(new TransactWriteCommand({ TransactItems }));
       return this.getBooking(bookingId);
     } catch (error) {
       if (isConditionalFailure(error)) {
@@ -1191,7 +1240,7 @@ export class DynamoRepository {
       setClauses.push(`${nameAlias} = ${valueAlias}`);
     });
 
-    const result = await dynamoDocumentClient.send(
+    const result = await sendDynamoCommand(
       new UpdateCommand({
         TableName: tableName,
         Key: { PK: `BOOKING#${bookingId}`, SK: 'META' },
@@ -1206,7 +1255,7 @@ export class DynamoRepository {
   }
 
   async setBookingStatus(bookingId, status) {
-    const result = await dynamoDocumentClient.send(
+    const result = await sendDynamoCommand(
       new UpdateCommand({
         TableName: tableName,
         Key: { PK: `BOOKING#${bookingId}`, SK: 'META' },
@@ -1250,7 +1299,7 @@ export class DynamoRepository {
     }
 
     try {
-      const result = await dynamoDocumentClient.send(
+      const result = await sendDynamoCommand(
         new UpdateCommand({
           TableName: tableName,
           Key: { PK: `BOOKING#${bookingId}`, SK: 'META' },
@@ -1316,7 +1365,7 @@ export class DynamoRepository {
       })),
     ];
     try {
-      await dynamoDocumentClient.send(new TransactWriteCommand({ TransactItems }));
+      await sendDynamoCommand(new TransactWriteCommand({ TransactItems }));
     } catch (error) {
       if (isConditionalFailure(error)) {
         throw new AppError(409, 'The booking changed and could not be cancelled. Reload and try again.', 'BOOKING_CONFLICT');
@@ -1344,7 +1393,7 @@ export class DynamoRepository {
       previousPaymentStatus: current.paymentStatus,
     };
     try {
-      const result = await dynamoDocumentClient.send(
+      const result = await sendDynamoCommand(
         new UpdateCommand({
           TableName: tableName,
           Key: { PK: `BOOKING#${bookingId}`, SK: 'META' },
@@ -1413,7 +1462,7 @@ export class DynamoRepository {
         },
       ],
     };
-    const result = await dynamoDocumentClient.send(
+    const result = await sendDynamoCommand(
       new UpdateCommand({
         TableName: tableName,
         Key: { PK: `BOOKING#${bookingId}`, SK: 'META' },
@@ -1460,7 +1509,7 @@ export class DynamoRepository {
         },
       ],
     };
-    const result = await dynamoDocumentClient.send(
+    const result = await sendDynamoCommand(
       new UpdateCommand({
         TableName: tableName,
         Key: { PK: `BOOKING#${bookingId}`, SK: 'META' },
@@ -1487,7 +1536,7 @@ export class DynamoRepository {
       ? `UNIQUE#PHONE#${contactHash(user.normalizedPhoneNumber)}`
       : null;
     if (emailKey) {
-      const existingEmail = await dynamoDocumentClient.send(
+      const existingEmail = await sendDynamoCommand(
         new GetCommand({ TableName: tableName, Key: { PK: emailKey, SK: 'CONTACT' } })
       );
       if (existingEmail.Item) {
@@ -1495,7 +1544,7 @@ export class DynamoRepository {
       }
     }
     if (phoneKey) {
-      const existingPhone = await dynamoDocumentClient.send(
+      const existingPhone = await sendDynamoCommand(
         new GetCommand({ TableName: tableName, Key: { PK: phoneKey, SK: 'CONTACT' } })
       );
       if (existingPhone.Item) {
@@ -1537,7 +1586,7 @@ export class DynamoRepository {
     ];
 
     try {
-      await dynamoDocumentClient.send(new TransactWriteCommand({ TransactItems }));
+      await sendDynamoCommand(new TransactWriteCommand({ TransactItems }));
       return user;
     } catch (error) {
       if (!isConditionalFailure(error)) throw error;
@@ -1556,7 +1605,7 @@ export class DynamoRepository {
   }
 
   async getUserById(userId) {
-    const result = await dynamoDocumentClient.send(
+    const result = await sendDynamoCommand(
       new GetCommand({
         TableName: tableName,
         Key: { PK: `USER#${userId}`, SK: 'META' },
@@ -1575,7 +1624,7 @@ export class DynamoRepository {
   }
 
   async getUserByContact(type, value) {
-    const result = await dynamoDocumentClient.send(
+    const result = await sendDynamoCommand(
       new GetCommand({
         TableName: tableName,
         Key: { PK: `UNIQUE#${type}#${contactHash(value)}`, SK: 'CONTACT' },
@@ -1600,7 +1649,7 @@ export class DynamoRepository {
       values[':one'] = 1;
       assignments.push('#authVersion = if_not_exists(#authVersion, :zero) + :one');
     }
-    const result = await dynamoDocumentClient.send(
+    const result = await sendDynamoCommand(
       new UpdateCommand({
         TableName: tableName,
         Key: { PK: `USER#${userId}`, SK: 'META' },
@@ -1616,7 +1665,7 @@ export class DynamoRepository {
 
   async createOtpChallenge(challenge, cooldownCutoffEpoch) {
     try {
-      await dynamoDocumentClient.send(
+      await sendDynamoCommand(
         new PutCommand({
           TableName: tableName,
           Item: {
@@ -1642,7 +1691,7 @@ export class DynamoRepository {
   }
 
   async getOtpChallenge(userId, purpose, channel) {
-    const result = await dynamoDocumentClient.send(
+    const result = await sendDynamoCommand(
       new GetCommand({
         TableName: tableName,
         Key: { PK: `OTP#${userId}`, SK: `${purpose}#${channel}` },
@@ -1653,7 +1702,7 @@ export class DynamoRepository {
   }
 
   async getTestOtpChallenge(destinationHash) {
-    const result = await dynamoDocumentClient.send(
+    const result = await sendDynamoCommand(
       new GetCommand({
         TableName: tableName,
         Key: testOtpKey(destinationHash),
@@ -1684,7 +1733,7 @@ export class DynamoRepository {
       input.ExpressionAttributeValues = { ':now': nowEpoch };
     }
     try {
-      await dynamoDocumentClient.send(new PutCommand(input));
+      await sendDynamoCommand(new PutCommand(input));
     } catch (error) {
       if (isConditionalFailure(error)) {
         throw new AppError(409, 'The test OTP changed. Request a new code.', 'TEST_OTP_CONFLICT');
@@ -1695,7 +1744,7 @@ export class DynamoRepository {
 
   async restoreTestOtpChallenge(challenge, expectedChallengeId) {
     try {
-      await dynamoDocumentClient.send(
+      await sendDynamoCommand(
         new PutCommand({
           TableName: tableName,
           Item: {
@@ -1714,7 +1763,7 @@ export class DynamoRepository {
 
   async discardTestOtpChallenge(destinationHash, challengeId) {
     try {
-      await dynamoDocumentClient.send(
+      await sendDynamoCommand(
         new DeleteCommand({
           TableName: tableName,
           Key: testOtpKey(destinationHash),
@@ -1729,7 +1778,7 @@ export class DynamoRepository {
 
   async reserveTestOtpResend({ destinationHash, phoneHash, challengeId, nowEpoch, cooldownSeconds, maxAttempts }) {
     try {
-      const result = await dynamoDocumentClient.send(
+      const result = await sendDynamoCommand(
         new UpdateCommand({
           TableName: tableName,
           Key: testOtpKey(destinationHash || phoneHash),
@@ -1756,7 +1805,7 @@ export class DynamoRepository {
 
   async incrementTestOtpAttempts({ destinationHash, phoneHash, challengeId, nowEpoch, maxAttempts }) {
     try {
-      const result = await dynamoDocumentClient.send(
+      const result = await sendDynamoCommand(
         new UpdateCommand({
           TableName: tableName,
           Key: testOtpKey(destinationHash || phoneHash),
@@ -1783,7 +1832,7 @@ export class DynamoRepository {
 
   async consumeTestOtpChallenge({ destinationHash, phoneHash, challengeId, otpHash, nowEpoch, maxAttempts }) {
     try {
-      const result = await dynamoDocumentClient.send(
+      const result = await sendDynamoCommand(
         new UpdateCommand({
           TableName: tableName,
           Key: testOtpKey(destinationHash || phoneHash),
@@ -1812,7 +1861,7 @@ export class DynamoRepository {
 
   async discardOtpChallenge({ userId, purpose, channel, challengeId }) {
     try {
-      await dynamoDocumentClient.send(
+      await sendDynamoCommand(
         new DeleteCommand({
           TableName: tableName,
           Key: { PK: `OTP#${userId}`, SK: `${purpose}#${channel}` },
@@ -1827,7 +1876,7 @@ export class DynamoRepository {
 
   async recordOtpDeliveryReference({ userId, purpose, channel, challengeId, reference }) {
     try {
-      await dynamoDocumentClient.send(
+      await sendDynamoCommand(
         new UpdateCommand({
           TableName: tableName,
           Key: { PK: `OTP#${userId}`, SK: `${purpose}#${channel}` },
@@ -1849,7 +1898,7 @@ export class DynamoRepository {
 
   async incrementOtpAttempts({ userId, purpose, channel, challengeId, nowEpoch, maxAttempts }) {
     try {
-      const result = await dynamoDocumentClient.send(
+      const result = await sendDynamoCommand(
         new UpdateCommand({
           TableName: tableName,
           Key: { PK: `OTP#${userId}`, SK: `${purpose}#${channel}` },
@@ -1912,7 +1961,7 @@ export class DynamoRepository {
     }
 
     try {
-      await dynamoDocumentClient.send(
+      await sendDynamoCommand(
         new TransactWriteCommand({
           TransactItems: [
             {
@@ -2026,7 +2075,7 @@ export class DynamoRepository {
       },
     ];
     try {
-      await dynamoDocumentClient.send(new TransactWriteCommand({ TransactItems }));
+      await sendDynamoCommand(new TransactWriteCommand({ TransactItems }));
     } catch (error) {
       if (isConditionalFailure(error)) {
         throw new AppError(409, 'That contact detail is already in use or the verification has expired.', 'CONTACT_CHANGE_CONFLICT');
@@ -2037,7 +2086,7 @@ export class DynamoRepository {
   }
 
   async createSession(session) {
-    await dynamoDocumentClient.send(
+    await sendDynamoCommand(
       new PutCommand({
         TableName: tableName,
         Item: {
@@ -2053,7 +2102,7 @@ export class DynamoRepository {
   }
 
   async getSession(tokenHash) {
-    const result = await dynamoDocumentClient.send(
+    const result = await sendDynamoCommand(
       new GetCommand({
         TableName: tableName,
         Key: { PK: `SESSION#${tokenHash}`, SK: 'META' },
@@ -2065,7 +2114,7 @@ export class DynamoRepository {
 
   async touchSession(tokenHash, lastActivityAt) {
     try {
-      const result = await dynamoDocumentClient.send(
+      const result = await sendDynamoCommand(
         new UpdateCommand({
           TableName: tableName,
           Key: { PK: `SESSION#${tokenHash}`, SK: 'META' },
@@ -2087,7 +2136,7 @@ export class DynamoRepository {
 
   async revokeSession(tokenHash, revokedAt) {
     try {
-      await dynamoDocumentClient.send(
+      await sendDynamoCommand(
         new UpdateCommand({
           TableName: tableName,
           Key: { PK: `SESSION#${tokenHash}`, SK: 'META' },
@@ -2102,7 +2151,7 @@ export class DynamoRepository {
   }
 
   async recordFailedLogin(userId, { maxAttempts, lockoutSeconds, nowEpoch }) {
-    const result = await dynamoDocumentClient.send(
+    const result = await sendDynamoCommand(
       new UpdateCommand({
         TableName: tableName,
         Key: { PK: `USER#${userId}`, SK: 'META' },
@@ -2118,7 +2167,7 @@ export class DynamoRepository {
   }
 
   async clearFailedLogin(userId) {
-    await dynamoDocumentClient.send(
+    await sendDynamoCommand(
       new UpdateCommand({
         TableName: tableName,
         Key: { PK: `USER#${userId}`, SK: 'META' },
@@ -2131,7 +2180,7 @@ export class DynamoRepository {
 
   async promoteFirstAdmin(userId) {
     try {
-      await dynamoDocumentClient.send(
+      await sendDynamoCommand(
         new TransactWriteCommand({
           TransactItems: [
             {
@@ -2177,7 +2226,7 @@ export class DynamoRepository {
 
   async setUserAccountStatus(userId, accountStatus, expectedUpdatedAt) {
     try {
-      const result = await dynamoDocumentClient.send(
+      const result = await sendDynamoCommand(
         new UpdateCommand({
           TableName: tableName,
           Key: { PK: `USER#${userId}`, SK: 'META' },
@@ -2222,7 +2271,7 @@ export class DynamoRepository {
     let pages = 0;
 
     do {
-      const result = await dynamoDocumentClient.send(
+      const result = await sendDynamoCommand(
         new QueryCommand({
           TableName: tableName,
           IndexName: adminBookingsIndex,
@@ -2298,7 +2347,7 @@ export class DynamoRepository {
     }
 
     try {
-      const result = await dynamoDocumentClient.send(
+      const result = await sendDynamoCommand(
         new UpdateCommand({
           TableName: tableName,
           Key: { PK: `USER#${userId}`, SK: 'META' },

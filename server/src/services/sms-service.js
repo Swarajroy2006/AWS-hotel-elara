@@ -1,5 +1,7 @@
 import { environment } from '../config/environment.js';
 import { AppError } from '../utils/app-error.js';
+import { metricsRegistry, statusClass } from '../observability/metrics.js';
+import { recordProviderOutcome } from '../observability/health.js';
 
 const providerResponses = {
   SUCCESS: { category: 'success' },
@@ -368,6 +370,23 @@ export function createSmsAdapter(provider = indiaHostProvider, {
           throw error;
         }
         logDiagnostics(logger, 'info', diagnostics);
+        metricsRegistry.incCounter('sms_send_attempts_total', {
+          provider: 'indiahost',
+          outcome: 'accepted',
+          http_status_class: statusClass(diagnostics.httpStatus || 200),
+          failure_category: 'none',
+          environment: environment.nodeEnv,
+        });
+        metricsRegistry.observeHistogram('sms_request_duration_ms', {
+          provider: 'indiahost',
+          outcome: 'accepted',
+          environment: environment.nodeEnv,
+        }, diagnostics.requestDurationMs);
+        recordProviderOutcome('sms', {
+          outcome: 'accepted',
+          latencyMs: diagnostics.requestDurationMs,
+          verified: true,
+        });
         return response.reference ? { reference: response.reference } : {};
       } catch (error) {
         const errorDiagnostics = error.providerDiagnostics || {};
@@ -391,6 +410,27 @@ export function createSmsAdapter(provider = indiaHostProvider, {
           requestDurationMs: Math.max(0, Date.now() - requestStartedAt),
         });
         logDiagnostics(logger, 'warn', diagnostics);
+        const isUnconfirmed = status === 200 && ['empty_response', 'unexpected_response'].includes(category);
+        const outcome = isUnconfirmed ? 'unconfirmed' : 'failed';
+        metricsRegistry.incCounter('sms_send_attempts_total', {
+          provider: 'indiahost',
+          outcome,
+          http_status_class: diagnostics.httpStatus ? statusClass(diagnostics.httpStatus) : 'none',
+          failure_category: category,
+          environment: environment.nodeEnv,
+        });
+        metricsRegistry.observeHistogram('sms_request_duration_ms', {
+          provider: 'indiahost',
+          outcome,
+          failure_category: category,
+          environment: environment.nodeEnv,
+        }, diagnostics.requestDurationMs);
+        recordProviderOutcome('sms', {
+          outcome,
+          failureCategory: category,
+          latencyMs: diagnostics.requestDurationMs,
+          verified: false,
+        });
 
         if (status === 429 && !providerErrorCategories.has(category)) {
           throw new AppError(429, 'The SMS provider is rate-limiting requests. Try again later.', 'SMS_PROVIDER_RATE_LIMITED');

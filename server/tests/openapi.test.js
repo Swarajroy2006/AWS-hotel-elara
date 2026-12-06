@@ -116,7 +116,6 @@ test("contract documents auth, errors, booking lifecycle, and unpaginated list b
     "CREATED",
     "FAILED",
     "SIMULATED",
-    "EXPIRED",
     "CAPTURED",
     "EXPIRED",
     "REFUND_PENDING",

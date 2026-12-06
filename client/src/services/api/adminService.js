@@ -156,6 +156,8 @@ export async function getAdminAuditLogs(params = {}) {
     logs: response.data.logs,
     page: response.data.page,
   };
+}
+
 export async function createAdminTestPaymentOrder(amount) {
   const response = await httpClient.post('/admin/test-payments/order', { amount });
   return response.data.checkout;
@@ -164,4 +166,19 @@ export async function createAdminTestPaymentOrder(amount) {
 export async function verifyAdminTestPayment(payload) {
   const response = await httpClient.post('/admin/test-payments/verify', payload);
   return response.data.payment;
+}
+
+export async function getAdminOperationsHealth(params = {}) {
+  const response = await httpClient.get('/admin/operations/health', { params });
+  return response.data.health;
+}
+
+export async function getAdminOperationsErrors(params = {}) {
+  const response = await httpClient.get('/admin/operations/errors', { params });
+  return response.data.errors;
+}
+
+export async function getAdminFailedPayments(params = {}) {
+  const response = await httpClient.get('/admin/operations/failed-payments', { params });
+  return response.data.failedPayments;
 }

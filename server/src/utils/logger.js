@@ -1,15 +1,20 @@
 import { randomUUID } from 'node:crypto';
+import { getRequestId } from '../observability/request-context.js';
 
-const SENSITIVE_KEYS = /pass(word)?|secret|token|authorization|cookie|otp|code|phone|email|address|api[-_]?key|private|csrf/i;
+const SENSITIVE_KEYS = /pass(word)?|secret|token|authorization|cookie|otp|code|phone|email|address|api[-_]?key|private|csrf|indiahost|brevo|smtp|razorpay|signature/i;
 const EMAIL = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
 const PHONE = /(?<!\d)(?:\+?91[\s-]?)?[6-9]\d{9}(?!\d)/g;
 const BEARER = /\bBearer\s+[^\s]+/gi;
+const BASIC_AUTH = /\bBasic\s+[A-Za-z0-9+/=]+/gi;
+const URL_QUERY = /(https?:\/\/[^\s?#]+)\?[^\s#]*/gi;
 const OTP_CONTEXT = /\b(otp|one[- ]time password|verification code)\b[^\d]{0,12}(\d{4,8})\b/gi;
 const MAX_DEPTH = 5;
 
 function redactString(value) {
   return value
     .replace(BEARER, 'Bearer [REDACTED]')
+    .replace(BASIC_AUTH, 'Basic [REDACTED]')
+    .replace(URL_QUERY, '$1?[REDACTED_QUERY]')
     .replace(EMAIL, '[REDACTED_EMAIL]')
     .replace(PHONE, '[REDACTED_PHONE]')
     .replace(OTP_CONTEXT, '$1 [REDACTED_CODE]');
@@ -31,11 +36,14 @@ export function redact(value, depth = 0) {
 }
 
 function write(level, event, fields = {}) {
+  const activeRequestId = getRequestId();
   const entry = {
     timestamp: new Date().toISOString(),
     level,
     service: 'hotel-elara-api',
+    environment: process.env.NODE_ENV || 'development',
     event,
+    ...(activeRequestId && !fields.requestId ? { requestId: activeRequestId } : {}),
     ...redact(fields),
   };
   const output = JSON.stringify(entry);

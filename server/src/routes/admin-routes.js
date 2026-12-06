@@ -39,6 +39,10 @@ import {
   auditContextFromRequest,
   recordAuditEvent,
 } from "../services/audit-service.js";
+import { getOperationalHealth } from "../observability/health.js";
+import { errorAggregator } from "../observability/error-aggregator.js";
+import { listFailedPayments } from "../services/admin-operations-service.js";
+import { verifyEmailProvider } from "../services/email-service.js";
 import {
   adminAvailabilityQuerySchema,
   adminBookingListQuerySchema,
@@ -46,14 +50,16 @@ import {
   adminCheckInSchema,
   adminCheckOutSchema,
   adminDashboardQuerySchema,
+  adminFailedPaymentsQuerySchema,
   adminGuestListQuerySchema,
   adminGuestStatusSchema,
+  adminOperationsErrorsQuerySchema,
+  adminOperationsHealthQuerySchema,
   adminRefundSchema,
   adminRevenueReportQuerySchema,
   auditLogListQuerySchema,
   bookingIdSchema,
   adminTestPaymentOrderSchema,
-  adminBookingListQuerySchema,
   paymentVerificationSchema,
   roomSchema,
   userIdSchema,
@@ -511,6 +517,51 @@ router.patch(
       auditContextFromRequest(request),
     );
     response.json({ success: true, guest });
+  }),
+);
+
+router.get(
+  "/operations/health",
+  asyncHandler(async (request, response) => {
+    const query = adminOperationsHealthQuerySchema.parse(request.query);
+    const forceRefresh = query.refresh === "true";
+    const health = await getOperationalHealth({
+      repository: request.app.locals.repository,
+      forceRefresh,
+      verifyEmailFn: forceRefresh ? verifyEmailProvider : null,
+    });
+    response.json({ success: true, health });
+  }),
+);
+
+router.get(
+  "/operations/errors",
+  asyncHandler(async (request, response) => {
+    const query = adminOperationsErrorsQuerySchema.parse(request.query);
+    const errors = errorAggregator.query(query);
+    response.json({ success: true, errors });
+  }),
+);
+
+router.get(
+  "/operations/failed-payments",
+  asyncHandler(async (request, response) => {
+    const query = adminFailedPaymentsQuerySchema.parse(request.query);
+    const failedPayments = await listFailedPayments(
+      request.app.locals.repository,
+      query,
+    );
+    await recordAuditEvent(request.app.locals.repository, {
+      ...auditContextFromRequest(request),
+      action: "OPERATIONS_FAILED_PAYMENTS_VIEWED",
+      entityType: "OPERATIONS",
+      entityId: "failed-payments",
+      afterSummary: {
+        resultCount: failedPayments.items.length,
+        totalMatches: failedPayments.total,
+      },
+    });
+    response.json({ success: true, failedPayments });
   }),
 );
 

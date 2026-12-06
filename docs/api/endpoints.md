@@ -173,26 +173,18 @@ All booking endpoints require a guest session. Booking requests accept either le
 
 | Method / URL | Access | Result |
 |---|---|---|
-<<<<<<< HEAD
 | `POST /bookings/quote` | Guest | Server-side quote preview for single or multi-room stays with promo, GST, service fee, and cancellation policy |
 | `POST /bookings` | Guest + CSRF | Requires stored room prices in INR, calculates subtotal/promo/GST/service fee server-side, snapshots cancellation policy, and atomically creates a `PENDING_PAYMENT` booking with temporary room-night holds |
 | `GET /bookings` | Guest | Authenticated guest's booking history only (normalized for legacy & multi-room records) |
 | `GET /bookings/:bookingId` | Owning guest | Booking detail including pricing, timeline, invoice ID, and email statuses; other guests receive 404 |
 | `PATCH /bookings/:bookingId` | Owning guest + CSRF | Atomically modifies dates, rooms, guests, or promo code on `PENDING_PAYMENT` or future `CONFIRMED` bookings |
 | `POST /bookings/:bookingId/simulate-payment` | Owning guest + CSRF | Accepts `{ "outcome": "success" \| "failure" }`. Success atomically confirms the booking, activates held nights, generates `invoiceId`, and triggers confirmation email |
-| `POST /bookings/:bookingId/retry-payment` | Owning guest + CSRF | Starts a new demo attempt after a simulated failure while the original room hold remains active |
+| `POST /bookings/:bookingId/verify-payment` | Owning guest + CSRF | Requires `razorpay_order_id`, `razorpay_payment_id`, and `razorpay_signature`; verifies the HMAC, fetches payment state from Razorpay, checks order/amount/currency/captured status, then atomically confirms the booking and activates held nights |
+| `POST /bookings/:bookingId/retry-payment` | Owning guest + CSRF | Starts a new demo attempt or Razorpay Test Mode order after a failed attempt while the original room hold remains active |
 | `GET /bookings/:bookingId/invoice` | Owning guest | Returns structured itemized invoice with simulated-payment disclaimer |
 | `POST /bookings/:bookingId/resend-confirmation` | Owning guest + CSRF | Resends booking confirmation email and appends to timeline |
 | `POST /bookings/:bookingId/send-reminder` | Owning guest + CSRF | Sends pre-arrival stay reminder email for confirmed bookings |
 | `POST /bookings/:bookingId/cancel` | Owning guest + CSRF | Evaluates cancellation policy (48h free window vs 1-night fee), releases room-night reservations atomically, and sends cancellation email |
-=======
-| `POST /bookings` | Guest + CSRF | Requires the stored room price to specify INR, calculates total server-side, creates a Razorpay Test Mode order, and atomically creates a `PENDING_PAYMENT` booking with a temporary room-night hold. Unsupported/missing currencies are rejected without conversion. Returns safe checkout fields and the public key ID only |
-| `GET /bookings` | Guest | Authenticated guest's booking history only |
-| `GET /bookings/:bookingId` | Owning guest | Booking detail; other guests receive 404 |
-| `POST /bookings/:bookingId/verify-payment` | Owning guest + CSRF | Requires `razorpay_order_id`, `razorpay_payment_id`, and `razorpay_signature`; verifies the HMAC, fetches payment state from Razorpay, checks order/amount/currency/captured status, then atomically confirms the booking and activates held nights |
-| `POST /bookings/:bookingId/retry-payment` | Owning guest + CSRF | Reuses the current order or creates a new Test Mode order after a failed attempt while the original room hold remains active |
-| `POST /bookings/:bookingId/cancel` | Owning guest + CSRF | Cancels an active pending-payment hold or an eligible future confirmed stay and releases room-night reservations atomically |
->>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
 
 `POST /webhooks/razorpay` is mounted at the API root as `/api/webhooks/razorpay`. It accepts a raw JSON body, requires `X-Razorpay-Signature` and `x-razorpay-event-id`, verifies the signature with `RAZORPAY_WEBHOOK_SECRET`, fetches payment state from Razorpay, and deduplicates events. Configure `payment.captured` and `payment.failed` in the Razorpay Test Mode dashboard. It does not use guest cookies or CSRF; the HMAC is its authentication. Razorpay may retry non-2xx responses.
 
@@ -231,6 +223,9 @@ All admin endpoints require an unexpired, non-revoked session and the account's 
 | `PATCH /admin/bookings/:bookingId/status` | `{ status: "CANCELLED" \| "COMPLETED" }` | Cancels eligible future bookings or marks a checked-out booking completed                                                   |
 | `POST /admin/test-payments/order`         | `{ amount }` in whole INR rupees          | Creates a Razorpay Test Mode order tagged for admin testing; does not create a hotel booking                                |
 | `POST /admin/test-payments/verify`        | Razorpay order, payment, and signature IDs | Verifies the tagged order and captured payment with Razorpay before returning a success result                               |
+| `GET /admin/operations/health`            | Optional `refresh=true\|false`             | Operational health snapshot: uptime, request/latency/error summary, DynamoDB timing, cached provider status, alert config   |
+| `GET /admin/operations/errors`            | `windowMinutes`, `errorCode`, `route`, `severity`, `limit`, `offset` | Bounded grouped error summary with recent safe `requestId` samples (no PII or stack traces) |
+| `GET /admin/operations/failed-payments`   | `from`, `to`, `paymentStatus`, `failureCode`, `bookingStatus`, `limit`, `offset` | Safe failed-payment monitor (explicitly labels `SIMULATED` vs `RAZORPAY_TEST`; audited) |
 
 The admin payment endpoints require CSRF verification and are limited to 20 requests per IP every 15 minutes. The test-payment panel uses Razorpay Standard Checkout in Test Mode; it does not create a hotel booking. Administrators may cancel pending-payment bookings but cannot confirm them or mark them paid. Only server-verified captured Test Mode payments can confirm a booking. Admin transitions and booking rules are described in [the database schema](../database/schema.md).
 

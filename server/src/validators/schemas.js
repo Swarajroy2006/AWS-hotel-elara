@@ -345,6 +345,35 @@ export const auditLogListQuerySchema = z
   })
   .strict();
 
+export const adminOperationsHealthQuerySchema = z
+  .object({
+    refresh: z.enum(["true", "false"]).optional(),
+  })
+  .strict();
+
+export const adminOperationsErrorsQuerySchema = z
+  .object({
+    windowMinutes: z.coerce.number().int().min(1).max(10080).optional(),
+    errorCode: z.string().trim().min(1).max(64).optional(),
+    route: z.string().trim().min(1).max(128).optional(),
+    severity: z.enum(["critical", "warning", "info"]).optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+    offset: z.coerce.number().int().min(0).max(5000).optional(),
+  })
+  .strict();
+
+export const adminFailedPaymentsQuerySchema = z
+  .object({
+    from: calendarDateQuerySchema.optional(),
+    to: calendarDateQuerySchema.optional(),
+    paymentStatus: z.enum(["FAILED", "EXPIRED", "CREATED", "PENDING"]).optional(),
+    failureCode: z.string().trim().min(1).max(64).optional(),
+    bookingStatus: z.string().trim().min(1).max(40).optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+    offset: z.coerce.number().int().min(0).max(5000).optional(),
+  })
+  .strict();
+
 export const adminAvailabilityQuerySchema = z
   .object({
     from: calendarDateQuerySchema.optional(),
