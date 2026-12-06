@@ -32,7 +32,7 @@ npm run dev
 
 The client uses `http://localhost:5173`; the API listens on `http://localhost:5000`. The memory repository starts with three sample rooms and loses its data on restart. Do not use it in production.
 
-Razorpay credentials are optional for local startup, but checkout returns a configuration error until valid Test Mode credentials are set. Use `PAYMENT_MODE=test`, an `RAZORPAY_KEY_ID` beginning with `rzp_test_`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET`. `PAYMENT_HOLD_MINUTES` defaults to 15. Room rates must be explicitly stored in INR; rooms with USD or missing currency are rejected rather than converted using an exchange rate. Never use live credentials or add payment secrets to client/Vite variables. See [Razorpay Test Mode setup](./docs/aws/setup.md#razorpay-payments-test-mode).
+Razorpay credentials are optional for local startup, but checkout returns a configuration error until the Test Mode key ID and API secret are set. Use `PAYMENT_MODE=test`, an `RAZORPAY_KEY_ID` beginning with `rzp_test_`, and `RAZORPAY_KEY_SECRET`. `RAZORPAY_WEBHOOK_SECRET` is optional and only needed if you configure Razorpay webhooks; checkout callbacks are verified directly with Razorpay either way. `PAYMENT_HOLD_MINUTES` defaults to 15. Room rates must be explicitly stored in INR; rooms with USD or missing currency are rejected rather than converted using an exchange rate. Never use live credentials or add payment secrets to client/Vite variables. See [Razorpay Test Mode setup](./docs/aws/setup.md#razorpay-payments-test-mode).
 
 To use `/testotp` or `/test-email-otp` locally, set `NODE_ENV=development` and `DATA_STORE=dynamodb` in `server\.env`, with AWS access configured. Both pages are enabled by default and restricted to loopback requests; set `INDIAHOST_OTP_TEST_PAGE_ENABLED=false` to disable them. SMS delivery also requires IndiaHost credentials.
 
@@ -92,7 +92,7 @@ The server reads:
 | `PAYMENT_MODE` | Must be `test`; live mode is rejected |
 | `RAZORPAY_KEY_ID` | Public Razorpay key ID, required prefix `rzp_test_`; returned to the browser only for Checkout |
 | `RAZORPAY_KEY_SECRET` | Server-only Razorpay Test Mode API secret; never exposed to the browser |
-| `RAZORPAY_WEBHOOK_SECRET` | Server-only secret used to verify Razorpay webhook signatures |
+| `RAZORPAY_WEBHOOK_SECRET` | Optional server-only secret; required only when enabling Razorpay webhooks |
 | `PAYMENT_HOLD_MINUTES` | Pending room hold duration (default 15; maximum 60) |
 | `EMAIL_PROVIDER` | Active email provider: `ses` (default), `brevo-smtp`, or `brevo-api`; legacy `SMTP_PROVIDER` is still supported |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS` | Amazon SES SMTP settings |

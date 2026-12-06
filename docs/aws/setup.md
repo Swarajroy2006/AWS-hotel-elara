@@ -57,10 +57,10 @@ The application uses Razorpay Standard Checkout and the official Node.js SDK in 
 - `PAYMENT_MODE=test`
 - `RAZORPAY_KEY_ID=rzp_test_...`
 - `RAZORPAY_KEY_SECRET=<Test Mode API secret>`
-- `RAZORPAY_WEBHOOK_SECRET=<Test Mode webhook secret>`
+- `RAZORPAY_WEBHOOK_SECRET=<Test Mode webhook secret>` (optional; only for webhooks)
 - `PAYMENT_HOLD_MINUTES=15` (values above 60 are rejected)
 
-Generate the API key pair from the Razorpay Dashboard while Test Mode is selected. Configure a Test Mode webhook at `https://<your-api-origin>/api/webhooks/razorpay`, subscribe to `payment.captured` and `payment.failed`, and copy its webhook secret into `RAZORPAY_WEBHOOK_SECRET`. The webhook secret is separate from the API key secret. Never set `PAYMENT_MODE=live`, use an `rzp_live_` key, or put either secret in a Vite variable. The API rejects non-test mode and non-test key IDs at startup; missing Test Mode credentials leave checkout disabled with an explicit server response.
+Generate the API key pair from the Razorpay Dashboard while Test Mode is selected. The key ID and API secret are required for Checkout. A webhook is optional: Checkout callbacks are independently verified by the server, while webhooks add asynchronous reconciliation. If you configure a Test Mode webhook at `https://<your-api-origin>/api/webhooks/razorpay`, subscribe to `payment.captured` and `payment.failed`, then copy its separate webhook secret into `RAZORPAY_WEBHOOK_SECRET`. Without that value, the webhook endpoint will reject webhook requests, but Checkout can still work. Never set `PAYMENT_MODE=live`, use an `rzp_live_` key, or put either secret in a Vite variable. The API rejects non-test mode and non-test key IDs at startup; missing Test Mode API credentials leave checkout disabled with an explicit server response.
 
 The client sends the server-created order to Standard Checkout and returns its callback fields for HMAC verification. The server independently fetches the payment and confirms only captured payments matching the stored order, INR amount, and booking. Signed webhooks provide asynchronous reconciliation and are deduplicated. A pending booking holds its nights for 15 minutes by default. Application requests release expired holds synchronously; DynamoDB TTL is not used to make rooms available. This showcase cannot process a live charge, settlement, or real-money transaction.
 

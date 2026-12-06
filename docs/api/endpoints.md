@@ -182,7 +182,7 @@ All booking endpoints require a guest session. Booking request fields are `roomI
 
 `POST /webhooks/razorpay` is mounted at the API root as `/api/webhooks/razorpay`. It accepts a raw JSON body, requires `X-Razorpay-Signature` and `x-razorpay-event-id`, verifies the signature with `RAZORPAY_WEBHOOK_SECRET`, fetches payment state from Razorpay, and deduplicates events. Configure `payment.captured` and `payment.failed` in the Razorpay Test Mode dashboard. It does not use guest cookies or CSRF; the HMAC is its authentication. Razorpay may retry non-2xx responses.
 
-Payments are test-only. Set `PAYMENT_MODE=test`, `RAZORPAY_KEY_ID` to a key beginning with `rzp_test_`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, and `PAYMENT_HOLD_MINUTES` (default 15). Do not provide live keys. Missing credentials return an explicit configuration error and never bypass payment. The API secret and webhook secret remain server-side. Room inventory must have explicitly stored INR prices; no USD conversion is performed for missing or non-INR room currency.
+Payments are test-only. Set `PAYMENT_MODE=test`, `RAZORPAY_KEY_ID` to a key beginning with `rzp_test_`, `RAZORPAY_KEY_SECRET`, and `PAYMENT_HOLD_MINUTES` (default 15). `RAZORPAY_WEBHOOK_SECRET` is optional and is needed only if you configure webhooks; without it, webhook requests are rejected while Checkout signature and captured-payment verification continue to work. Do not provide live keys. Missing API credentials return an explicit configuration error and never bypass payment. All Razorpay secrets remain server-side. Room inventory must have explicitly stored INR prices; no USD conversion is performed for missing or non-INR room currency.
 
 ## Admin
 
