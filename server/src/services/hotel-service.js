@@ -16,6 +16,13 @@ import {
   sendBookingStatusUpdate,
 } from './email-service.js';
 import { errorFields, logger } from '../utils/logger.js';
+import {
+  createTimelineEvent,
+  evaluateCancellation,
+  getBookingRoomNights,
+  getBookingRooms,
+  normalizeBookingRecord,
+} from './booking-domain.js';
 
 async function notifySafely(sender, message) {
   try {
@@ -262,7 +269,8 @@ export async function removeRoomImage(repository, roomId, key) {
 }
 
 export async function listBookings(repository, options) {
-  return repository.listBookings(options);
+  const bookings = await repository.listBookings(options);
+  return bookings.map(normalizeBookingRecord);
 }
 
 export async function getGuestBooking(repository, bookingId, userSub) {
@@ -270,48 +278,73 @@ export async function getGuestBooking(repository, bookingId, userSub) {
   if (!booking || (booking.userId || booking.userSub) !== userSub) {
     throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
   }
-  return booking;
+  return normalizeBookingRecord(booking);
 }
 
 export async function cancelBooking(
   repository,
   bookingId,
   userSub,
-  { admin = false, emailSender = sendBookingCancellation } = {}
+  { admin = false, emailSender = sendBookingCancellation, now = Date.now } = {}
 ) {
   const booking = await repository.getBooking(bookingId);
   if (!booking || (!admin && (booking.userId || booking.userSub) !== userSub)) {
     throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
   }
-  if (booking.status === 'CANCELLED') return booking;
+  if (booking.status === 'CANCELLED') return normalizeBookingRecord(booking);
   if (!['CONFIRMED', 'PENDING_PAYMENT'].includes(booking.status)) {
     throw new AppError(409, 'This booking cannot be cancelled.', 'INVALID_BOOKING_TRANSITION');
   }
-  if (booking.status === 'CONFIRMED' && booking.checkIn <= new Date().toISOString().slice(0, 10)) {
-    throw new AppError(409, 'A stay that has started cannot be cancelled online.', 'CANCELLATION_CLOSED');
-  }
+
+  const nowMs = now();
+  const cancellationEvaluation = evaluateCancellation(booking, nowMs);
   const expectedStatus = booking.status;
-  const nights = booking.nights.map((date) => ({ roomId: booking.roomId, date }));
+  const nights = getBookingRoomNights(booking);
+  const roomIds = getBookingRooms(booking).map((room) => room.roomId).filter(Boolean);
+
   try {
     if (expectedStatus === 'PENDING_PAYMENT') {
-      await repository.cleanupExpiredHolds(booking.roomId, booking.nights, Math.floor(Date.now() / 1000));
+      await repository.cleanupExpiredHolds(roomIds, booking.nights || [], Math.floor(nowMs / 1000));
       const current = await repository.getBooking(bookingId);
-      if (current?.status === 'CANCELLED') return current;
+      if (current?.status === 'CANCELLED') return normalizeBookingRecord(current);
       if (current?.status !== 'PENDING_PAYMENT') {
         throw new AppError(409, 'This booking cannot be cancelled.', 'INVALID_BOOKING_TRANSITION');
       }
     }
+    const cancellation = {
+      ...cancellationEvaluation,
+      cancelledBy: admin ? 'ADMIN' : userSub,
+    };
+    const nextTimeline = [
+      ...(Array.isArray(booking.timeline) ? booking.timeline : []),
+      createTimelineEvent({
+        type: 'BOOKING_CANCELLED',
+        label: 'Booking cancelled',
+        description: cancellation.withinFreeWindow
+          ? 'Cancelled within free cancellation window; room nights released.'
+          : `Cancelled after free window; policy fee ${cancellation.penaltyAmount} INR recorded.`,
+        actorType: admin ? 'ADMIN' : 'GUEST',
+        actorId: admin ? 'ADMIN' : userSub,
+        timestamp: cancellation.cancelledAt,
+      }),
+    ];
     const cancelled = await repository.cancelBooking(
       bookingId,
       nights,
-      expectedStatus
+      expectedStatus,
+      {
+        cancellation,
+        timeline: nextTimeline,
+        updatedAt: cancellation.cancelledAt,
+      }
     );
-    await notifySafely(emailSender, bookingEmailMessage(cancelled));
-    return cancelled;
+    const normalized = normalizeBookingRecord(cancelled);
+    await notifySafely(emailSender, bookingEmailMessage(normalized));
+    return normalized;
   } catch (error) {
     if (error.code !== 'BOOKING_CONFLICT') throw error;
     const latest = await repository.getBooking(bookingId);
-    if (latest?.status === 'CANCELLED') return latest;
+    if (latest?.status === 'CANCELLED') return normalizeBookingRecord(latest);
     throw error;
   }
 }
@@ -362,7 +395,7 @@ export async function getDashboardStats(repository) {
           booking.checkIn <= today &&
           booking.checkOut > today
       )
-      .map((booking) => booking.roomId)
+      .flatMap((booking) => getBookingRooms(booking).map((room) => room.roomId))
   );
   const byStatus = (status) => bookings.filter((booking) => booking.status === status).length;
   return {

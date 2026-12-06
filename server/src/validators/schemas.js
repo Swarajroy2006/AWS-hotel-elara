@@ -207,12 +207,47 @@ export const roomSchema = z.object({
   featured: z.boolean().default(false),
 });
 
-export const bookingSchema = z.object({
-  roomId: z.string().trim().min(2).max(80),
-  checkIn: z.string(),
-  checkOut: z.string(),
-  guests: z.coerce.number().int().min(1).max(12),
-}).strict();
+const bookingRoomSelectionSchema = z
+  .object({
+    roomId: z.string().trim().min(2).max(80),
+    quantity: z.coerce.number().int().min(1).max(1).optional(),
+    adults: z.coerce.number().int().min(1).max(12).optional(),
+    children: z.coerce.number().int().min(0).max(12).optional(),
+    guests: z.coerce.number().int().min(1).max(12).optional(),
+  })
+  .strict();
+
+export const bookingSchema = z
+  .object({
+    roomId: z.string().trim().min(2).max(80).optional(),
+    rooms: z.array(bookingRoomSelectionSchema).min(1).max(6).optional(),
+    checkIn: z.string(),
+    checkOut: z.string(),
+    guests: z.coerce.number().int().min(1).max(72).optional(),
+    adults: z.coerce.number().int().min(1).max(72).optional(),
+    children: z.coerce.number().int().min(0).max(72).optional(),
+    promoCode: z.string().trim().max(40).optional(),
+  })
+  .strict()
+  .refine((value) => Boolean(value.roomId || (value.rooms && value.rooms.length > 0)), {
+    message: "Select at least one room.",
+    path: ["roomId"],
+  });
+
+export const bookingQuoteSchema = bookingSchema;
+
+export const bookingModifySchema = z
+  .object({
+    roomId: z.string().trim().min(2).max(80).optional(),
+    rooms: z.array(bookingRoomSelectionSchema).min(1).max(6).optional(),
+    checkIn: z.string().optional(),
+    checkOut: z.string().optional(),
+    guests: z.coerce.number().int().min(1).max(72).optional(),
+    adults: z.coerce.number().int().min(1).max(72).optional(),
+    children: z.coerce.number().int().min(0).max(72).optional(),
+    promoCode: z.union([z.string().trim().max(40), z.null()]).optional(),
+  })
+  .strict();
 
 export const paymentVerificationSchema = z.object({
   razorpay_order_id: z.string().trim().regex(/^order_[A-Za-z0-9]+$/).max(64),

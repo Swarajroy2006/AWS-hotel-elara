@@ -16,8 +16,13 @@ The CloudFormation template defines one on-demand table (`hotel-elara-main`) wit
 | Entity | Keys | Index keys | Important attributes |
 |---|---|---|---|
 | Room | `PK=ROOM#<roomId>`, `SK=META` | `GSI1PK=ROOMS`, `GSI1SK=ACTIVE#<roomId>` or `ARCHIVED#<roomId>` | room fields, status, timestamps, S3 image keys/metadata (asset ID, category, MIME type, size, visibility, uploader, timestamps, optional ETag) |
+<<<<<<< HEAD
+| Booking | `PK=BOOKING#<bookingId>`, `SK=META` | `GSI1PK=USER#<userId>`, `GSI1SK=<createdAt>#<bookingId>`; `GSI2PK=BOOKINGS`, `GSI2SK=<createdAt>#<bookingId>` | guest/rooms snapshot (`rooms[]` + legacy `roomId`/`roomName` mirrors), dates, adults/children/guestCount, server-calculated `pricing` (subtotal, promo discount, GST, service fee, total), `promo`, `cancellationPolicy`, `timeline[]`, `invoiceId`, email statuses, booking status, payment status, amount in paise, demo payment attempt ID, hold expiry |
+| Legacy payment-order lookup | `PK=PAYMENT_ORDER#<orderId>`, `SK=BOOKING#<bookingId>` | `GSI3PK=PAYMENT_ORDER#<orderId>`, `GSI3SK=BOOKING#<bookingId>` | Historical provider records only; new demo payments do not write these items |
+=======
 | Booking | `PK=BOOKING#<bookingId>`, `SK=META` | `GSI1PK=USER#<userId>`, `GSI1SK=<createdAt>#<bookingId>`; `GSI2PK=BOOKINGS`, `GSI2SK=<createdAt>#<bookingId>`; `GSI3PK=PAYMENT_ORDER#<orderId>`, `GSI3SK=BOOKING#<bookingId>` | guest/room snapshot, dates, historical rate/total, booking status, payment status, amount in paise, active Razorpay order/payment IDs, hold expiry |
 | Historical payment-order lookup | `PK=PAYMENT_ORDER#<orderId>`, `SK=BOOKING#<bookingId>` | `GSI3PK=PAYMENT_ORDER#<orderId>`, `GSI3SK=BOOKING#<bookingId>` | bookingId, prior orderId, 90-day TTL; retained when a failed order is retried |
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
 | Room-night reservation | `PK=ROOM#<roomId>`, `SK=NIGHT#YYYY-MM-DD` | none | bookingId, `status=HELD`, `ACTIVE`, or `RELEASED`; hold expiry epoch while held |
 | Razorpay webhook event | `PK=RAZORPAY_EVENT#<eventId>`, `SK=META` | none | event type, booking/order/payment references, processed time, 90-day TTL |
 | User | `PK=USER#<userId>`, `SK=META` | none | profile, optional normalized email/phone, primary registration channel, Argon2id password hash, role, separate contact verification/account state, timestamps |
@@ -48,7 +53,9 @@ Passwords are stored only as Argon2id hashes. Account OTP challenges store only 
 
 ## Booking atomicity and transaction limits
 
-Dates are interpreted as UTC calendar dates (`YYYY-MM-DD`). Check-in must be after the current UTC date; checkout must be later than check-in and is not reserved as a night. A stay may have at most 98 occupied nights. Creating a pending booking and its temporary holds is one transaction: room-active `ConditionCheck`, booking `Put`, and one conditional reservation `Put` per night, at most 100 actions. Each night write permits only an absent reservation or one marked `RELEASED`. Concurrent writes to the same room-night key cannot both succeed.
+Dates are interpreted as UTC calendar dates (`YYYY-MM-DD`). Check-in must be after the current UTC date; checkout must be later than check-in and is not reserved as a night. A stay may have at most 98 occupied nights. Creating a pending booking (single or multi-room) and its temporary holds is one transaction: room-active `ConditionCheck` per room, booking `Put`, and one conditional reservation `Put` per room-night, at most 100 actions. Each night write permits only an absent reservation or one marked `RELEASED`. Concurrent writes to the same room-night key cannot both succeed.
+
+Modifying a `PENDING_PAYMENT` or `CONFIRMED` booking atomically updates the booking item (conditioned on `updatedAt`), releases removed room-nights to `RELEASED`, and reserves newly added room-nights in one transaction (at most 100 actions).
 
 After a server-verified captured payment, a transaction conditionally changes the booking from `PENDING_PAYMENT` to `CONFIRMED` and all its room-night holds from `HELD` to `ACTIVE`. The transaction also checks that the current order matches and the hold has not expired; with 98 nights it uses at most 99 actions. Failed or expired holds are never confirmed.
 

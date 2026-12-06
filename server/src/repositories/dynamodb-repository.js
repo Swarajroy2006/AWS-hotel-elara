@@ -17,6 +17,13 @@ import {
   matchesAdminBookingFilters,
 } from '../utils/admin-booking-query.js';
 import { decodeCursor, encodeCursor } from '../utils/pagination.js';
+import { createTimelineEvent, getBookingRoomNights } from '../services/booking-domain.js';
+
+function normalizeRoomNightsInput(booking, nightsOrRoomNights = []) {
+  return nightsOrRoomNights.map((item) =>
+    typeof item === 'string' ? { roomId: booking.roomId, date: item } : item
+  );
+}
 
 const tableName = environment.dynamodb.tableName;
 const roomsIndex = environment.dynamodb.roomsIndex;
@@ -188,15 +195,23 @@ export class DynamoRepository {
     );
   }
 
-  async cleanupExpiredHolds(roomId, nights, nowEpoch = Math.floor(Date.now() / 1000)) {
-    const reservations = await this.getReservations(roomId, nights);
-    const expiredBookingIds = new Set(
-      reservations
-        .filter((reservation) =>
-          reservation.status === 'HELD' && reservation.holdExpiresAtEpoch <= nowEpoch
-        )
-        .map((reservation) => reservation.bookingId)
+  async cleanupExpiredHolds(roomIdOrRooms, nights, nowEpoch = Math.floor(Date.now() / 1000)) {
+    const roomIds = Array.isArray(roomIdOrRooms) ? roomIdOrRooms : [roomIdOrRooms];
+    const reservationsByRoom = await Promise.all(
+      roomIds.filter(Boolean).map(async (roomId) => ({
+        roomId,
+        reservations: await this.getReservations(roomId, nights),
+      }))
     );
+
+    const expiredBookingIds = new Set();
+    for (const { reservations } of reservationsByRoom) {
+      for (const reservation of reservations) {
+        if (reservation.status === 'HELD' && reservation.holdExpiresAtEpoch <= nowEpoch) {
+          expiredBookingIds.add(reservation.bookingId);
+        }
+      }
+    }
 
     for (const bookingId of expiredBookingIds) {
       const booking = await this.getBooking(bookingId);
@@ -206,15 +221,17 @@ export class DynamoRepository {
       ) {
         await this.expirePendingBooking(bookingId, nowEpoch);
       } else if (!booking) {
-        await Promise.all(
-          reservations
-            .filter((reservation) =>
-              reservation.bookingId === bookingId &&
-              reservation.status === 'HELD' &&
-              reservation.holdExpiresAtEpoch <= nowEpoch
-            )
-            .map((reservation) => this.releaseExpiredOrphanHold(roomId, reservation.SK, nowEpoch))
-        );
+        for (const { roomId, reservations } of reservationsByRoom) {
+          await Promise.all(
+            reservations
+              .filter((reservation) =>
+                reservation.bookingId === bookingId &&
+                reservation.status === 'HELD' &&
+                reservation.holdExpiresAtEpoch <= nowEpoch
+              )
+              .map((reservation) => this.releaseExpiredOrphanHold(roomId, reservation.SK, nowEpoch))
+          );
+        }
       }
     }
   }
@@ -241,18 +258,20 @@ export class DynamoRepository {
     }
   }
 
-  async createPendingBooking(booking, nights, _nowEpoch = Math.floor(Date.now() / 1000)) {
+  async createPendingBooking(booking, nightsOrRoomNights, _nowEpoch = Math.floor(Date.now() / 1000)) {
     const now = new Date().toISOString();
+    const roomNights = normalizeRoomNightsInput(booking, nightsOrRoomNights);
+    const roomIds = [...new Set(roomNights.map((night) => night.roomId))];
     const TransactItems = [
-      {
+      ...roomIds.map((roomId) => ({
         ConditionCheck: {
           TableName: tableName,
-          Key: { PK: `ROOM#${booking.roomId}`, SK: 'META' },
+          Key: { PK: `ROOM#${roomId}`, SK: 'META' },
           ConditionExpression: '#status = :active',
           ExpressionAttributeNames: { '#status': 'status' },
           ExpressionAttributeValues: { ':active': 'ACTIVE' },
         },
-      },
+      })),
       {
         Put: {
           TableName: tableName,
@@ -270,12 +289,12 @@ export class DynamoRepository {
           ConditionExpression: 'attribute_not_exists(PK)',
         },
       },
-      ...nights.map((date) => ({
+      ...roomNights.map((night) => ({
         Put: {
           TableName: tableName,
           Item: {
-            PK: `ROOM#${booking.roomId}`,
-            SK: `NIGHT#${date}`,
+            PK: `ROOM#${night.roomId}`,
+            SK: `NIGHT#${night.date}`,
             bookingId: booking.bookingId,
             status: 'HELD',
             holdExpiresAtEpoch: booking.holdExpiresAtEpoch,
@@ -287,6 +306,14 @@ export class DynamoRepository {
         },
       })),
     ];
+
+    if (TransactItems.length > 100) {
+      throw new AppError(
+        400,
+        'Selected rooms and nights exceed the maximum single-transaction reservation limit.',
+        'RESERVATION_LIMIT_EXCEEDED'
+      );
+    }
 
     try {
       await dynamoDocumentClient.send(
@@ -301,6 +328,9 @@ export class DynamoRepository {
     }
   }
 
+<<<<<<< HEAD
+  async updatePaymentAttempt(bookingId, attemptId, nowEpoch, expectedAttemptId, { timelineEvent } = {}) {
+=======
   async findBookingByOrderId(orderId) {
     const items = await queryAll({
       TableName: tableName,
@@ -313,6 +343,7 @@ export class DynamoRepository {
   }
 
   async updatePaymentOrder(bookingId, orderId, nowEpoch, expectedOrderId) {
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
     const current = await this.getBooking(bookingId);
     if (
       !current ||
@@ -323,6 +354,33 @@ export class DynamoRepository {
     }
     if (current.razorpayOrderId !== expectedOrderId) return current;
     const now = new Date(nowEpoch * 1000).toISOString();
+<<<<<<< HEAD
+    const attemptCondition = expectedAttemptId
+      ? 'paymentAttemptId = :previousAttempt'
+      : 'attribute_not_exists(paymentAttemptId)';
+    const nextTimeline = timelineEvent
+      ? [...(Array.isArray(current.timeline) ? current.timeline : []), timelineEvent]
+      : undefined;
+    try {
+      const result = await dynamoDocumentClient.send(
+        new UpdateCommand({
+          TableName: tableName,
+          Key: { PK: `BOOKING#${bookingId}`, SK: 'META' },
+          UpdateExpression:
+            `SET paymentAttemptId = :attemptId, paymentStatus = :created, updatedAt = :now${nextTimeline ? ', timeline = :timeline' : ''} REMOVE paymentId, paymentFailureCode, simulatedAt, razorpayOrderId, razorpayOrderIds, razorpayPaymentId, paymentCapturedAt, GSI3PK, GSI3SK`,
+          ConditionExpression:
+            `#status = :pending AND holdExpiresAtEpoch > :nowEpoch AND (paymentStatus = :failed OR paymentStatus = :created) AND ${attemptCondition}`,
+          ExpressionAttributeNames: { '#status': 'status' },
+          ExpressionAttributeValues: {
+            ':attemptId': attemptId,
+            ':created': 'CREATED',
+            ':failed': 'FAILED',
+            ':pending': 'PENDING_PAYMENT',
+            ...(expectedAttemptId ? { ':previousAttempt': expectedAttemptId } : {}),
+            ...(nextTimeline ? { ':timeline': nextTimeline } : {}),
+            ':now': now,
+            ':nowEpoch': nowEpoch,
+=======
     const TransactItems = [];
     if (current.razorpayOrderId) {
       TransactItems.push({
@@ -338,6 +396,7 @@ export class DynamoRepository {
             orderId: current.razorpayOrderId,
             createdAt: now,
             ttl: nowEpoch + 90 * 24 * 60 * 60,
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
           },
           ConditionExpression: 'attribute_not_exists(PK)',
         },
@@ -385,18 +444,41 @@ export class DynamoRepository {
     }
   }
 
+<<<<<<< HEAD
+  async confirmPendingBooking(
+    bookingId,
+    { attemptId, nowEpoch, simulatedAt, timelineEvent, invoiceId, confirmationEmailStatus }
+  ) {
+=======
   async confirmPendingBooking(bookingId, { orderId, paymentId, nowEpoch, capturedAt }) {
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
     const current = await this.getBooking(bookingId);
     if (current?.status === 'CONFIRMED' && current.razorpayPaymentId === paymentId) {
       return { booking: current, transitioned: false };
     }
+    if (!current || current.status !== 'PENDING_PAYMENT') {
+      throw new AppError(409, 'The booking is no longer eligible for payment confirmation.', 'BOOKING_CONFLICT');
+    }
+    const roomNights = getBookingRoomNights(current);
+    const nextTimeline = timelineEvent
+      ? [...(Array.isArray(current.timeline) ? current.timeline : []), timelineEvent]
+      : undefined;
+    const extraSetClauses = [
+      ...(invoiceId ? ['invoiceId = :invoiceId'] : []),
+      ...(confirmationEmailStatus ? ['confirmationEmailStatus = :confirmationEmailStatus'] : []),
+      ...(nextTimeline ? ['timeline = :timeline'] : []),
+    ];
     const TransactItems = [
       {
         Update: {
           TableName: tableName,
           Key: { PK: `BOOKING#${bookingId}`, SK: 'META' },
           UpdateExpression:
+<<<<<<< HEAD
+            `SET #status = :confirmed, paymentStatus = :simulated, simulatedAt = :simulatedAt, updatedAt = :simulatedAt${extraSetClauses.length ? `, ${extraSetClauses.join(', ')}` : ''} REMOVE paymentFailureCode`,
+=======
             'SET #status = :confirmed, paymentStatus = :captured, razorpayPaymentId = :paymentId, paymentCapturedAt = :capturedAt, updatedAt = :capturedAt',
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
           ConditionExpression:
             '#status = :pending AND razorpayOrderId = :orderId AND paymentStatus <> :captured AND holdExpiresAtEpoch > :nowEpoch',
           ExpressionAttributeNames: { '#status': 'status' },
@@ -408,13 +490,16 @@ export class DynamoRepository {
             ':pending': 'PENDING_PAYMENT',
             ':orderId': orderId,
             ':nowEpoch': nowEpoch,
+            ...(invoiceId ? { ':invoiceId': invoiceId } : {}),
+            ...(confirmationEmailStatus ? { ':confirmationEmailStatus': confirmationEmailStatus } : {}),
+            ...(nextTimeline ? { ':timeline': nextTimeline } : {}),
           },
         },
       },
-      ...(current?.nights || []).map((date) => ({
+      ...roomNights.map((night) => ({
         Update: {
           TableName: tableName,
-          Key: { PK: `ROOM#${current.roomId}`, SK: `NIGHT#${date}` },
+          Key: { PK: `ROOM#${night.roomId}`, SK: `NIGHT#${night.date}` },
           UpdateExpression:
             'SET #status = :active, updatedAt = :capturedAt REMOVE holdExpiresAtEpoch, ttl',
           ConditionExpression:
@@ -430,9 +515,6 @@ export class DynamoRepository {
         },
       })),
     ];
-    if (!current || current.status !== 'PENDING_PAYMENT') {
-      throw new AppError(409, 'The booking is no longer eligible for payment confirmation.', 'BOOKING_CONFLICT');
-    }
 
     try {
       await dynamoDocumentClient.send(new TransactWriteCommand({ TransactItems }));
@@ -459,13 +541,24 @@ export class DynamoRepository {
       return false;
     }
     const now = new Date(nowEpoch * 1000).toISOString();
+    const roomNights = getBookingRoomNights(booking);
+    const nextTimeline = [
+      ...(Array.isArray(booking.timeline) ? booking.timeline : []),
+      createTimelineEvent({
+        type: 'BOOKING_EXPIRED',
+        label: 'Payment hold expired',
+        description: 'The room hold expired before demo payment was completed.',
+        actorType: 'SYSTEM',
+        timestamp: now,
+      }),
+    ];
     const TransactItems = [
       {
         Update: {
           TableName: tableName,
           Key: { PK: `BOOKING#${bookingId}`, SK: 'META' },
           UpdateExpression:
-            'SET #status = :expired, paymentStatus = :expired, updatedAt = :now',
+            'SET #status = :expired, paymentStatus = :expired, updatedAt = :now, timeline = :timeline',
           ConditionExpression: '#status = :pending AND holdExpiresAtEpoch <= :nowEpoch',
           ExpressionAttributeNames: { '#status': 'status' },
           ExpressionAttributeValues: {
@@ -473,13 +566,14 @@ export class DynamoRepository {
             ':pending': 'PENDING_PAYMENT',
             ':now': now,
             ':nowEpoch': nowEpoch,
+            ':timeline': nextTimeline,
           },
         },
       },
-      ...(booking.nights || []).map((date) => ({
+      ...roomNights.map((night) => ({
         Update: {
           TableName: tableName,
-          Key: { PK: `ROOM#${booking.roomId}`, SK: `NIGHT#${date}` },
+          Key: { PK: `ROOM#${night.roomId}`, SK: `NIGHT#${night.date}` },
           UpdateExpression:
             'SET #status = :released, updatedAt = :now REMOVE holdExpiresAtEpoch, ttl',
           ConditionExpression:
@@ -504,14 +598,33 @@ export class DynamoRepository {
     }
   }
 
+<<<<<<< HEAD
+  async markPaymentFailed(bookingId, { attemptId, failureCode, nowEpoch, timelineEvent }) {
+    const current = await this.getBooking(bookingId);
+    if (
+      current?.status === 'PENDING_PAYMENT' &&
+      current.paymentStatus === 'FAILED' &&
+      current.paymentAttemptId === attemptId
+    ) {
+      return current;
+    }
+    const nextTimeline = timelineEvent
+      ? [...(Array.isArray(current?.timeline) ? current.timeline : []), timelineEvent]
+      : undefined;
+=======
   async markPaymentFailed(bookingId, { orderId, paymentId, failureCode, nowEpoch }) {
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
     try {
       const result = await dynamoDocumentClient.send(
         new UpdateCommand({
           TableName: tableName,
           Key: { PK: `BOOKING#${bookingId}`, SK: 'META' },
           UpdateExpression:
+<<<<<<< HEAD
+            `SET paymentStatus = :failed, paymentFailureCode = :failureCode, updatedAt = :now${nextTimeline ? ', timeline = :timeline' : ''}`,
+=======
             'SET paymentStatus = :failed, razorpayPaymentId = :paymentId, paymentFailureCode = :failureCode, updatedAt = :now',
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
           ConditionExpression:
             '#status = :pending AND razorpayOrderId = :orderId AND holdExpiresAtEpoch > :nowEpoch AND paymentStatus <> :captured',
           ExpressionAttributeNames: { '#status': 'status' },
@@ -523,7 +636,11 @@ export class DynamoRepository {
             ':pending': 'PENDING_PAYMENT',
             ':orderId': orderId,
             ':nowEpoch': nowEpoch,
+<<<<<<< HEAD
+            ...(nextTimeline ? { ':timeline': nextTimeline } : {}),
+=======
             ':captured': 'CAPTURED',
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
           },
           ReturnValues: 'ALL_NEW',
         })
@@ -898,15 +1015,19 @@ export class DynamoRepository {
     };
   }
 
-  async cancelBooking(bookingId, nights, expectedStatus = 'CONFIRMED') {
-    const now = new Date().toISOString();
+  async cancelBooking(bookingId, nights, expectedStatus = 'CONFIRMED', cancellationPatch = {}) {
+    const now = cancellationPatch.updatedAt || new Date().toISOString();
     const expectedReservationStatus = expectedStatus === 'PENDING_PAYMENT' ? 'HELD' : 'ACTIVE';
+    const extraSet = [
+      ...(cancellationPatch.cancellation ? ['cancellation = :cancellation'] : []),
+      ...(cancellationPatch.timeline ? ['timeline = :timeline'] : []),
+    ];
     const TransactItems = [
       {
         Update: {
           TableName: tableName,
           Key: { PK: `BOOKING#${bookingId}`, SK: 'META' },
-          UpdateExpression: 'SET #status = :cancelled, updatedAt = :now',
+          UpdateExpression: `SET #status = :cancelled, updatedAt = :now${extraSet.length ? `, ${extraSet.join(', ')}` : ''}`,
           ConditionExpression:
             expectedStatus === 'PENDING_PAYMENT'
               ? '#status = :expected AND holdExpiresAtEpoch > :nowEpoch'
@@ -916,6 +1037,8 @@ export class DynamoRepository {
             ':cancelled': 'CANCELLED',
             ':expected': expectedStatus,
             ':now': now,
+            ...(cancellationPatch.cancellation ? { ':cancellation': cancellationPatch.cancellation } : {}),
+            ...(cancellationPatch.timeline ? { ':timeline': cancellationPatch.timeline } : {}),
             ...(expectedStatus === 'PENDING_PAYMENT'
               ? { ':nowEpoch': Math.floor(Date.now() / 1000) }
               : {}),
@@ -950,6 +1073,136 @@ export class DynamoRepository {
       throw error;
     }
     return this.getBooking(bookingId);
+  }
+
+  async modifyBooking(
+    bookingId,
+    {
+      expectedUpdatedAt,
+      updatedBooking,
+      nightsToRelease = [],
+      nightsToReserve = [],
+      nowEpoch = Math.floor(Date.now() / 1000),
+    }
+  ) {
+    const nowIso = updatedBooking.updatedAt || new Date(nowEpoch * 1000).toISOString();
+    const targetReservationStatus = updatedBooking.status === 'PENDING_PAYMENT' ? 'HELD' : 'ACTIVE';
+    const roomIdsToReserve = [...new Set(nightsToReserve.map((night) => night.roomId))];
+
+    const TransactItems = [
+      ...roomIdsToReserve.map((roomId) => ({
+        ConditionCheck: {
+          TableName: tableName,
+          Key: { PK: `ROOM#${roomId}`, SK: 'META' },
+          ConditionExpression: '#status = :active',
+          ExpressionAttributeNames: { '#status': 'status' },
+          ExpressionAttributeValues: { ':active': 'ACTIVE' },
+        },
+      })),
+      {
+        Put: {
+          TableName: tableName,
+          Item: {
+            ...updatedBooking,
+            PK: `BOOKING#${bookingId}`,
+            SK: 'META',
+            GSI1PK: `USER#${updatedBooking.userId || updatedBooking.userSub}`,
+            GSI1SK: `${updatedBooking.createdAt}#${bookingId}`,
+            GSI2PK: 'BOOKINGS',
+            GSI2SK: `${updatedBooking.createdAt}#${bookingId}`,
+          },
+          ConditionExpression: 'attribute_exists(PK) AND updatedAt = :expectedUpdatedAt',
+          ExpressionAttributeValues: {
+            ':expectedUpdatedAt': expectedUpdatedAt,
+          },
+        },
+      },
+      ...nightsToRelease.map((night) => ({
+        Update: {
+          TableName: tableName,
+          Key: { PK: `ROOM#${night.roomId}`, SK: `NIGHT#${night.date}` },
+          UpdateExpression: 'SET #status = :released, updatedAt = :now REMOVE holdExpiresAtEpoch, ttl',
+          ConditionExpression: 'bookingId = :bookingId AND (#status = :held OR #status = :active)',
+          ExpressionAttributeNames: { '#status': 'status' },
+          ExpressionAttributeValues: {
+            ':released': 'RELEASED',
+            ':held': 'HELD',
+            ':active': 'ACTIVE',
+            ':bookingId': bookingId,
+            ':now': nowIso,
+          },
+        },
+      })),
+      ...nightsToReserve.map((night) => ({
+        Put: {
+          TableName: tableName,
+          Item: {
+            PK: `ROOM#${night.roomId}`,
+            SK: `NIGHT#${night.date}`,
+            bookingId,
+            status: targetReservationStatus,
+            ...(targetReservationStatus === 'HELD'
+              ? { holdExpiresAtEpoch: updatedBooking.holdExpiresAtEpoch }
+              : {}),
+            updatedAt: nowIso,
+          },
+          ConditionExpression: 'attribute_not_exists(PK) OR #status = :released',
+          ExpressionAttributeNames: { '#status': 'status' },
+          ExpressionAttributeValues: { ':released': 'RELEASED' },
+        },
+      })),
+    ];
+
+    if (TransactItems.length > 100) {
+      throw new AppError(
+        400,
+        'The modified reservation exceeds the maximum single-transaction limit.',
+        'RESERVATION_LIMIT_EXCEEDED'
+      );
+    }
+
+    try {
+      await dynamoDocumentClient.send(new TransactWriteCommand({ TransactItems }));
+      return this.getBooking(bookingId);
+    } catch (error) {
+      if (isConditionalFailure(error)) {
+        throw new AppError(
+          409,
+          'One or more selected rooms are unavailable or the booking changed.',
+          'ROOM_UNAVAILABLE'
+        );
+      }
+      throw error;
+    }
+  }
+
+  async updateBookingFields(bookingId, updates = {}) {
+    const entries = Object.entries(updates).filter(([key]) => !['PK', 'SK', 'bookingId'].includes(key));
+    if (entries.length === 0) return this.getBooking(bookingId);
+
+    const exprNames = {};
+    const exprValues = {};
+    const setClauses = [];
+    entries.forEach(([key, value], index) => {
+      const nameAlias = `#u${index}`;
+      const valueAlias = `:u${index}`;
+      exprNames[nameAlias] = key;
+      exprValues[valueAlias] = value;
+      setClauses.push(`${nameAlias} = ${valueAlias}`);
+    });
+
+    const result = await dynamoDocumentClient.send(
+      new UpdateCommand({
+        TableName: tableName,
+        Key: { PK: `BOOKING#${bookingId}`, SK: 'META' },
+        UpdateExpression: `SET ${setClauses.join(', ')}`,
+        ConditionExpression: 'attribute_exists(PK)',
+        ExpressionAttributeNames: exprNames,
+        ExpressionAttributeValues: exprValues,
+        ReturnValues: 'ALL_NEW',
+      })
+    );
+    return result.Attributes;
   }
 
   async setBookingStatus(bookingId, status) {

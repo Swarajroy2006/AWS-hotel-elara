@@ -1,10 +1,10 @@
-import { createContext, useContext, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import { getDefaultStayDates } from '../utils/formatters.js';
 
 const BookingSearchContext = createContext(null);
 
 /**
- * Shared stay search state (check-in, check-out, guest count, room preference).
+ * Shared stay search state (check-in, check-out, guest count, room preference, multi-room tray).
  * Preserves selected stay details from the public search through room booking.
  */
 export function BookingSearchProvider({ children }) {
@@ -15,11 +15,39 @@ export function BookingSearchProvider({ children }) {
     adults: 2,
     children: 0,
     preferredCategory: 'All Suites & Rooms',
+    promoCode: '',
   });
+  const [selectedRooms, setSelectedRooms] = useState([]);
 
-  const updateSearchCriteria = (updates) => {
+  const updateSearchCriteria = useCallback((updates) => {
     setSearchCriteria((prev) => ({ ...prev, ...updates }));
-  };
+  }, []);
+
+  const addRoomToStay = useCallback((room) => {
+    if (!room?.roomId) return;
+    setSelectedRooms((prev) => {
+      if (prev.some((item) => item.roomId === room.roomId)) return prev;
+      return [
+        ...prev,
+        {
+          roomId: room.roomId,
+          name: room.name,
+          category: room.category,
+          pricePerNight: room.pricePerNight,
+          maxOccupancy: room.maxOccupancy,
+          currency: room.currency || 'INR',
+        },
+      ];
+    });
+  }, []);
+
+  const removeRoomFromStay = useCallback((roomId) => {
+    setSelectedRooms((prev) => prev.filter((item) => item.roomId !== roomId));
+  }, []);
+
+  const clearSelectedRooms = useCallback(() => {
+    setSelectedRooms([]);
+  }, []);
 
   const totalGuests = Number(searchCriteria.adults || 1) + Number(searchCriteria.children || 0);
 
@@ -27,9 +55,21 @@ export function BookingSearchProvider({ children }) {
     () => ({
       searchCriteria,
       totalGuests,
+      selectedRooms,
       updateSearchCriteria,
+      addRoomToStay,
+      removeRoomFromStay,
+      clearSelectedRooms,
     }),
-    [searchCriteria, totalGuests]
+    [
+      searchCriteria,
+      totalGuests,
+      selectedRooms,
+      updateSearchCriteria,
+      addRoomToStay,
+      removeRoomFromStay,
+      clearSelectedRooms,
+    ]
   );
 
   return (
@@ -44,4 +84,3 @@ export function useBookingSearch() {
   }
   return context;
 }
-

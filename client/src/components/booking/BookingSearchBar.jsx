@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Calendar, Users, Sparkles } from 'lucide-react';
+import { Calendar, Plus, Sparkles, Tag, Trash2, Users } from 'lucide-react';
 import { useBookingSearch } from '../../context/BookingSearchContext.jsx';
 import { ROOM_CATEGORIES } from '../../constants/roomCatalog.js';
 import { ROUTES } from '../../constants/routes.js';
@@ -8,10 +8,11 @@ import { calculateNights, formatCurrency } from '../../utils/formatters.js';
 import Button from '../common/Button.jsx';
 import {
   createBooking,
-  getRoomAvailability,
+  quoteBooking,
   retryBookingPayment,
   verifyBookingPayment,
 } from '../../services/api/bookingsService.js';
+import { getRooms } from '../../services/api/roomsService.js';
 import { getApiErrorMessage } from '../../services/api/request.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { openRazorpayCheckout } from '../../services/payments/razorpayCheckout.js';
@@ -30,8 +31,19 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useAuth();
-  const { searchCriteria, updateSearchCriteria } = useBookingSearch();
-  const [availability, setAvailability] = useState(null);
+  const {
+    searchCriteria,
+    selectedRooms,
+    updateSearchCriteria,
+    addRoomToStay,
+    removeRoomFromStay,
+    clearSelectedRooms,
+  } = useBookingSearch();
+
+  const [catalogRooms, setCatalogRooms] = useState([]);
+  const [extraRoomId, setExtraRoomId] = useState('');
+  const [promoInput, setPromoInput] = useState(searchCriteria.promoCode || '');
+  const [quote, setQuote] = useState(null);
   const [availabilityLoading, setAvailabilityLoading] = useState(false);
   const [bookingLoading, setBookingLoading] = useState(false);
   const [requestError, setRequestError] = useState('');
@@ -39,46 +51,97 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
   const [pendingBooking, setPendingBooking] = useState(null);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
 
+  useEffect(() => {
+    if (mode !== 'detail') return;
+    getRooms()
+      .then((res) => setCatalogRooms(res.rooms || []))
+      .catch(() => setCatalogRooms([]));
+  }, [mode]);
+
+  const stayRooms = useMemo(() => {
+    if (!room) return selectedRooms;
+    const extras = selectedRooms.filter((item) => item.roomId !== room.roomId);
+    return [room, ...extras];
+  }, [room, selectedRooms]);
+
+  const totalCapacity = useMemo(
+    () => stayRooms.reduce((sum, item) => sum + Number(item.maxOccupancy || 1), 0),
+    [stayRooms]
+  );
+
+  const addableRooms = useMemo(
+    () => catalogRooms.filter((item) => !stayRooms.some((selected) => selected.roomId === item.roomId)),
+    [catalogRooms, stayRooms]
+  );
+
   const nights = calculateNights(searchCriteria.checkIn, searchCriteria.checkOut);
   const effectiveNights = nights > 0 ? nights : 1;
-  const estimatedSubtotal = room ? room.pricePerNight * effectiveNights : 0;
+  const estimatedSubtotal = stayRooms.reduce(
+    (sum, item) => sum + Number(item.pricePerNight || 0) * effectiveNights,
+    0
+  );
 
   const handleHeroSubmit = (event) => {
     event.preventDefault();
+    const totalGuests = Number(searchCriteria.adults || 1) + Number(searchCriteria.children || 0);
     const params = new URLSearchParams({
       checkIn: searchCriteria.checkIn,
       checkOut: searchCriteria.checkOut,
-      guests: String(searchCriteria.adults),
+      guests: String(totalGuests),
       category: searchCriteria.preferredCategory,
     });
     navigate(`${ROUTES.ROOMS}?${params.toString()}`);
   };
 
-  const handleDetailInquiry = (event) => {
-    event.preventDefault();
-    setAvailability(null);
+  const fetchServerQuote = async (overridePromo) => {
+    if (!room) return;
+    setQuote(null);
     setRequestError('');
     setBookingComplete(false);
     setPendingBooking(null);
     setAvailabilityLoading(true);
-    getRoomAvailability(room.roomId, {
-      checkIn: searchCriteria.checkIn,
-      checkOut: searchCriteria.checkOut,
-      guests: searchCriteria.adults,
-    })
-      .then(setAvailability)
-      .catch((error) => {
-        setRequestError(
-          getApiErrorMessage(error, 'Availability could not be checked. Try again.')
-        );
-      })
-      .finally(() => setAvailabilityLoading(false));
+    const codeToApply = overridePromo !== undefined ? overridePromo : promoInput;
+    try {
+      const result = await quoteBooking({
+        checkIn: searchCriteria.checkIn,
+        checkOut: searchCriteria.checkOut,
+        rooms: stayRooms.map((item) => ({ roomId: item.roomId, quantity: 1 })),
+        adults: Number(searchCriteria.adults || 1),
+        children: Number(searchCriteria.children || 0),
+        ...(codeToApply.trim() ? { promoCode: codeToApply.trim() } : {}),
+      });
+      setQuote(result);
+      updateSearchCriteria({ promoCode: codeToApply.trim() });
+    } catch (error) {
+      setRequestError(
+        getApiErrorMessage(error, 'Availability and pricing could not be checked. Try again.')
+      );
+    } finally {
+      setAvailabilityLoading(false);
+    }
+  };
+
+  const handleDetailInquiry = (event) => {
+    event.preventDefault();
+    fetchServerQuote();
   };
 
   const openCheckout = async (bookingId, checkout) => {
     setRequestError('');
     setCheckoutOpen(true);
     try {
+<<<<<<< HEAD
+      const booking = await simulateBookingPayment(pendingBooking.bookingId, outcome);
+      setPendingBooking(booking);
+      setCheckoutOpen(false);
+      setDemoCheckout(null);
+      if (outcome === 'success' && booking.status === 'CONFIRMED' && booking.paymentStatus === 'SIMULATED') {
+        setBookingComplete(true);
+        clearSelectedRooms();
+      } else {
+        setRequestError('The demo payment failed. No money moved; your room hold remains active while you retry.');
+      }
+=======
       await openRazorpayCheckout(checkout, {
         onSuccess: async (result) => {
           const booking = await verifyBookingPayment(bookingId, result);
@@ -98,6 +161,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
           setRequestError('Payment window closed. Your room is held for a limited time.');
         },
       });
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
     } catch (error) {
       setCheckoutOpen(false);
       setRequestError(
@@ -116,11 +180,14 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
     setBookingLoading(true);
     setRequestError('');
     try {
+      const activePromo = promoInput.trim();
       const { booking, checkout } = await createBooking({
-        roomId: room.roomId,
         checkIn: searchCriteria.checkIn,
         checkOut: searchCriteria.checkOut,
-        guests: searchCriteria.adults,
+        rooms: stayRooms.map((item) => ({ roomId: item.roomId, quantity: 1 })),
+        adults: Number(searchCriteria.adults || 1),
+        children: Number(searchCriteria.children || 0),
+        ...(activePromo ? { promoCode: activePromo } : {}),
       });
       setPendingBooking(booking);
       await openCheckout(booking.bookingId, checkout);
@@ -128,7 +195,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
       setRequestError(
         getApiErrorMessage(error, 'Your booking could not be completed. Try again.')
       );
-      setAvailability(null);
+      setQuote(null);
     } finally {
       setBookingLoading(false);
     }
@@ -143,7 +210,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
       await openCheckout(pendingBooking.bookingId, checkout);
     } catch (error) {
       setRequestError(
-        error.response?.data?.error?.message || 'Demo payment could not be restarted.'
+        getApiErrorMessage(error, 'Demo payment could not be restarted.')
       );
     } finally {
       setBookingLoading(false);
@@ -151,6 +218,9 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
   };
 
   if (mode === 'detail' && room) {
+    const activePricing = quote?.pricing;
+    const isAvailable = quote?.available;
+
     return (
       <aside
         id="reserve"
@@ -165,7 +235,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
             <span className="ml-1.5 text-sm text-elara-muted">/ night</span>
           </div>
           <span className="font-ui text-xs uppercase tracking-[0.16em] text-elara-gold">
-            Max {room.maxOccupancy} Guests
+            Max {totalCapacity} Guests
           </span>
         </div>
 
@@ -185,7 +255,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
                 value={searchCriteria.checkIn}
                 onChange={(e) => {
                   updateSearchCriteria({ checkIn: e.target.value });
-                  setAvailability(null);
+                  setQuote(null);
                   setBookingComplete(false);
                   setPendingBooking(null);
                 }}
@@ -207,7 +277,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
                 value={searchCriteria.checkOut}
                 onChange={(e) => {
                   updateSearchCriteria({ checkOut: e.target.value });
-                  setAvailability(null);
+                  setQuote(null);
                   setBookingComplete(false);
                   setPendingBooking(null);
                 }}
@@ -217,58 +287,218 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
             </div>
           </div>
 
-          <div>
-            <label
-              htmlFor="detail-guests"
-              className="mb-1.5 block font-ui text-[11px] font-medium uppercase tracking-[0.14em] text-elara-muted"
-            >
-              Guests
-            </label>
-            <select
-              id="detail-guests"
-              value={searchCriteria.adults}
-              onChange={(e) => {
-                updateSearchCriteria({ adults: Number(e.target.value) });
-                setAvailability(null);
-                setBookingComplete(false);
-                setPendingBooking(null);
-              }}
-              className="w-full rounded-sm border border-elara-forest/20 bg-elara-ivory/60 px-3 py-2.5 text-sm text-elara-dark"
-            >
-              {Array.from({ length: room.maxOccupancy }, (_, i) => i + 1).map((num) => (
-                <option key={num} value={num}>
-                  {num} {num === 1 ? 'Guest' : 'Guests'}
-                </option>
-              ))}
-            </select>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label
+                htmlFor="detail-adults"
+                className="mb-1.5 block font-ui text-[11px] font-medium uppercase tracking-[0.14em] text-elara-muted"
+              >
+                Adults
+              </label>
+              <select
+                id="detail-adults"
+                value={searchCriteria.adults}
+                onChange={(e) => {
+                  updateSearchCriteria({ adults: Number(e.target.value) });
+                  setQuote(null);
+                  setBookingComplete(false);
+                  setPendingBooking(null);
+                }}
+                className="w-full rounded-sm border border-elara-forest/20 bg-elara-ivory/60 px-3 py-2.5 text-sm text-elara-dark"
+              >
+                {Array.from({ length: Math.max(1, totalCapacity) }, (_, i) => i + 1).map((num) => (
+                  <option key={num} value={num}>
+                    {num} {num === 1 ? 'Adult' : 'Adults'}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label
+                htmlFor="detail-children"
+                className="mb-1.5 block font-ui text-[11px] font-medium uppercase tracking-[0.14em] text-elara-muted"
+              >
+                Children
+              </label>
+              <select
+                id="detail-children"
+                value={searchCriteria.children || 0}
+                onChange={(e) => {
+                  updateSearchCriteria({ children: Number(e.target.value) });
+                  setQuote(null);
+                  setBookingComplete(false);
+                  setPendingBooking(null);
+                }}
+                className="w-full rounded-sm border border-elara-forest/20 bg-elara-ivory/60 px-3 py-2.5 text-sm text-elara-dark"
+              >
+                {Array.from({ length: Math.max(1, totalCapacity) }, (_, i) => i).map((num) => (
+                  <option key={num} value={num}>
+                    {num} {num === 1 ? 'Child' : 'Children'}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
+          {/* Multi-room stay selector */}
+          <div className="rounded-sm border border-elara-forest/15 bg-elara-ivory/40 p-3">
+            <p className="font-ui text-[11px] font-medium uppercase tracking-[0.14em] text-elara-muted">
+              Rooms in this stay ({stayRooms.length})
+            </p>
+            <ul className="mt-2 space-y-1.5 text-xs">
+              {stayRooms.map((item, idx) => (
+                <li key={item.roomId} className="flex items-center justify-between gap-2 text-elara-dark">
+                  <span>
+                    {item.name} · {formatCurrency(item.pricePerNight)}/night
+                  </span>
+                  {idx > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        removeRoomFromStay(item.roomId);
+                        setQuote(null);
+                      }}
+                      aria-label={`Remove ${item.name}`}
+                      className="text-red-700 hover:text-red-900"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {addableRooms.length > 0 && (
+              <div className="mt-2.5 flex gap-2">
+                <select
+                  aria-label="Add another room to stay"
+                  value={extraRoomId}
+                  onChange={(e) => setExtraRoomId(e.target.value)}
+                  className="flex-1 rounded-sm border border-elara-forest/20 bg-white px-2.5 py-1.5 text-xs text-elara-dark"
+                >
+                  <option value="">Add another suite…</option>
+                  {addableRooms.map((item) => (
+                    <option key={item.roomId} value={item.roomId}>
+                      {item.name} ({formatCurrency(item.pricePerNight)}/night)
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={!extraRoomId}
+                  onClick={() => {
+                    const found = addableRooms.find((r) => r.roomId === extraRoomId);
+                    if (found) {
+                      addRoomToStay(found);
+                      setExtraRoomId('');
+                      setQuote(null);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 rounded-sm border border-elara-forest/30 bg-white px-2.5 py-1.5 text-xs font-medium text-elara-forest hover:bg-elara-ivory disabled:opacity-50"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Add
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Promo code */}
+          <div>
+            <label
+              htmlFor="detail-promo"
+              className="mb-1.5 flex items-center gap-1.5 font-ui text-[11px] font-medium uppercase tracking-[0.14em] text-elara-muted"
+            >
+              <Tag className="h-3 w-3 text-elara-gold" aria-hidden="true" />
+              Promo Code
+            </label>
+            <div className="flex gap-2">
+              <input
+                id="detail-promo"
+                type="text"
+                placeholder="e.g. ELARA10 or WELCOME2000"
+                value={promoInput}
+                onChange={(e) => {
+                  setPromoInput(e.target.value.toUpperCase());
+                  setQuote(null);
+                }}
+                className="flex-1 rounded-sm border border-elara-forest/20 bg-elara-ivory/60 px-3 py-2 text-sm text-elara-dark"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => fetchServerQuote(promoInput)}
+                disabled={availabilityLoading}
+              >
+                Apply
+              </Button>
+            </div>
+          </div>
+
+          {/* Pricing summary */}
           <div className="space-y-2 border-t elara-hairline pt-4 text-sm">
-            <div className="flex justify-between text-elara-muted">
-              <span>
-                {formatCurrency(room.pricePerNight)} × {effectiveNights}{' '}
-                {effectiveNights === 1 ? 'night' : 'nights'}
-              </span>
-              <span className="text-elara-dark font-medium">
-                {formatCurrency(estimatedSubtotal)}
-              </span>
-            </div>
-            <div className="flex justify-between text-elara-muted">
-              <span>Estimated rate subtotal</span>
-              <span className="font-ui text-xs uppercase tracking-[0.12em] text-elara-gold">
-                Excl. taxes
-              </span>
-            </div>
+            {activePricing ? (
+              <>
+                <div className="flex justify-between text-elara-muted">
+                  <span>
+                    Room subtotal ({effectiveNights} {effectiveNights === 1 ? 'night' : 'nights'})
+                  </span>
+                  <span className="font-medium text-elara-dark">
+                    {formatCurrency(activePricing.roomSubtotal)}
+                  </span>
+                </div>
+                {activePricing.discountAmount > 0 && (
+                  <div className="flex justify-between text-green-800">
+                    <span>Promo ({quote.promo?.code})</span>
+                    <span>-{formatCurrency(activePricing.discountAmount)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between text-elara-muted">
+                  <span>GST ({Math.round((activePricing.taxRate || 0) * 100)}%)</span>
+                  <span>{formatCurrency(activePricing.taxAmount)}</span>
+                </div>
+                <div className="flex justify-between text-elara-muted">
+                  <span>Service &amp; hospitality fee</span>
+                  <span>{formatCurrency(activePricing.serviceFeeAmount)}</span>
+                </div>
+                <div className="flex justify-between border-t elara-hairline pt-2 font-medium text-elara-dark">
+                  <span>Total (incl. taxes &amp; fees)</span>
+                  <span className="font-display text-xl">{formatCurrency(activePricing.totalAmount)}</span>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex justify-between text-elara-muted">
+                  <span>
+                    Estimated rate ({effectiveNights} {effectiveNights === 1 ? 'night' : 'nights'})
+                  </span>
+                  <span className="font-medium text-elara-dark">
+                    {formatCurrency(estimatedSubtotal)}
+                  </span>
+                </div>
+                <div className="flex justify-between text-elara-muted">
+                  <span>Taxes &amp; service fee</span>
+                  <span className="font-ui text-xs uppercase tracking-[0.12em] text-elara-gold">
+                    Calculated on check
+                  </span>
+                </div>
+              </>
+            )}
           </div>
 
           <Button type="submit" variant="primary" size="lg" className="w-full" disabled={availabilityLoading}>
-            {availabilityLoading ? 'Checking dates…' : 'Check availability'}
+            {availabilityLoading ? 'Checking dates & pricing…' : 'Check availability'}
           </Button>
         </form>
 
-        {availability?.available && !pendingBooking && !bookingComplete && (
+        {isAvailable && !pendingBooking && !bookingComplete && (
           <div className="mt-4 space-y-3 rounded-sm border border-green-300 bg-green-50 p-4 text-sm text-green-950">
-            <p>These dates are available. The final total is calculated securely when you reserve.</p>
+            <p>
+              All selected rooms are available. Total due:{' '}
+              <strong>{formatCurrency(activePricing?.totalAmount)}</strong>.
+            </p>
+            {quote?.cancellationPolicy?.summary && (
+              <p className="text-xs text-green-900">{quote.cancellationPolicy.summary}</p>
+            )}
             <Button
               type="button"
               onClick={handleBooking}
@@ -286,10 +516,18 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
         {pendingBooking && !bookingComplete && (
           <div className="mt-4 space-y-3 rounded-sm border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
             <p>
-              Your room is held until {new Date(pendingBooking.holdExpiresAt).toLocaleTimeString([], {
+              Your room hold is active until{' '}
+              {new Date(pendingBooking.holdExpiresAt).toLocaleTimeString([], {
                 hour: 'numeric',
                 minute: '2-digit',
+<<<<<<< HEAD
+              })}
+              . {pendingBooking.paymentStatus === 'FAILED'
+                ? 'Your previous demo payment attempt failed. Retry below while the hold is active.'
+                : 'The booking is not confirmed until a successful demo outcome is selected.'}
+=======
               })}. The booking is not confirmed until Razorpay verifies a captured payment.
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
             </p>
             <Button
               type="button"
@@ -299,17 +537,25 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
               className="w-full"
               disabled={bookingLoading || checkoutOpen}
             >
+<<<<<<< HEAD
+              {bookingLoading || checkoutOpen
+                ? 'Demo payment is open…'
+                : pendingBooking.paymentStatus === 'FAILED'
+                  ? 'Retry demo payment'
+                  : 'Continue to demo payment'}
+=======
               {bookingLoading || checkoutOpen ? 'Checkout is open…' : 'Continue to Test Mode payment'}
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
             </Button>
-            <Link to={ROUTES.GUEST_ACCOUNT} className="block text-center font-medium underline">
+            <Link to={`${ROUTES.GUEST_ACCOUNT}?view=bookings`} className="block text-center font-medium underline">
               View your bookings
             </Link>
           </div>
         )}
 
-        {availability && !availability.available && (
+        {quote && !isAvailable && (
           <p role="status" className="mt-4 rounded-sm border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
-            This room is not available for the selected dates. Choose another stay window.
+            One or more selected rooms are unavailable for these dates. Adjust your selection or stay window.
           </p>
         )}
         {requestError && (
@@ -324,33 +570,47 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
               Payment captured. Stay confirmed.
             </h3>
             <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 border-t border-green-300 pt-3">
-              <dt>Room</dt>
+              <dt>Room(s)</dt>
               <dd className="text-right font-medium">{pendingBooking.roomName}</dd>
               <dt>Stay</dt>
               <dd className="text-right font-medium">
                 {formatStayDate(pendingBooking.checkIn)} – {formatStayDate(pendingBooking.checkOut)}
               </dd>
               <dt>Guests</dt>
-              <dd className="text-right font-medium">{pendingBooking.guestCount}</dd>
+              <dd className="text-right font-medium">
+                {pendingBooking.guestCount} ({pendingBooking.adults} adults
+                {pendingBooking.children > 0 ? `, ${pendingBooking.children} children` : ''})
+              </dd>
               <dt>Nights</dt>
               <dd className="text-right font-medium">{pendingBooking.nights.length}</dd>
               <dt>Total</dt>
               <dd className="text-right font-medium">
-                {formatCurrency(pendingBooking.totalPrice, pendingBooking.currency)}
+                {formatCurrency(pendingBooking.pricing?.totalAmount ?? pendingBooking.totalPrice, pendingBooking.currency)}
               </dd>
+              {pendingBooking.invoiceId && (
+                <>
+                  <dt>Invoice</dt>
+                  <dd className="text-right font-medium">{pendingBooking.invoiceId}</dd>
+                </>
+              )}
               <dt>Payment status</dt>
               <dd className="text-right font-medium">Successful · Test Mode</dd>
             </dl>
             <p className="mt-3 break-all text-xs">Booking reference: {pendingBooking.bookingId}</p>
+<<<<<<< HEAD
+            <Link to={`${ROUTES.GUEST_ACCOUNT}?view=bookings`} className="mt-3 block font-medium text-elara-forest underline">
+              Manage booking &amp; view invoice
+=======
             <p className="mt-2 text-xs">This simulated payment does not charge real money.</p>
             <Link to={ROUTES.GUEST_ACCOUNT} className="mt-3 block font-medium text-elara-forest underline">
               View your bookings
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
             </Link>
           </div>
         )}
 
         <p className="mt-4 text-center text-xs text-elara-muted">
-          Complimentary morning Veranda service & valet parking included.
+          Complimentary morning Veranda service &amp; valet parking included.
         </p>
       </aside>
     );
@@ -414,7 +674,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
             onChange={(e) => updateSearchCriteria({ adults: Number(e.target.value) })}
             className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
           >
-            {[1, 2, 3, 4].map((count) => (
+            {[1, 2, 3, 4, 5, 6].map((count) => (
               <option key={count} value={count}>
                 {count} {count === 1 ? 'Guest' : 'Guests'}
               </option>
@@ -455,4 +715,3 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
 }
 
 export default BookingSearchBar;
-

@@ -341,38 +341,114 @@ export async function sendAccountSecurityNotification({ to, firstName, action })
   return sendEmail({ to, subject: template.subject, text: template.text, html: template.html });
 }
 
+function formatBookingRoomSummary(booking) {
+  if (Array.isArray(booking.rooms) && booking.rooms.length > 0) {
+    return booking.rooms.map((room) => room.roomName || room.roomId).join(', ');
+  }
+  return booking.roomName || 'Suite';
+}
+
 export async function sendBookingConfirmation({ to, firstName, booking }) {
+  const roomSummary = formatBookingRoomSummary(booking);
+  const currency = booking.pricing?.currency || booking.currency || 'INR';
+  const totalAmount = booking.pricing?.totalAmount ?? booking.totalPrice;
+  const bodyRows = [
+    ['Booking reference', booking.bookingId],
+    ...(booking.invoiceId ? [['Invoice ID', booking.invoiceId]] : []),
+    ['Room(s)', roomSummary],
+    ['Check-in', booking.checkIn],
+    ['Check-out', booking.checkOut],
+    ['Guests', booking.guestCount],
+    ...(booking.pricing?.discountAmount
+      ? [['Promo discount', `-${formatCurrency(booking.pricing.discountAmount, currency)}`]]
+      : []),
+    ...(booking.pricing?.taxAmount
+      ? [['Taxes (GST)', formatCurrency(booking.pricing.taxAmount, currency)]]
+      : []),
+    ...(booking.pricing?.serviceFeeAmount
+      ? [['Service fee', formatCurrency(booking.pricing.serviceFeeAmount, currency)]]
+      : []),
+    ['Total', formatCurrency(totalAmount, currency)],
+    ...(booking.cancellationPolicy?.summary
+      ? [['Cancellation policy', booking.cancellationPolicy.summary]]
+      : []),
+  ];
   const template = wrapTemplate({
-    subject: `Booking confirmed - ${booking.roomName}`,
+    subject: `Booking confirmed - ${roomSummary}`,
     title: 'Your booking is confirmed',
     intro: `Dear ${firstName || 'Guest'}, your stay at Hotel Elara is confirmed.`,
+    bodyRows,
+  });
+  return sendEmail({ to, subject: template.subject, text: template.text, html: template.html });
+}
+
+export async function sendBookingModification({ to, firstName, booking }) {
+  const roomSummary = formatBookingRoomSummary(booking);
+  const currency = booking.pricing?.currency || booking.currency || 'INR';
+  const totalAmount = booking.pricing?.totalAmount ?? booking.totalPrice;
+  const template = wrapTemplate({
+    subject: `Booking updated - ${roomSummary}`,
+    title: 'Your booking has been updated',
+    intro: `Dear ${firstName || 'Guest'}, your Hotel Elara reservation details have been updated.`,
     bodyRows: [
-      ['Room', booking.roomName],
+      ['Booking reference', booking.bookingId],
+      ['Room(s)', roomSummary],
       ['Check-in', booking.checkIn],
       ['Check-out', booking.checkOut],
       ['Guests', booking.guestCount],
-      ['Total', formatCurrency(booking.totalPrice, booking.currency || 'USD')],
+      ['Updated total', formatCurrency(totalAmount, currency)],
+    ],
+  });
+  return sendEmail({ to, subject: template.subject, text: template.text, html: template.html });
+}
+
+export async function sendBookingReminder({ to, firstName, booking }) {
+  const roomSummary = formatBookingRoomSummary(booking);
+  const template = wrapTemplate({
+    subject: `Upcoming stay reminder - ${roomSummary}`,
+    title: 'Your stay at Hotel Elara is approaching',
+    intro: `Dear ${firstName || 'Guest'}, we look forward to welcoming you to Hotel Elara soon.`,
+    bodyRows: [
+      ['Booking reference', booking.bookingId],
+      ['Room(s)', roomSummary],
+      ['Check-in', `${booking.checkIn} (from 14:00)`],
+      ['Check-out', `${booking.checkOut} (by 11:00)`],
+      ['Guests', booking.guestCount],
+      ...(booking.cancellationPolicy?.summary
+        ? [['Cancellation policy', booking.cancellationPolicy.summary]]
+        : []),
     ],
   });
   return sendEmail({ to, subject: template.subject, text: template.text, html: template.html });
 }
 
 export async function sendBookingCancellation({ to, firstName, booking }) {
+  const roomSummary = formatBookingRoomSummary(booking);
+  const currency = booking.pricing?.currency || booking.currency || 'INR';
   const template = wrapTemplate({
-    subject: `Booking cancelled - ${booking.roomName}`,
+    subject: `Booking cancelled - ${roomSummary}`,
     title: 'Your booking was cancelled',
     intro: `Dear ${firstName || 'Guest'}, your Hotel Elara booking has been cancelled.`,
-    bodyRows: [['Room', booking.roomName], ['Check-in', booking.checkIn], ['Check-out', booking.checkOut]],
+    bodyRows: [
+      ['Booking reference', booking.bookingId],
+      ['Room(s)', roomSummary],
+      ['Check-in', booking.checkIn],
+      ['Check-out', booking.checkOut],
+      ...(booking.cancellation?.penaltyAmount > 0
+        ? [['Cancellation fee', formatCurrency(booking.cancellation.penaltyAmount, currency)]]
+        : []),
+    ],
   });
   return sendEmail({ to, subject: template.subject, text: template.text, html: template.html });
 }
 
 export async function sendBookingStatusUpdate({ to, firstName, booking, status }) {
+  const roomSummary = formatBookingRoomSummary(booking);
   const template = wrapTemplate({
-    subject: `Booking update - ${booking.roomName}`,
+    subject: `Booking update - ${roomSummary}`,
     title: 'Booking status updated',
     intro: `Dear ${firstName || 'Guest'}, your booking status is now ${status}.`,
-    bodyRows: [['Room', booking.roomName], ['Check-in', booking.checkIn], ['Check-out', booking.checkOut], ['Status', status]],
+    bodyRows: [['Room(s)', roomSummary], ['Check-in', booking.checkIn], ['Check-out', booking.checkOut], ['Status', status]],
   });
   return sendEmail({ to, subject: template.subject, text: template.text, html: template.html });
 }

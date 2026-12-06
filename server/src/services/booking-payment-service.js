@@ -3,8 +3,26 @@ import { environment } from '../config/environment.js';
 import { AppError } from '../utils/app-error.js';
 import { getNights } from '../utils/dates.js';
 import { normalizeRoomPrice } from '../utils/currency.js';
+<<<<<<< HEAD
+import { errorFields, logger } from '../utils/logger.js';
+import {
+  buildCancellationPolicy,
+  calculateBookingPricing,
+  createTimelineEvent,
+  generateInvoiceId,
+  getBookingRoomNights,
+  getBookingRooms,
+  normalizeBookingRecord,
+} from './booking-domain.js';
+import {
+  sendBookingConfirmation,
+  sendBookingModification,
+  sendBookingReminder,
+} from './email-service.js';
+=======
 import { sendBookingConfirmation } from './email-service.js';
 import { razorpayService } from './razorpay-service.js';
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
 
 function nowValues(now) {
   const timestamp = now();
@@ -20,6 +38,12 @@ function checkoutDetails(booking, paymentService, profile = {}) {
     orderId: booking.razorpayOrderId,
     amount: booking.paymentAmount,
     currency: booking.currency,
+<<<<<<< HEAD
+    roomName: booking.roomName,
+    holdExpiresAt: booking.holdExpiresAt,
+    pricing: booking.pricing,
+    rooms: booking.rooms,
+=======
     name: 'Hotel Elara',
     description: `Stay at ${booking.roomName}`,
     bookingId: booking.bookingId,
@@ -28,6 +52,7 @@ function checkoutDetails(booking, paymentService, profile = {}) {
       email: profile.email || booking.guest?.email || '',
       contact: profile.phoneNumber || '',
     },
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
   };
 }
 
@@ -64,7 +89,9 @@ async function notifySafely(sender, booking) {
 }
 
 async function releaseExpiredHolds(repository, booking, nowEpoch) {
-  await repository.cleanupExpiredHolds(booking.roomId, booking.nights, nowEpoch);
+  const rooms = getBookingRooms(booking);
+  const roomIds = rooms.map((room) => room.roomId).filter(Boolean);
+  await repository.cleanupExpiredHolds(roomIds, booking.nights || [], nowEpoch);
   return repository.getBooking(booking.bookingId);
 }
 
@@ -84,6 +111,15 @@ function assertHoldActive(booking, nowEpoch) {
   }
 }
 
+<<<<<<< HEAD
+async function notifySafely(sender, message) {
+  try {
+    await sender(message);
+    return { status: 'SENT' };
+  } catch (error) {
+    logger.warn('booking.email_notification_failed', errorFields(error));
+    return { status: 'FAILED', error };
+=======
 export async function createBooking(
   repository,
   { roomId, checkIn, checkOut, guests, userId, userSub, profile },
@@ -97,51 +133,386 @@ export async function createBooking(
   const storedRoom = await repository.getRoom(roomId);
   if (!storedRoom || storedRoom.status !== 'ACTIVE') {
     throw new AppError(404, 'Room not found.', 'ROOM_NOT_FOUND');
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
   }
-  const room = normalizeRoomPrice(storedRoom);
-  const guestCount = Number(guests);
-  if (
-    !Number.isInteger(guestCount) ||
-    guestCount < 1 ||
-    guestCount > Math.min(room.maxOccupancy, 12)
-  ) {
-    throw new AppError(400, 'Guest count exceeds this room capacity.', 'INVALID_GUEST_COUNT');
-  }
-  let { nowEpoch } = nowValues(now);
-  await repository.cleanupExpiredHolds(roomId, nights, nowEpoch);
-  const reservations = await repository.getReservations(roomId, nights);
-  if (reservations.some((reservation) => reservation.status === 'ACTIVE' || reservation.status === 'HELD')) {
-    throw new AppError(409, 'The room is no longer available for these dates.', 'ROOM_UNAVAILABLE');
+}
+
+/**
+ * Resolves and validates rooms, guest counts (adults/children), and server-side room rates.
+ */
+async function resolveAndValidateRooms(repository, input, nights) {
+  const rawRooms = Array.isArray(input.rooms) && input.rooms.length > 0
+    ? input.rooms
+    : input.roomId
+      ? [{ roomId: input.roomId, quantity: 1 }]
+      : [];
+
+  if (rawRooms.length === 0) {
+    throw new AppError(400, 'Select at least one room to book.', 'INVALID_ROOM_SELECTION');
   }
 
+<<<<<<< HEAD
+  const seenRoomIds = new Set();
+  for (const item of rawRooms) {
+    if (seenRoomIds.has(item.roomId)) {
+      throw new AppError(
+        400,
+        `Room "${item.roomId}" cannot be selected multiple times in the same booking.`,
+        'DUPLICATE_ROOM_SELECTION'
+      );
+    }
+    seenRoomIds.add(item.roomId);
+    if (item.quantity !== undefined && Number(item.quantity) !== 1) {
+      throw new AppError(
+        400,
+        'Each suite has a single unit available; quantity must be 1.',
+        'INVALID_ROOM_QUANTITY'
+      );
+    }
+=======
   const totalPrice = room.pricePerNight * nights.length;
   const paymentAmount = Math.round(totalPrice * 100);
   if (!Number.isSafeInteger(paymentAmount) || paymentAmount < 100) {
     throw new AppError(400, 'The room price cannot be processed as a Test Mode payment.', 'INVALID_PAYMENT_AMOUNT');
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
   }
+
+  const storedRooms = await Promise.all(rawRooms.map((item) => repository.getRoom(item.roomId)));
+  const normalizedRooms = storedRooms.map((storedRoom) => {
+    if (!storedRoom || storedRoom.status !== 'ACTIVE') {
+      throw new AppError(404, 'Room not found.', 'ROOM_NOT_FOUND');
+    }
+    return normalizeRoomPrice(storedRoom);
+  });
+
+  const totalCapacity = normalizedRooms.reduce(
+    (sum, room) => sum + Math.min(Number(room.maxOccupancy || 1), 12),
+    0
+  );
+
+  const hasPerRoomGuests = rawRooms.some(
+    (item) => item.adults !== undefined || item.children !== undefined || item.guests !== undefined
+  );
+
+  let totalAdults = 0;
+  let totalChildren = 0;
+  const resolvedRooms = [];
+
+  if (hasPerRoomGuests) {
+    for (let i = 0; i < rawRooms.length; i += 1) {
+      const item = rawRooms[i];
+      const room = normalizedRooms[i];
+      const maxRoomCap = Math.min(Number(room.maxOccupancy || 1), 12);
+
+      const adults = item.adults !== undefined
+        ? Number(item.adults)
+        : item.guests !== undefined
+          ? Number(item.guests)
+          : 1;
+      const children = item.children !== undefined ? Number(item.children) : 0;
+
+      if (!Number.isInteger(adults) || adults < 1 || !Number.isInteger(children) || children < 0) {
+        throw new AppError(
+          400,
+          'Each room must have at least 1 adult and a valid non-negative number of children.',
+          'INVALID_GUEST_COUNT'
+        );
+      }
+
+      const roomGuests = adults + children;
+      if (roomGuests > maxRoomCap) {
+        throw new AppError(
+          400,
+          `Guest count (${roomGuests}) exceeds ${room.name} capacity of ${maxRoomCap}.`,
+          'INVALID_GUEST_COUNT'
+        );
+      }
+
+      totalAdults += adults;
+      totalChildren += children;
+      resolvedRooms.push({
+        roomId: room.roomId,
+        roomName: room.name,
+        roomCategory: room.category,
+        quantity: 1,
+        guestCount: roomGuests,
+        adults,
+        children,
+        pricePerNight: room.pricePerNight,
+        nightlySubtotal: room.pricePerNight,
+        roomSubtotal: room.pricePerNight * nights.length,
+        currency: room.currency,
+        maxOccupancy: room.maxOccupancy,
+      });
+    }
+  } else {
+    const requestedAdults =
+      input.adults !== undefined
+        ? Number(input.adults)
+        : input.guests !== undefined
+          ? Number(input.guests)
+          : 1;
+    const requestedChildren = input.children !== undefined ? Number(input.children) : 0;
+
+    if (
+      !Number.isInteger(requestedAdults) ||
+      requestedAdults < 1 ||
+      !Number.isInteger(requestedChildren) ||
+      requestedChildren < 0
+    ) {
+      throw new AppError(
+        400,
+        'At least 1 adult is required and children must be a non-negative integer.',
+        'INVALID_GUEST_COUNT'
+      );
+    }
+
+    const totalGuests = requestedAdults + requestedChildren;
+    if (totalGuests < 1 || totalGuests > totalCapacity) {
+      throw new AppError(400, 'Guest count exceeds selected room capacity.', 'INVALID_GUEST_COUNT');
+    }
+    if (requestedAdults < 1) {
+      throw new AppError(400, 'At least 1 adult is required.', 'INVALID_GUEST_COUNT');
+    }
+
+    // Distribute guests across selected rooms within each room's maxOccupancy
+    let remainingAdults = requestedAdults;
+    let remainingChildren = requestedChildren;
+    for (let i = 0; i < normalizedRooms.length; i += 1) {
+      const room = normalizedRooms[i];
+      const maxRoomCap = Math.min(Number(room.maxOccupancy || 1), 12);
+      const isLast = i === normalizedRooms.length - 1;
+
+      const roomAdults = isLast
+        ? Math.min(remainingAdults, maxRoomCap)
+        : Math.min(remainingAdults, Math.max(1, Math.min(maxRoomCap, remainingAdults - (normalizedRooms.length - 1 - i))));
+      remainingAdults -= roomAdults;
+
+      const remainingCap = Math.max(0, maxRoomCap - roomAdults);
+      const roomChildren = Math.min(remainingChildren, remainingCap);
+      remainingChildren -= roomChildren;
+
+      const roomGuests = roomAdults + roomChildren;
+      totalAdults += roomAdults;
+      totalChildren += roomChildren;
+      resolvedRooms.push({
+        roomId: room.roomId,
+        roomName: room.name,
+        roomCategory: room.category,
+        quantity: 1,
+        guestCount: roomGuests,
+        adults: roomAdults,
+        children: roomChildren,
+        pricePerNight: room.pricePerNight,
+        nightlySubtotal: room.pricePerNight,
+        roomSubtotal: room.pricePerNight * nights.length,
+        currency: room.currency,
+        maxOccupancy: room.maxOccupancy,
+      });
+    }
+
+    if (remainingAdults > 0 || remainingChildren > 0) {
+      throw new AppError(400, 'Guest count exceeds selected room capacity.', 'INVALID_GUEST_COUNT');
+    }
+  }
+
+  return {
+    rooms: resolvedRooms,
+    adults: totalAdults,
+    children: totalChildren,
+    guestCount: totalAdults + totalChildren,
+  };
+}
+
+function buildRoomNights(rooms, nights) {
+  const pairs = [];
+  for (const room of rooms) {
+    for (const date of nights) {
+      pairs.push({ roomId: room.roomId, date });
+    }
+  }
+  return pairs;
+}
+
+function formatRoomTitle(rooms) {
+  if (rooms.length === 1) return rooms[0].roomName;
+  return `${rooms[0].roomName} + ${rooms.length - 1} more`;
+}
+
+/**
+ * Computes a server-side booking quote without creating a hold.
+ */
+export async function quoteBooking(
+  repository,
+  input,
+  { now = Date.now, ignoreBookingId = null } = {}
+) {
+  const nights = getNights(input.checkIn, input.checkOut);
+  const { rooms, adults, children, guestCount } = await resolveAndValidateRooms(
+    repository,
+    input,
+    nights
+  );
+
+  const { nowEpoch } = nowValues(now);
+  const roomIds = rooms.map((room) => room.roomId);
+  await repository.cleanupExpiredHolds(roomIds, nights, nowEpoch);
+
+  const reservationsPerRoom = await Promise.all(
+    rooms.map((room) => repository.getReservations(room.roomId, nights))
+  );
+
+  const roomAvailability = rooms.map((room, index) => {
+    const conflicts = reservationsPerRoom[index].filter(
+      (res) =>
+        (res.status === 'ACTIVE' || (res.status === 'HELD' && res.holdExpiresAtEpoch > nowEpoch)) &&
+        (!ignoreBookingId || res.bookingId !== ignoreBookingId)
+    );
+    return {
+      roomId: room.roomId,
+      roomName: room.roomName,
+      available: conflicts.length === 0,
+      unavailableDates: conflicts.map((c) => c.date),
+    };
+  });
+
+  const { pricing, promo } = calculateBookingPricing({
+    rooms,
+    nights,
+    promoCode: input.promoCode,
+  });
+
+  const cancellationPolicy = buildCancellationPolicy({
+    checkIn: input.checkIn,
+    rooms,
+    pricing,
+  });
+
+  return {
+    available: roomAvailability.every((item) => item.available),
+    roomAvailability,
+    checkIn: input.checkIn,
+    checkOut: input.checkOut,
+    nights,
+    nightCount: nights.length,
+    rooms,
+    guestCount,
+    adults,
+    children,
+    pricing,
+    promo,
+    cancellationPolicy,
+  };
+}
+
+export async function createBooking(
+  repository,
+  input,
+  { holdMinutes = environment.booking.holdMinutes, now = Date.now } = {}
+) {
+  const { checkIn, checkOut, userId, userSub, profile, promoCode } = input;
+  const nights = getNights(checkIn, checkOut);
+  const { rooms, adults, children, guestCount } = await resolveAndValidateRooms(
+    repository,
+    input,
+    nights
+  );
+
+  const roomIds = rooms.map((room) => room.roomId);
+  let { nowEpoch } = nowValues(now);
+  await repository.cleanupExpiredHolds(roomIds, nights, nowEpoch);
+
+  const reservationsPerRoom = await Promise.all(
+    rooms.map((room) => repository.getReservations(room.roomId, nights))
+  );
+  if (
+    reservationsPerRoom.some((reservations) =>
+      reservations.some(
+        (reservation) =>
+          reservation.status === 'ACTIVE' ||
+          (reservation.status === 'HELD' && reservation.holdExpiresAtEpoch > nowEpoch)
+      )
+    )
+  ) {
+    throw new AppError(409, 'One or more selected rooms are no longer available for these dates.', 'ROOM_UNAVAILABLE');
+  }
+
+  const { pricing, promo } = calculateBookingPricing({
+    rooms,
+    nights,
+    promoCode,
+  });
+  const cancellationPolicy = buildCancellationPolicy({ checkIn, rooms, pricing });
+
+  const ownerId = userId || userSub;
   const bookingId = randomUUID();
+  const createdAt = new Date(now()).toISOString();
+  const nightlyRateSum = rooms.reduce((sum, room) => sum + room.pricePerNight, 0);
+
   const booking = {
     bookingId,
+<<<<<<< HEAD
+    paymentAttemptId: randomUUID(),
+    userId: ownerId,
+=======
     userId: userId || userSub,
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
     guest: {
       email: profile?.email || '',
       firstName: profile?.firstName || '',
       lastName: profile?.lastName || '',
     },
-    roomId,
-    roomName: room.name,
-    roomCategory: room.category,
+    roomId: rooms[0].roomId,
+    roomName: formatRoomTitle(rooms),
+    roomCategory: rooms[0].roomCategory,
+    rooms,
     checkIn,
     checkOut,
     nights,
     guestCount,
-    pricePerNight: room.pricePerNight,
-    totalPrice,
-    currency: room.currency,
-    paymentAmount,
+    adults,
+    children,
+    pricePerNight: nightlyRateSum,
+    totalPrice: pricing.totalAmount,
+    currency: pricing.currency,
+    paymentAmount: pricing.paymentAmountMinorUnits,
+    pricing,
+    promo,
+    cancellationPolicy,
     paymentStatus: 'CREATED',
     status: 'PENDING_PAYMENT',
+    invoiceId: null,
+    confirmationEmailStatus: 'PENDING',
+    reminderEmailStatus: 'PENDING',
+    timeline: [
+      createTimelineEvent({
+        type: 'BOOKING_CREATED',
+        label: 'Reservation hold created',
+        description: `Held ${rooms.length} ${rooms.length === 1 ? 'room' : 'rooms'} for ${nights.length} ${nights.length === 1 ? 'night' : 'nights'} awaiting demo payment.`,
+        actorType: 'GUEST',
+        actorId: ownerId,
+        timestamp: createdAt,
+      }),
+    ],
   };
+<<<<<<< HEAD
+
+  ({ nowEpoch } = nowValues(now));
+  await repository.cleanupExpiredHolds(roomIds, nights, nowEpoch);
+  const latestReservations = await Promise.all(
+    rooms.map((room) => repository.getReservations(room.roomId, nights))
+  );
+  if (
+    latestReservations.some((reservations) =>
+      reservations.some(
+        (reservation) =>
+          reservation.status === 'ACTIVE' ||
+          (reservation.status === 'HELD' && reservation.holdExpiresAtEpoch > nowEpoch)
+      )
+    )
+  ) {
+    throw new AppError(409, 'One or more selected rooms are no longer available for these dates.', 'ROOM_UNAVAILABLE');
+=======
   const receipt = `${bookingId.slice(0, 20)}-${randomUUID().replace(/-/g, '').slice(0, 16)}`;
   const order = await paymentService.createOrder({
     amount: paymentAmount,
@@ -155,9 +526,20 @@ export async function createBooking(
   const latestReservations = await repository.getReservations(roomId, nights);
   if (latestReservations.some((reservation) => reservation.status === 'ACTIVE' || reservation.status === 'HELD')) {
     throw new AppError(409, 'The room is no longer available for these dates.', 'ROOM_UNAVAILABLE');
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
   }
+
   booking.holdExpiresAtEpoch = nowEpoch + holdMinutes * 60;
   booking.holdExpiresAt = new Date(booking.holdExpiresAtEpoch * 1000).toISOString();
+<<<<<<< HEAD
+  booking.createdAt = createdAt;
+  booking.updatedAt = createdAt;
+
+  const roomNights = buildRoomNights(rooms, nights);
+  const created = await repository.createPendingBooking(booking, roomNights, nowEpoch);
+  const normalized = normalizeBookingRecord(created);
+  return { booking: normalized, checkout: checkoutDetails(normalized) };
+=======
   booking.createdAt = persistedAt.nowIso;
   booking.updatedAt = persistedAt.nowIso;
   booking.razorpayOrderId = order.id;
@@ -168,6 +550,7 @@ export async function createBooking(
     booking: created,
     checkout: checkoutDetails(created, paymentService, profile),
   };
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
 }
 
 export async function retryBookingPayment(
@@ -185,18 +568,40 @@ export async function retryBookingPayment(
   if (!booking) throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
   assertHoldActive(booking, nowEpoch);
 
+<<<<<<< HEAD
+  if (booking.paymentStatus === 'CREATED' && booking.paymentAttemptId) {
+    const normalized = normalizeBookingRecord(booking);
+    return { booking: normalized, checkout: checkoutDetails(normalized) };
+=======
   if (booking.paymentStatus === 'CREATED' && booking.razorpayOrderId) {
     return { booking, checkout: checkoutDetails(booking, paymentService, booking.guest) };
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
   }
   if (!['FAILED', 'CREATED'].includes(booking.paymentStatus)) {
     throw new AppError(409, 'This booking cannot be retried.', 'INVALID_BOOKING_TRANSITION');
   }
 
+<<<<<<< HEAD
+  const previousAttemptId = booking.paymentAttemptId;
+  let nowIso;
+  ({ nowEpoch, nowIso } = nowValues(now));
+  const timelineEvent = createTimelineEvent({
+    type: 'PAYMENT_RETRIED',
+    label: 'Demo payment retried',
+    description: 'Guest initiated a fresh demo payment attempt.',
+    actorType: 'GUEST',
+    actorId: userId,
+    timestamp: nowIso,
+  });
+
+  booking = await repository.updatePaymentAttempt(
+=======
   const receipt = `${bookingId.slice(0, 20)}-${randomUUID().replace(/-/g, '').slice(0, 16)}`;
   const order = await paymentService.createOrder({
     amount: booking.paymentAmount,
     currency: booking.currency,
     receipt,
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
     bookingId,
   });
   ({ nowEpoch } = nowValues(now));
@@ -204,28 +609,46 @@ export async function retryBookingPayment(
     bookingId,
     order.id,
     nowEpoch,
+<<<<<<< HEAD
+    previousAttemptId,
+    { timelineEvent }
+  );
+  const normalized = normalizeBookingRecord(booking);
+  return { booking: normalized, checkout: checkoutDetails(normalized) };
+=======
     booking.razorpayOrderId
   );
   return { booking, checkout: checkoutDetails(booking, paymentService, booking.guest) };
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
 }
 
 export async function verifyBookingPayment(
   repository,
   bookingId,
   userId,
+<<<<<<< HEAD
+  outcome,
+  { now = Date.now, emailSender = sendBookingConfirmation } = {}
+=======
   { razorpay_order_id: orderId, razorpay_payment_id: paymentId, razorpay_signature: signature },
   {
     paymentService = razorpayService,
     emailSender = sendBookingConfirmation,
     now = Date.now,
   } = {}
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
 ) {
   let booking = await repository.getBooking(bookingId);
   if (!booking || (booking.userId || booking.userSub) !== userId) {
     throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
   }
+<<<<<<< HEAD
+  if (outcome === 'success' && booking.status === 'CONFIRMED' && booking.paymentStatus === 'SIMULATED') {
+    return normalizeBookingRecord(booking);
+=======
   if (booking.razorpayOrderId !== orderId) {
     throw new AppError(409, 'The Razorpay order does not match this booking.', 'PAYMENT_MISMATCH');
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
   }
   if (!paymentService.verifyCheckoutSignature(orderId, paymentId, signature)) {
     throw new AppError(400, 'Razorpay payment signature is invalid.', 'INVALID_PAYMENT_SIGNATURE');
@@ -266,6 +689,48 @@ export async function verifyBookingPayment(
     );
   }
   assertHoldActive(booking, nowEpoch);
+<<<<<<< HEAD
+  if (booking.paymentStatus !== 'CREATED') {
+    throw new AppError(409, 'Retry the demo payment before choosing an outcome.', 'INVALID_BOOKING_TRANSITION');
+  }
+
+  if (outcome === 'failure') {
+    const failed = await repository.markPaymentFailed(bookingId, {
+      attemptId: booking.paymentAttemptId,
+      failureCode: 'DEMO_PAYMENT_FAILED',
+      nowEpoch,
+      timelineEvent: createTimelineEvent({
+        type: 'PAYMENT_FAILED',
+        label: 'Demo payment failed',
+        description: 'Simulated payment failure recorded; room hold remains active.',
+        actorType: 'GUEST',
+        actorId: userId,
+        timestamp: nowIso,
+      }),
+    });
+    return normalizeBookingRecord(failed);
+  }
+
+  const invoiceId = booking.invoiceId || generateInvoiceId(bookingId, booking.createdAt || nowIso);
+  const confirmedEvent = createTimelineEvent({
+    type: 'BOOKING_CONFIRMED',
+    label: 'Booking confirmed (Demo)',
+    description: `Simulated payment succeeded. Invoice ${invoiceId} issued.`,
+    actorType: 'GUEST',
+    actorId: userId,
+    timestamp: nowIso,
+  });
+
+  let result;
+  try {
+    result = await repository.confirmPendingBooking(bookingId, {
+      attemptId: booking.paymentAttemptId,
+      nowEpoch,
+      simulatedAt: nowIso,
+      invoiceId,
+      confirmationEmailStatus: booking.guest?.email ? 'PENDING' : 'SKIPPED',
+      timelineEvent: confirmedEvent,
+=======
 
   let result;
   try {
@@ -274,10 +739,349 @@ export async function verifyBookingPayment(
       paymentId,
       nowEpoch,
       capturedAt: nowIso,
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
     });
   } catch (error) {
     if (error.code !== 'BOOKING_CONFLICT') throw error;
     const latest = await repository.getBooking(bookingId);
+<<<<<<< HEAD
+    if (
+      latest?.status === 'CONFIRMED' &&
+      latest.paymentStatus === 'SIMULATED' &&
+      latest.paymentAttemptId === booking.paymentAttemptId
+    ) {
+      return normalizeBookingRecord(latest);
+    }
+    throw error;
+  }
+
+  let confirmedBooking = result.booking;
+  if (result.transitioned && confirmedBooking.guest?.email) {
+    const emailResult = await notifySafely(emailSender, {
+      to: confirmedBooking.guest.email,
+      firstName: confirmedBooking.guest.firstName,
+      booking: normalizeBookingRecord(confirmedBooking),
+    });
+    const nextTimeline = [
+      ...(Array.isArray(confirmedBooking.timeline) ? confirmedBooking.timeline : []),
+      createTimelineEvent({
+        type: emailResult.status === 'SENT' ? 'CONFIRMATION_EMAIL_SENT' : 'CONFIRMATION_EMAIL_FAILED',
+        label: emailResult.status === 'SENT' ? 'Confirmation email sent' : 'Confirmation email failed',
+        description:
+          emailResult.status === 'SENT'
+            ? `Confirmation sent to ${confirmedBooking.guest.email}.`
+            : 'Email delivery could not be completed; you can resend from your account.',
+        actorType: 'SYSTEM',
+        timestamp: new Date(now()).toISOString(),
+      }),
+    ];
+    if (repository.updateBookingFields) {
+      confirmedBooking = await repository.updateBookingFields(bookingId, {
+        confirmationEmailStatus: emailResult.status,
+        timeline: nextTimeline,
+      });
+    }
+  }
+
+  return normalizeBookingRecord(confirmedBooking);
+}
+
+/**
+ * Modifies dates, rooms, guest counts, or promo code on an active PENDING_PAYMENT or CONFIRMED booking.
+ */
+export async function modifyBooking(
+  repository,
+  bookingId,
+  userId,
+  input,
+  { now = Date.now, emailSender = sendBookingModification } = {}
+) {
+  let booking = await repository.getBooking(bookingId);
+  if (!booking || (booking.userId || booking.userSub) !== userId) {
+    throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
+  }
+
+  const { nowEpoch, nowIso } = nowValues(now);
+  const todayUtc = nowIso.slice(0, 10);
+
+  if (booking.status === 'PENDING_PAYMENT') {
+    booking = await releaseExpiredHolds(repository, booking, nowEpoch);
+    if (!booking) throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
+    assertHoldActive(booking, nowEpoch);
+  } else if (booking.status === 'CONFIRMED') {
+    if (booking.checkIn <= todayUtc) {
+      throw new AppError(
+        409,
+        'A stay that has already started cannot be modified online.',
+        'MODIFICATION_CLOSED'
+      );
+    }
+  } else {
+    throw new AppError(409, 'This booking can no longer be modified.', 'INVALID_BOOKING_TRANSITION');
+  }
+
+  const nextCheckIn = input.checkIn || booking.checkIn;
+  const nextCheckOut = input.checkOut || booking.checkOut;
+  const nextNights = getNights(nextCheckIn, nextCheckOut);
+  const nextPromoCode =
+    input.promoCode !== undefined ? input.promoCode : booking.promo?.code || undefined;
+
+  const existingRooms = getBookingRooms(booking);
+  const roomInput = input.rooms?.length
+    ? { rooms: input.rooms }
+    : input.roomId
+      ? { roomId: input.roomId, adults: input.adults, children: input.children, guests: input.guests }
+      : {
+          rooms: existingRooms.map((r) => ({ roomId: r.roomId, quantity: 1 })),
+          adults: input.adults ?? booking.adults ?? booking.guestCount,
+          children: input.children ?? booking.children ?? 0,
+        };
+
+  const { rooms, adults, children, guestCount } = await resolveAndValidateRooms(
+    repository,
+    roomInput,
+    nextNights
+  );
+
+  const newRoomIds = rooms.map((r) => r.roomId);
+  await repository.cleanupExpiredHolds(newRoomIds, nextNights, nowEpoch);
+
+  const reservationsPerRoom = await Promise.all(
+    rooms.map((room) => repository.getReservations(room.roomId, nextNights))
+  );
+  const conflict = reservationsPerRoom.some((list) =>
+    list.some(
+      (res) =>
+        res.bookingId !== bookingId &&
+        (res.status === 'ACTIVE' || (res.status === 'HELD' && res.holdExpiresAtEpoch > nowEpoch))
+    )
+  );
+  if (conflict) {
+    throw new AppError(
+      409,
+      'One or more selected rooms are unavailable for the updated dates.',
+      'ROOM_UNAVAILABLE'
+    );
+  }
+
+  const { pricing, promo } = calculateBookingPricing({
+    rooms,
+    nights: nextNights,
+    promoCode: nextPromoCode,
+  });
+  const cancellationPolicy = buildCancellationPolicy({
+    checkIn: nextCheckIn,
+    rooms,
+    pricing,
+  });
+
+  const oldRoomNights = getBookingRoomNights(booking);
+  const newRoomNights = buildRoomNights(rooms, nextNights);
+  const oldSet = new Set(oldRoomNights.map((n) => `${n.roomId}#${n.date}`));
+  const newSet = new Set(newRoomNights.map((n) => `${n.roomId}#${n.date}`));
+
+  const nightsToRelease = oldRoomNights.filter((n) => !newSet.has(`${n.roomId}#${n.date}`));
+  const nightsToReserve = newRoomNights.filter((n) => !oldSet.has(`${n.roomId}#${n.date}`));
+
+  const nightlyRateSum = rooms.reduce((sum, room) => sum + room.pricePerNight, 0);
+  const nextTimeline = [
+    ...(Array.isArray(booking.timeline) ? booking.timeline : []),
+    createTimelineEvent({
+      type: 'BOOKING_MODIFIED',
+      label: 'Booking modified',
+      description: `Updated stay to ${nextCheckIn} – ${nextCheckOut} (${rooms.length} ${rooms.length === 1 ? 'room' : 'rooms'}, ${guestCount} ${guestCount === 1 ? 'guest' : 'guests'}).`,
+      actorType: 'GUEST',
+      actorId: userId,
+      timestamp: nowIso,
+    }),
+  ];
+
+  const updatedBooking = {
+    ...booking,
+    roomId: rooms[0].roomId,
+    roomName: formatRoomTitle(rooms),
+    roomCategory: rooms[0].roomCategory,
+    rooms,
+    checkIn: nextCheckIn,
+    checkOut: nextCheckOut,
+    nights: nextNights,
+    guestCount,
+    adults,
+    children,
+    pricePerNight: nightlyRateSum,
+    totalPrice: pricing.totalAmount,
+    currency: pricing.currency,
+    paymentAmount: pricing.paymentAmountMinorUnits,
+    pricing,
+    promo,
+    cancellationPolicy,
+    timeline: nextTimeline,
+    updatedAt: nowIso,
+  };
+
+  const saved = await repository.modifyBooking(bookingId, {
+    expectedUpdatedAt: booking.updatedAt,
+    updatedBooking,
+    nightsToRelease,
+    nightsToReserve,
+    nowEpoch,
+  });
+
+  const normalized = normalizeBookingRecord(saved);
+  if (normalized.status === 'CONFIRMED' && normalized.guest?.email) {
+    await notifySafely(emailSender, {
+      to: normalized.guest.email,
+      firstName: normalized.guest.firstName,
+      booking: normalized,
+    });
+  }
+
+  return normalized;
+}
+
+/**
+ * Generates a structured invoice for a booking.
+ */
+export async function generateBookingInvoice(
+  repository,
+  bookingId,
+  userId,
+  { isAdmin = false } = {}
+) {
+  const raw = await repository.getBooking(bookingId);
+  if (!raw || (!isAdmin && (raw.userId || raw.userSub) !== userId)) {
+    throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
+  }
+  const booking = normalizeBookingRecord(raw);
+  const invoiceId = booking.invoiceId || generateInvoiceId(booking.bookingId, booking.createdAt);
+
+  return {
+    invoiceId,
+    bookingId: booking.bookingId,
+    issuedAt: booking.simulatedAt || booking.createdAt,
+    status: booking.status,
+    paymentStatus: booking.paymentStatus,
+    simulatedPaymentDisclaimer:
+      booking.paymentStatus === 'SIMULATED'
+        ? 'Simulated demo payment record. No real funds were collected or transferred.'
+        : 'Demo reservation summary. No real funds have been collected.',
+    hotel: {
+      name: 'Hotel Elara',
+      address: 'Cypress Ridge Sanctuary, Bengaluru, India',
+      email: 'concierge@hotelelara.xyz',
+      website: 'https://hotelelara.xyz',
+    },
+    guest: {
+      name: [booking.guest?.firstName, booking.guest?.lastName].filter(Boolean).join(' ') || 'Elara Guest',
+      email: booking.guest?.email || '',
+    },
+    stay: {
+      checkIn: booking.checkIn,
+      checkOut: booking.checkOut,
+      nights: booking.nights?.length || 0,
+      guestCount: booking.guestCount,
+      adults: booking.adults,
+      children: booking.children,
+    },
+    rooms: booking.rooms,
+    promo: booking.promo,
+    pricing: booking.pricing,
+    cancellationPolicy: booking.cancellationPolicy,
+  };
+}
+
+/**
+ * Sends (or resends) a booking confirmation email and records status + timeline event.
+ */
+export async function sendBookingConfirmationEmail(
+  repository,
+  bookingId,
+  userId,
+  { isAdmin = false, emailSender = sendBookingConfirmation, now = Date.now } = {}
+) {
+  const raw = await repository.getBooking(bookingId);
+  if (!raw || (!isAdmin && (raw.userId || raw.userSub) !== userId)) {
+    throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
+  }
+  const booking = normalizeBookingRecord(raw);
+  if (!booking.guest?.email) {
+    throw new AppError(400, 'No email address is attached to this booking.', 'EMAIL_RECIPIENT_REQUIRED');
+  }
+
+  await emailSender({
+    to: booking.guest.email,
+    firstName: booking.guest.firstName,
+    booking,
+  });
+
+  const nowIso = new Date(now()).toISOString();
+  const nextTimeline = [
+    ...booking.timeline,
+    createTimelineEvent({
+      type: 'CONFIRMATION_EMAIL_SENT',
+      label: 'Confirmation email sent',
+      description: `Confirmation email sent to ${booking.guest.email}.`,
+      actorType: isAdmin ? 'ADMIN' : 'GUEST',
+      actorId: userId,
+      timestamp: nowIso,
+    }),
+  ];
+
+  const updated = await repository.updateBookingFields(bookingId, {
+    confirmationEmailStatus: 'SENT',
+    timeline: nextTimeline,
+    updatedAt: nowIso,
+  });
+  return normalizeBookingRecord(updated);
+}
+
+/**
+ * Sends a pre-arrival reminder email for a confirmed upcoming booking.
+ */
+export async function sendBookingReminderEmail(
+  repository,
+  bookingId,
+  userId,
+  { isAdmin = false, emailSender = sendBookingReminder, now = Date.now } = {}
+) {
+  const raw = await repository.getBooking(bookingId);
+  if (!raw || (!isAdmin && (raw.userId || raw.userSub) !== userId)) {
+    throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
+  }
+  const booking = normalizeBookingRecord(raw);
+  if (booking.status !== 'CONFIRMED') {
+    throw new AppError(409, 'Reminders can only be sent for confirmed bookings.', 'INVALID_BOOKING_TRANSITION');
+  }
+  if (!booking.guest?.email) {
+    throw new AppError(400, 'No email address is attached to this booking.', 'EMAIL_RECIPIENT_REQUIRED');
+  }
+
+  await emailSender({
+    to: booking.guest.email,
+    firstName: booking.guest.firstName,
+    booking,
+  });
+
+  const nowIso = new Date(now()).toISOString();
+  const nextTimeline = [
+    ...booking.timeline,
+    createTimelineEvent({
+      type: 'REMINDER_EMAIL_SENT',
+      label: 'Stay reminder email sent',
+      description: `Pre-arrival reminder sent to ${booking.guest.email}.`,
+      actorType: isAdmin ? 'ADMIN' : 'GUEST',
+      actorId: userId,
+      timestamp: nowIso,
+    }),
+  ];
+
+  const updated = await repository.updateBookingFields(bookingId, {
+    reminderEmailStatus: 'SENT',
+    timeline: nextTimeline,
+    updatedAt: nowIso,
+  });
+  return normalizeBookingRecord(updated);
+=======
     if (latest?.status === 'CONFIRMED' && latest.razorpayPaymentId === paymentId) {
       return latest;
     }
@@ -476,4 +1280,5 @@ export async function processRazorpayWebhook(
     processedAt: nowIso,
   });
   return { duplicate: !recorded, processed };
+>>>>>>> d92f51e673259feaa7407e4eb43332b526e427e6
 }
