@@ -80,6 +80,10 @@ export const testOtpVerifySchema = z.object({
   phoneNumber: z.string().regex(/^[6-9]\d{9}$/),
   code: z.string().trim().regex(/^\d{6}$/),
 }).strict();
+export const testEmailOtpSendSchema = z.object({ email }).strict();
+export const testEmailOtpVerifySchema = testEmailOtpSendSchema.extend({
+  code: z.string().trim().regex(/^\d{6}$/),
+}).strict();
 export const phoneChangeSchema = z.object({
   phoneNumber: z.string().trim().min(8).max(30),
   currentPassword: z.string().min(1).max(128),

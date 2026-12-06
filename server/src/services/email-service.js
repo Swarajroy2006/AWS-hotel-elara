@@ -176,6 +176,25 @@ export async function sendRegistrationOtp({ to, firstName, code, purpose = 'veri
   });
 }
 
+export async function sendTestOtpEmail({ to, code }) {
+  const template = wrapTemplate({
+    subject: 'Hotel Elara email delivery test',
+    title: 'Your test verification code',
+    intro: 'Use this code to verify that this inbox can receive email from Hotel Elara.',
+    callout: code,
+  });
+  const notice = 'This test code expires in five minutes. It is for email delivery testing only.';
+  return sendEmail({
+    to,
+    subject: template.subject,
+    text: `${template.text}\n\n${notice}`,
+    html: template.html.replace(
+      '<p style="font-size:13px;line-height:1.6;color:#68756d;margin-top:24px">',
+      `<p style="font-size:13px;line-height:1.6;color:#68756d;margin-top:24px">${escapeHtml(notice)}</p><p style="font-size:13px;line-height:1.6;color:#68756d;margin-top:12px">`
+    ),
+  });
+}
+
 export const sendOtpEmail = sendRegistrationOtp;
 
 export async function sendPasswordResetConfirmation({ to, firstName }) {

@@ -181,13 +181,14 @@ export class MemoryRepository {
     return structuredClone(challenge);
   }
 
-  async getTestOtpChallenge(phoneHash) {
-    const challenge = this.testOtpChallenges.get(phoneHash);
+  async getTestOtpChallenge(destinationHash) {
+    const challenge = this.testOtpChallenges.get(destinationHash);
     return challenge ? structuredClone(challenge) : null;
   }
 
   async putTestOtpChallenge(challenge, { expectedChallengeId, nowEpoch }) {
-    const existing = this.testOtpChallenges.get(challenge.phoneHash);
+    const destinationHash = challenge.destinationHash || challenge.phoneHash;
+    const existing = this.testOtpChallenges.get(destinationHash);
     if (
       (existing && existing.challengeId !== expectedChallengeId &&
         existing.expiresAtEpoch > nowEpoch && !existing.verifiedAt) ||
@@ -195,23 +196,24 @@ export class MemoryRepository {
     ) {
       throw new AppError(409, 'The test OTP changed. Request a new code.', 'TEST_OTP_CONFLICT');
     }
-    this.testOtpChallenges.set(challenge.phoneHash, structuredClone(challenge));
+    this.testOtpChallenges.set(destinationHash, structuredClone(challenge));
   }
 
   async restoreTestOtpChallenge(challenge, expectedChallengeId) {
-    if (this.testOtpChallenges.get(challenge.phoneHash)?.challengeId === expectedChallengeId) {
-      this.testOtpChallenges.set(challenge.phoneHash, structuredClone(challenge));
+    const destinationHash = challenge.destinationHash || challenge.phoneHash;
+    if (this.testOtpChallenges.get(destinationHash)?.challengeId === expectedChallengeId) {
+      this.testOtpChallenges.set(destinationHash, structuredClone(challenge));
     }
   }
 
-  async discardTestOtpChallenge(phoneHash, challengeId) {
-    if (this.testOtpChallenges.get(phoneHash)?.challengeId === challengeId) {
-      this.testOtpChallenges.delete(phoneHash);
+  async discardTestOtpChallenge(destinationHash, challengeId) {
+    if (this.testOtpChallenges.get(destinationHash)?.challengeId === challengeId) {
+      this.testOtpChallenges.delete(destinationHash);
     }
   }
 
-  async reserveTestOtpResend({ phoneHash, challengeId, nowEpoch, cooldownSeconds, maxAttempts }) {
-    const challenge = this.testOtpChallenges.get(phoneHash);
+  async reserveTestOtpResend({ destinationHash, phoneHash, challengeId, nowEpoch, cooldownSeconds, maxAttempts }) {
+    const challenge = this.testOtpChallenges.get(destinationHash || phoneHash);
     if (
       !challenge ||
       challenge.challengeId !== challengeId ||
@@ -226,8 +228,8 @@ export class MemoryRepository {
     return structuredClone(challenge);
   }
 
-  async incrementTestOtpAttempts({ phoneHash, challengeId, nowEpoch, maxAttempts }) {
-    const challenge = this.testOtpChallenges.get(phoneHash);
+  async incrementTestOtpAttempts({ destinationHash, phoneHash, challengeId, nowEpoch, maxAttempts }) {
+    const challenge = this.testOtpChallenges.get(destinationHash || phoneHash);
     if (
       !challenge ||
       challenge.challengeId !== challengeId ||
@@ -241,8 +243,8 @@ export class MemoryRepository {
     return structuredClone(challenge);
   }
 
-  async consumeTestOtpChallenge({ phoneHash, challengeId, otpHash, nowEpoch, maxAttempts }) {
-    const challenge = this.testOtpChallenges.get(phoneHash);
+  async consumeTestOtpChallenge({ destinationHash, phoneHash, challengeId, otpHash, nowEpoch, maxAttempts }) {
+    const challenge = this.testOtpChallenges.get(destinationHash || phoneHash);
     if (
       !challenge ||
       challenge.challengeId !== challengeId ||

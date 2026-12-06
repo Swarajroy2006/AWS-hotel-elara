@@ -8,6 +8,7 @@ import {
   hashOtp,
   verifyOtpHash,
 } from './otp-service.js';
+import { sendTestOtpEmail } from './email-service.js';
 import { smsAdapter } from './sms-service.js';
 
 const otpTtlSeconds = 300;
@@ -21,28 +22,34 @@ function currentEpoch(clock) {
   return Math.floor(clock() / 1000);
 }
 
-function createOtpHash({ challengeId, phoneHash, destination, code }) {
+function createOtpHash({ challengeId, destinationHash, destination, channel, code }) {
   return hashOtp({
     challengeId,
-    userId: phoneHash,
-    purpose: 'test-otp',
-    channel: 'sms',
+    userId: destinationHash,
+    purpose: channel === 'sms' ? 'test-otp' : 'test-email-otp',
+    channel,
     destination,
     otp: code,
   });
 }
 
-export function createTestOtpService({
-  smsSender = smsAdapter,
+function createOtpTestService({
+  channel,
+  normalizeDestination,
+  isValidDestination,
+  hashDestination,
+  deliverCode,
+  isDeliveryUnconfirmed = () => false,
+  messages,
   clock = () => Date.now(),
   otpGenerator = generateOtp,
-} = {}) {
+}) {
   async function sendTestCode(destination, code) {
     try {
-      await smsSender.sendOtp({ destination, code, purpose: 'test-otp' });
+      await deliverCode(destination, code);
       return false;
     } catch (error) {
-      if (error?.code === 'SMS_DELIVERY_UNCONFIRMED') return true;
+      if (isDeliveryUnconfirmed(error)) return true;
       throw error;
     }
   }
@@ -65,15 +72,15 @@ export function createTestOtpService({
     };
   }
 
-  async function sendOtp(repository, phoneNumber) {
-    if (!/^[6-9]\d{9}$/.test(phoneNumber)) {
-      throw new AppError(400, 'Enter a valid 10-digit Indian mobile number.', 'INVALID_PHONE');
+  async function sendOtp(repository, destinationInput) {
+    if (typeof destinationInput !== 'string' || !isValidDestination(destinationInput)) {
+      throw new AppError(400, messages.invalidDestination, messages.invalidDestinationCode);
     }
 
-    const destination = normalizePhone(phoneNumber);
-    const phoneHash = createHash('sha256').update(destination).digest('hex');
+    const destination = normalizeDestination(destinationInput);
+    const destinationHash = createHash('sha256').update(hashDestination(destination)).digest('hex');
     const nowEpoch = currentEpoch(clock);
-    const existing = await repository.getTestOtpChallenge(phoneHash);
+    const existing = await repository.getTestOtpChallenge(destinationHash);
     const activeChallenge = existing &&
       existing.expiresAtEpoch > nowEpoch &&
       !existing.verifiedAt
@@ -87,15 +94,15 @@ export function createTestOtpService({
       activeChallenge &&
       activeChallenge.lastSentAtEpoch > nowEpoch - resendCooldownSeconds
     ) {
-      throw new AppError(429, 'Wait one minute before requesting another test code.', 'TEST_OTP_RESEND_COOLDOWN');
+      throw new AppError(429, messages.resendCooldown, 'TEST_OTP_RESEND_COOLDOWN');
     }
 
     if (activeChallenge && challengeAge < minimumCodeAgeSeconds) {
       if (activeChallenge.attempts >= maxAttempts) {
-        throw new AppError(429, 'Too many attempts. Request a new test code after three minutes.', 'OTP_ATTEMPTS_EXCEEDED');
+        throw new AppError(429, messages.attemptsExceeded, 'OTP_ATTEMPTS_EXCEEDED');
       }
       const reserved = await repository.reserveTestOtpResend({
-        phoneHash,
+        destinationHash,
         challengeId: activeChallenge.challengeId,
         nowEpoch,
         cooldownSeconds: resendCooldownSeconds,
@@ -108,7 +115,7 @@ export function createTestOtpService({
       const deliveryUnconfirmed = await sendTestCode(destination, code);
       return createSendResult({
         deliveryUnconfirmed,
-        confirmedMessage: 'The same verification code was sent again.',
+        confirmedMessage: messages.resendConfirmed,
         reused: true,
         resendAfterEpoch: nowEpoch + resendCooldownSeconds,
         reissueAfterEpoch: reserved.issuedAtEpoch + minimumCodeAgeSeconds,
@@ -119,9 +126,9 @@ export function createTestOtpService({
     const code = otpGenerator();
     const challengeId = randomUUID();
     const challenge = {
-      phoneHash,
+      destinationHash,
       challengeId,
-      otpHash: createOtpHash({ challengeId, phoneHash, destination, code }),
+      otpHash: createOtpHash({ challengeId, destinationHash, destination, channel, code }),
       encryptedOtp: encryptOtpForResend({ challengeId, otp: code }),
       issuedAtEpoch: nowEpoch,
       lastSentAtEpoch: nowEpoch,
@@ -141,14 +148,14 @@ export function createTestOtpService({
       if (activeChallenge) {
         await repository.restoreTestOtpChallenge(activeChallenge, challengeId);
       } else {
-        await repository.discardTestOtpChallenge(phoneHash, challengeId);
+        await repository.discardTestOtpChallenge(destinationHash, challengeId);
       }
       throw error;
     }
 
     return createSendResult({
       deliveryUnconfirmed,
-      confirmedMessage: 'A new verification code was sent.',
+      confirmedMessage: messages.sendConfirmed,
       reused: false,
       resendAfterEpoch: nowEpoch + resendCooldownSeconds,
       reissueAfterEpoch: nowEpoch + minimumCodeAgeSeconds,
@@ -156,14 +163,18 @@ export function createTestOtpService({
     });
   }
 
-  async function verifyOtp(repository, phoneNumber, code) {
-    if (!/^[6-9]\d{9}$/.test(phoneNumber) || !/^\d{6}$/.test(code)) {
-      throw new AppError(400, 'Enter a valid mobile number and six-digit code.', 'TEST_OTP_INVALID');
+  async function verifyOtp(repository, destinationInput, code) {
+    if (
+      typeof destinationInput !== 'string' ||
+      !isValidDestination(destinationInput) ||
+      !/^\d{6}$/.test(code)
+    ) {
+      throw new AppError(400, messages.invalidCodeInput, messages.invalidCodeCode);
     }
 
-    const destination = normalizePhone(phoneNumber);
-    const phoneHash = createHash('sha256').update(destination).digest('hex');
-    const challenge = await repository.getTestOtpChallenge(phoneHash);
+    const destination = normalizeDestination(destinationInput);
+    const destinationHash = createHash('sha256').update(hashDestination(destination)).digest('hex');
+    const challenge = await repository.getTestOtpChallenge(destinationHash);
     const nowEpoch = currentEpoch(clock);
     if (
       !challenge ||
@@ -171,41 +182,106 @@ export function createTestOtpService({
       challenge.attempts >= maxAttempts ||
       challenge.verifiedAt
     ) {
-      throw new AppError(400, 'The test code is invalid or expired.', 'TEST_OTP_INVALID');
+      throw new AppError(400, messages.invalidCodeMessage, messages.invalidCodeCode);
     }
 
     const valid = verifyOtpHash(challenge.otpHash, {
       challengeId: challenge.challengeId,
-      userId: phoneHash,
-      purpose: 'test-otp',
-      channel: 'sms',
+      userId: destinationHash,
+      purpose: channel === 'sms' ? 'test-otp' : 'test-email-otp',
+      channel,
       destination,
       otp: code,
     });
     if (!valid) {
       const updated = await repository.incrementTestOtpAttempts({
-        phoneHash,
+        destinationHash,
         challengeId: challenge.challengeId,
         nowEpoch,
         maxAttempts,
       });
       if (updated.attempts >= maxAttempts) {
-        throw new AppError(429, 'Too many attempts. Request a new test code.', 'OTP_ATTEMPTS_EXCEEDED');
+        throw new AppError(429, messages.attemptsExceeded, 'OTP_ATTEMPTS_EXCEEDED');
       }
-      throw new AppError(400, 'The verification code is incorrect.', 'TEST_OTP_INVALID');
+      throw new AppError(400, messages.incorrectCode, messages.invalidCodeCode);
     }
 
     await repository.consumeTestOtpChallenge({
-      phoneHash,
+      destinationHash,
       challengeId: challenge.challengeId,
       otpHash: challenge.otpHash,
       nowEpoch,
       maxAttempts,
     });
-    return { verified: true, message: 'The mobile number was verified.' };
+    return { verified: true, message: messages.verified };
   }
 
   return { sendOtp, verifyOtp };
 }
 
+export function createTestOtpService({
+  smsSender = smsAdapter,
+  clock,
+  otpGenerator,
+} = {}) {
+  return createOtpTestService({
+    channel: 'sms',
+    normalizeDestination: normalizePhone,
+    isValidDestination: (value) => /^[6-9]\d{9}$/.test(value),
+    hashDestination: (value) => value,
+    deliverCode: (destination, code) => smsSender.sendOtp({
+      destination,
+      code,
+      purpose: 'test-otp',
+    }),
+    isDeliveryUnconfirmed: (error) => error?.code === 'SMS_DELIVERY_UNCONFIRMED',
+    messages: {
+      invalidDestination: 'Enter a valid 10-digit Indian mobile number.',
+      invalidDestinationCode: 'INVALID_PHONE',
+      resendCooldown: 'Wait one minute before requesting another test code.',
+      attemptsExceeded: 'Too many attempts. Request a new test code after three minutes.',
+      resendConfirmed: 'The same verification code was sent again.',
+      sendConfirmed: 'A new verification code was sent.',
+      invalidCodeInput: 'Enter a valid mobile number and six-digit code.',
+      invalidCodeMessage: 'The test code is invalid or expired.',
+      invalidCodeCode: 'TEST_OTP_INVALID',
+      incorrectCode: 'The verification code is incorrect.',
+      verified: 'The mobile number was verified.',
+    },
+    clock,
+    otpGenerator,
+  });
+}
+
+export function createTestEmailOtpService({
+  emailSender = sendTestOtpEmail,
+  clock,
+  otpGenerator,
+} = {}) {
+  return createOtpTestService({
+    channel: 'email',
+    normalizeDestination: (value) => value.trim().toLowerCase(),
+    isValidDestination: (value) => value.length <= 254 &&
+      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value),
+    hashDestination: (value) => `email:${value}`,
+    deliverCode: (destination, code) => emailSender({ to: destination, code }),
+    messages: {
+      invalidDestination: 'Enter a valid email address.',
+      invalidDestinationCode: 'INVALID_EMAIL',
+      resendCooldown: 'Wait one minute before requesting another test code.',
+      attemptsExceeded: 'Too many attempts. Request a new test code after three minutes.',
+      resendConfirmed: 'The same verification code was sent again.',
+      sendConfirmed: 'A test verification code was accepted by the SMTP server.',
+      invalidCodeInput: 'Enter a valid email address and six-digit code.',
+      invalidCodeMessage: 'The test code is invalid or expired.',
+      invalidCodeCode: 'TEST_EMAIL_OTP_INVALID',
+      incorrectCode: 'The verification code is incorrect.',
+      verified: 'The email address was verified.',
+    },
+    clock,
+    otpGenerator,
+  });
+}
+
 export const testOtpService = createTestOtpService();
+export const testEmailOtpService = createTestEmailOtpService();

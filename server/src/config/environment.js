@@ -3,6 +3,7 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 const nodeEnv = process.env.NODE_ENV || 'development';
+const otpTestPageEnabled = boolean(process.env.INDIAHOST_OTP_TEST_PAGE_ENABLED, true);
 
 function list(value, fallback = []) {
   return value
@@ -87,6 +88,7 @@ export const environment = Object.freeze({
   email: {
     enabled: boolean(process.env.EMAIL_ENABLED, true),
     verificationEnabled: boolean(process.env.EMAIL_VERIFICATION_ENABLED, true),
+    testPageEnabled: otpTestPageEnabled,
     otpExpirySeconds: positiveInteger(
       process.env.EMAIL_OTP_EXPIRY_SECONDS,
       process.env.AUTH_OTP_TTL_SECONDS ? Number(process.env.AUTH_OTP_TTL_SECONDS) : 300,
@@ -108,7 +110,7 @@ export const environment = Object.freeze({
     apiUrl: process.env.INDIAHOST_OTP_API_URL || 'https://otp.indiahost.org/send_otp.php',
     username: process.env.INDIAHOST_OTP_USERNAME || '',
     key: process.env.INDIAHOST_OTP_KEY || '',
-    testPageEnabled: boolean(process.env.INDIAHOST_OTP_TEST_PAGE_ENABLED, false),
+    testPageEnabled: otpTestPageEnabled,
     timeoutSeconds: positiveInteger(
       process.env.INDIAHOST_OTP_TIMEOUT_SECONDS,
       10,

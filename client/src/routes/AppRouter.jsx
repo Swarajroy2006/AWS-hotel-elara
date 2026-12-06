@@ -14,6 +14,7 @@ import DiningPage from '../pages/public/DiningPage.jsx';
 import AboutPage from '../pages/public/AboutPage.jsx';
 import ContactPage from '../pages/public/ContactPage.jsx';
 import NotFoundPage from '../pages/public/NotFoundPage.jsx';
+import TestEmailOtpPage from '../pages/public/TestEmailOtpPage.jsx';
 
 import LoginPage from '../pages/auth/LoginPage.jsx';
 import RegisterPage from '../pages/auth/RegisterPage.jsx';
@@ -52,6 +53,13 @@ export function AppRouter() {
       ) : (
         <Route element={<ProtectedRoute admin />}>
           <Route path={ROUTES.TEST_OTP} element={<TestOtpPage />} />
+        </Route>
+      )}
+      {import.meta.env.DEV ? (
+        <Route path={ROUTES.TEST_EMAIL_OTP} element={<TestEmailOtpPage />} />
+      ) : (
+        <Route element={<ProtectedRoute admin />}>
+          <Route path={ROUTES.TEST_EMAIL_OTP} element={<TestEmailOtpPage />} />
         </Route>
       )}
 
