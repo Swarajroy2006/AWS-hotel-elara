@@ -138,8 +138,9 @@ describe('GuestAccountPage booking management', () => {
     });
 
     // Payment retry UI is shown for FAILED hold
-    expect(screen.getByRole('button', { name: 'Retry demo payment' })).toBeInTheDocument();
-    expect(screen.getByText(/Last demo payment attempt failed/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry payment' })).toBeInTheDocument();
+    expect(screen.getByText(/Last payment attempt failed/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Test Mode/i)).not.toBeInTheDocument();
 
     // Status timeline toggle
     fireEvent.click(screen.getByRole('button', { name: /View status timeline \(2\)/i }));
@@ -151,6 +152,7 @@ describe('GuestAccountPage booking management', () => {
     await waitFor(() => {
       expect(screen.getByRole('dialog', { name: 'INV-ELARA-202612-BKFAILED' })).toBeInTheDocument();
     });
-    expect(screen.getByText(/No real funds were collected/i)).toBeInTheDocument();
+    expect(screen.queryByText(/No real funds were collected/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Demo Receipt/i)).not.toBeInTheDocument();
   });
 });

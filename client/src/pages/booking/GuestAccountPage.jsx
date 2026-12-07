@@ -53,7 +53,7 @@ const bookingStatusLabel = {
 const paymentStatusLabel = {
   CREATED: 'Pending',
   FAILED: 'Failed',
-  CAPTURED: 'Successful · Test Mode',
+  CAPTURED: 'Successful',
   EXPIRED: 'Expired',
 };
 
@@ -328,7 +328,7 @@ function GuestAccountPage() {
           setBookings((items) =>
             items.map((item) => (item.bookingId === updated.bookingId ? updated : item))
           );
-          setNotice('Test payment captured and booking confirmed.');
+          setNotice('Payment received and booking confirmed.');
           setActiveBooking('');
         },
         onFailure: () => {
@@ -344,7 +344,7 @@ function GuestAccountPage() {
       setError(
         requestError.response?.data?.error?.message ||
           requestError.message ||
-          'Test payment could not be started.'
+          'Payment could not be started.'
       );
       setActiveBooking('');
     }
@@ -445,8 +445,8 @@ function GuestAccountPage() {
                 {activeBooking === booking.bookingId
                   ? 'Checkout is open…'
                   : booking.paymentStatus === 'FAILED'
-                    ? 'Retry demo payment'
-                    : 'Continue to demo payment'}
+                    ? 'Retry payment'
+                    : 'Continue to payment'}
               </button>
             )}
             {canModify && (
@@ -503,9 +503,9 @@ function GuestAccountPage() {
 
         {holdActive && booking.paymentStatus === 'FAILED' && (
           <p className="mt-3 rounded-sm border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
-            Last demo payment attempt failed. Your room hold remains active until{' '}
+            Last payment attempt failed. Your room hold remains active until{' '}
             {new Date(booking.holdExpiresAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.
-            Click &ldquo;Retry demo payment&rdquo; to start a fresh attempt.
+            Click &ldquo;Retry payment&rdquo; to start a fresh attempt.
           </p>
         )}
 
@@ -755,7 +755,7 @@ function GuestAccountPage() {
             <div>
               <h2 className="font-display text-2xl text-elara-dark">Your bookings</h2>
               <p className="mt-1 text-sm text-elara-muted">
-                Simulated Razorpay payments use Test Mode only. No real money is charged.
+                Manage your upcoming stays, invoices, and reservation history.
               </p>
             </div>
             <Button to={ROUTES.ROOMS} variant="outline" size="sm">

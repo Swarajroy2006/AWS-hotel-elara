@@ -489,7 +489,7 @@ export async function createBooking(
         createTimelineEvent({
           type: 'BOOKING_CREATED',
           label: 'Reservation hold created',
-          description: `Held ${rooms.length} ${rooms.length === 1 ? 'room' : 'rooms'} for ${nights.length} ${nights.length === 1 ? 'night' : 'nights'} awaiting demo payment.`,
+          description: `Held ${rooms.length} ${rooms.length === 1 ? 'room' : 'rooms'} for ${nights.length} ${nights.length === 1 ? 'night' : 'nights'} awaiting payment.`,
           actorType: 'GUEST',
           actorId: ownerId,
           timestamp: createdAt,

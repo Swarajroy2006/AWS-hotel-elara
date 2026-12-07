@@ -222,7 +222,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
       await openCheckout(pendingBooking.bookingId, checkout);
     } catch (error) {
       setRequestError(
-        getApiErrorMessage(error, 'Demo payment could not be restarted.')
+        getApiErrorMessage(error, 'Payment could not be restarted.')
       );
     } finally {
       setBookingLoading(false);
@@ -546,7 +546,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
             >
               {bookingLoading ? 'Preparing Razorpay checkout…' : user ? 'Continue to payment' : 'Sign in to reserve'}
             </Button>
-            <p className="text-center text-xs text-green-900">Razorpay Test Mode · no real charge</p>
+            <p className="text-center text-xs text-elara-muted">Secured by Razorpay Checkout</p>
           </div>
         )}
 
@@ -567,7 +567,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
               className="w-full"
               disabled={bookingLoading || checkoutOpen}
             >
-              {bookingLoading || checkoutOpen ? 'Checkout is open…' : 'Continue to Test Mode payment'}
+              {bookingLoading || checkoutOpen ? 'Checkout is open…' : 'Continue to payment'}
             </Button>
             <Link to={`${ROUTES.GUEST_ACCOUNT}?view=bookings`} className="block text-center font-medium underline">
               View your bookings
@@ -599,7 +599,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
         )}
         {bookingComplete && (
           <div role="status" aria-labelledby="booking-confirmation-title" className="mt-4 rounded-sm border border-green-300 bg-green-50 p-4 text-sm text-green-950">
-            <p className="font-medium">Hotel Elara · Razorpay Test Mode</p>
+            <p className="font-medium">Hotel Elara</p>
             <h3 id="booking-confirmation-title" className="mt-1 font-display text-xl">
               Payment captured. Stay confirmed.
             </h3>
@@ -628,10 +628,9 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
                 </>
               )}
               <dt>Payment status</dt>
-              <dd className="text-right font-medium">Successful · Test Mode</dd>
+              <dd className="text-right font-medium">Successful</dd>
             </dl>
             <p className="mt-3 break-all text-xs">Booking reference: {pendingBooking.bookingId}</p>
-            <p className="mt-2 text-xs">This simulated payment does not charge real money.</p>
             <Link to={`${ROUTES.GUEST_ACCOUNT}?view=bookings`} className="mt-3 block font-medium text-elara-forest underline">
               Manage booking &amp; view invoice
             </Link>

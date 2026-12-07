@@ -27,7 +27,7 @@ export function BookingInvoiceModal({ invoice, onClose }) {
         <div className="flex flex-wrap items-start justify-between gap-4 border-b elara-hairline pb-5">
           <div>
             <p className="font-ui text-[11px] uppercase tracking-[0.18em] text-elara-gold">
-              {invoice.hotel?.name || 'Hotel Elara'} · Tax Invoice / Demo Receipt
+              {invoice.hotel?.name || 'Hotel Elara'} · Tax Invoice
             </p>
             <h2 id="invoice-modal-title" className="mt-1 font-display text-2xl text-elara-dark">
               {invoice.invoiceId}
@@ -97,10 +97,6 @@ export function BookingInvoiceModal({ invoice, onClose }) {
             {invoice.cancellationPolicy.summary}
           </p>
         )}
-
-        <p className="mt-4 rounded-sm border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
-          {invoice.simulatedPaymentDisclaimer}
-        </p>
 
         <div className="mt-6 flex flex-wrap justify-end gap-3 print:hidden">
           <Button type="button" variant="outline" size="sm" onClick={() => window.print()}>
