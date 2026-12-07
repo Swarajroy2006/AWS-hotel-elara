@@ -19,6 +19,7 @@ import {
 import BookingInvoiceModal from '../../components/booking/BookingInvoiceModal.jsx';
 import BookingModifyModal from '../../components/booking/BookingModifyModal.jsx';
 import BookingTimeline from '../../components/booking/BookingTimeline.jsx';
+import ProfilePhotoEditorModal from '../../components/account/ProfilePhotoEditorModal.jsx';
 import { openRazorpayCheckout } from '../../services/payments/razorpayCheckout.js';
 import {
   changeCurrentPassword,
@@ -107,7 +108,8 @@ function GuestAccountPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [photoPreview, setPhotoPreview] = useState('');
-  const [photoFile, setPhotoFile] = useState(null);
+  const [photoNaturalSize, setPhotoNaturalSize] = useState(null);
+  const [photoEditorOpen, setPhotoEditorOpen] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [cancelConfirmBooking, setCancelConfirmBooking] = useState(null);
@@ -129,7 +131,11 @@ function GuestAccountPage() {
     const image = new Image();
     image.onload = () => {
       setPhotoPreview(nextUrl);
-      setPhotoFile(file);
+      setPhotoNaturalSize({
+        width: image.naturalWidth || 600,
+        height: image.naturalHeight || 600,
+      });
+      setPhotoEditorOpen(true);
     };
     image.onerror = () => {
       URL.revokeObjectURL(nextUrl);
@@ -138,14 +144,22 @@ function GuestAccountPage() {
     image.src = nextUrl;
   };
 
-  const savePhoto = async () => {
-    if (!photoFile) return;
+  const closePhotoEditor = () => {
+    if (photoBusy) return;
+    setPhotoEditorOpen(false);
+    setPhotoPreview('');
+    setPhotoNaturalSize(null);
+  };
+
+  const savePhoto = async (croppedFile) => {
+    if (!croppedFile) return;
     setPhotoBusy(true); setError(''); setNotice('');
     try {
-      await uploadProfilePhoto(photoFile);
+      await uploadProfilePhoto(croppedFile);
       await refreshUser();
-      setPhotoFile(null);
+      setPhotoEditorOpen(false);
       setPhotoPreview('');
+      setPhotoNaturalSize(null);
       setNotice('Profile photo saved.');
     } catch (requestError) {
       setError(requestError.response?.data?.error?.message || 'The profile photo could not be saved.');
@@ -673,7 +687,7 @@ function GuestAccountPage() {
         <section className="grid gap-6 lg:grid-cols-[minmax(16rem,0.72fr)_minmax(0,1.4fr)]">
           <aside className="h-fit rounded-xl border elara-hairline bg-white p-6 text-center shadow-card">
             <div className="mx-auto flex h-32 w-32 items-center justify-center overflow-hidden rounded-full border-2 border-elara-gold/60 bg-elara-forest font-display text-4xl text-elara-ivory">
-              {photoPreview || user.profilePhotoUrl ? <img src={photoPreview || user.profilePhotoUrl} alt={`${user.firstName || 'Guest'} profile photo`} width={128} height={128} className="h-full w-full object-cover" /> : initials(user)}
+              {user.profilePhotoUrl ? <img src={user.profilePhotoUrl} alt={`${user.firstName || 'Guest'} profile photo`} width={128} height={128} className="h-full w-full object-cover" /> : initials(user)}
             </div>
             <p className="mt-4 font-display text-2xl text-elara-dark">{user.firstName} {user.lastName}</p>
             <p className="mt-1 break-words text-sm text-elara-muted">{user.email || 'Guest account'}</p>
@@ -701,10 +715,9 @@ function GuestAccountPage() {
             <div className="mt-6 flex flex-col gap-2">
               <input ref={photoInputRef} type="file" accept={photoTypes.join(',')} onChange={selectPhoto} className="sr-only" />
               <Button type="button" variant="outline" size="md" className="w-full" onClick={() => photoInputRef.current?.click()} disabled={photoBusy}>{user.profilePhotoUrl ? 'Change photo' : 'Add photo'}</Button>
-              {photoFile && <Button type="button" variant="primary" size="md" className="w-full" onClick={savePhoto} disabled={photoBusy}>{photoBusy ? 'Saving…' : 'Save photo'}</Button>}
-              {user.profilePhotoUrl && !photoFile && <button type="button" className="py-2 text-xs text-elara-muted underline underline-offset-4 hover:text-elara-dark" onClick={() => setConfirmRemove(true)} disabled={photoBusy}>Remove photo</button>}
+              {user.profilePhotoUrl && <button type="button" className="py-2 text-xs text-elara-muted underline underline-offset-4 hover:text-elara-dark" onClick={() => setConfirmRemove(true)} disabled={photoBusy}>Remove photo</button>}
             </div>
-            <p className="mt-4 text-xs leading-relaxed text-elara-muted">JPEG, PNG, WebP or AVIF, up to 5 MB</p>
+            <p className="mt-4 text-xs leading-relaxed text-elara-muted">1:1 square · JPEG, PNG, WebP or AVIF, up to 5 MB</p>
           </aside>
 
           <div className="space-y-6">
@@ -1177,6 +1190,15 @@ function GuestAccountPage() {
         </section>
       )}
       </div>
+      <ProfilePhotoEditorModal
+        open={photoEditorOpen}
+        imageSrc={photoPreview}
+        naturalSize={photoNaturalSize}
+        busy={photoBusy}
+        onClose={closePhotoEditor}
+        onChooseAnother={() => photoInputRef.current?.click()}
+        onSave={savePhoto}
+      />
       <ConfirmActionDialog
         open={confirmRemove}
         title="Remove profile photo?"
@@ -1186,6 +1208,15 @@ function GuestAccountPage() {
         busy={photoBusy}
         onCancel={() => setConfirmRemove(false)}
         onConfirm={deletePhoto}
+      />
+      <ProfilePhotoEditorModal
+        open={photoEditorOpen}
+        imageSrc={photoPreview}
+        naturalSize={photoNaturalSize}
+        busy={photoBusy}
+        onClose={closePhotoEditor}
+        onChooseAnother={() => photoInputRef.current?.click()}
+        onSave={savePhoto}
       />
       <ConfirmActionDialog
         open={Boolean(cancelConfirmBooking)}
