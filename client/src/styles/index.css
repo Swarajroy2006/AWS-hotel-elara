@@ -18,6 +18,7 @@
   html {
     scroll-behavior: smooth;
     scroll-padding-top: 6rem;
+    scrollbar-gutter: stable;
     background-color: var(--elara-ivory);
     color: var(--elara-charcoal);
     -webkit-text-size-adjust: 100%;

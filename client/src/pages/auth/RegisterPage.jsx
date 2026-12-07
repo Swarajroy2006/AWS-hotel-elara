@@ -1,6 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { EyeIcon, EyeSlashIcon } from '@phosphor-icons/react';
+import {
+  CheckCircleIcon,
+  DeviceMobileIcon,
+  EnvelopeIcon,
+  EyeIcon,
+  EyeSlashIcon,
+  KeyIcon,
+  LockSimpleIcon,
+  SpinnerGapIcon,
+  UserIcon,
+} from '@phosphor-icons/react';
 import { ROUTES } from '../../constants/routes.js';
 import Button from '../../components/common/Button.jsx';
 import { focusFirstInvalidField, getDescribedBy } from '../../utils/formAccessibility.js';
@@ -46,6 +56,12 @@ function RegisterPage() {
     return () => clearTimeout(timer);
   }, [resendCountdown]);
 
+  const updateField = (field) => (event) => {
+    const { value } = event.target;
+    setForm((prev) => ({ ...prev, [field]: value }));
+    setErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev));
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     const next = {};
@@ -68,14 +84,14 @@ function RegisterPage() {
     if (Object.keys(next).length > 0) {
       focusFirstInvalidField(
         {
-          'reg-phone': next.phoneNumber,
           'reg-first': next.firstName,
           'reg-last': next.lastName,
           'reg-email': next.email,
+          'reg-phone': next.phoneNumber,
           'reg-password': next.password,
           'reg-confirm': next.confirmPassword,
         },
-        ['reg-phone', 'reg-first', 'reg-last', 'reg-email', 'reg-password', 'reg-confirm']
+        ['reg-first', 'reg-last', 'reg-email', 'reg-phone', 'reg-password', 'reg-confirm']
       );
       return;
     }
@@ -111,6 +127,11 @@ function RegisterPage() {
 
   const handleConfirm = async (event) => {
     event.preventDefault();
+    if (!code.trim()) {
+      setErrors({ code: 'Enter the verification code.' });
+      document.getElementById('reg-code')?.focus();
+      return;
+    }
     setSubmitting(true);
     setServerError('');
     try {
@@ -147,254 +168,374 @@ function RegisterPage() {
     }
   };
 
+  const inputBaseClass =
+    'h-[42px] w-full rounded-lg border border-elara-forest/20 bg-white pr-3.5 text-sm text-elara-dark transition-colors focus:border-elara-forest focus:outline-none focus:ring-2 focus:ring-elara-forest/10';
+
   return (
     <div>
-      <header className="mb-8">
+      <header className="mb-5">
         <p className="elara-eyebrow">Guest Profile</p>
-        <h2 className="mt-2 font-display text-3xl text-elara-dark sm:text-4xl">
-          Create Account
+        <h2 className="mt-1.5 font-display text-3xl text-elara-dark sm:text-4xl">
+          {awaitingCode ? 'Verify Contact' : 'Create Account'}
         </h2>
-        <p className="mt-2 text-sm text-elara-muted">
-          Register for streamlined suite reservations and bespoke stay preferences.
+        <p className="mt-1.5 text-sm leading-relaxed text-elara-muted">
+          {awaitingCode
+            ? `Enter the verification code sent to your ${primaryChannel === 'email' ? 'email address' : 'mobile number'}.`
+            : 'Register for streamlined suite reservations and bespoke stay preferences.'}
         </p>
       </header>
 
       {awaitingCode ? (
         <form onSubmit={handleConfirm} noValidate className="space-y-4">
-          <p role="status" aria-live="polite" className="text-sm leading-relaxed text-elara-muted">{message}</p>
-          <label htmlFor="reg-code" className="block font-ui text-xs font-medium text-elara-charcoal/80">
-            Verification code
-          </label>
-          <input
-            id="reg-code"
-            name="code"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            spellCheck={false}
-            value={code}
-            onChange={(event) => setCode(event.target.value)}
-            className="w-full rounded-lg border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:outline-none"
-            required
-          />
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-sm leading-relaxed text-emerald-950"
+          >
+            <CheckCircleIcon className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+            <span>{message}</span>
+          </div>
+
+          <div>
+            <label
+              htmlFor="reg-code"
+              className="mb-1.5 block font-ui text-xs font-medium leading-4 text-elara-charcoal/80"
+            >
+              Verification code
+            </label>
+            <div className="relative">
+              <KeyIcon
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-elara-muted"
+                aria-hidden="true"
+              />
+              <input
+                id="reg-code"
+                name="code"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                spellCheck={false}
+                placeholder="Enter verification code"
+                value={code}
+                onChange={(event) => {
+                  setCode(event.target.value);
+                  setErrors((prev) => ({ ...prev, code: undefined }));
+                }}
+                aria-invalid={Boolean(errors.code)}
+                aria-describedby={errors.code ? 'reg-code-error' : undefined}
+                className={`${inputBaseClass} pl-10 font-medium tracking-[0.16em]`}
+                required
+              />
+            </div>
+            {errors.code && (
+              <p id="reg-code-error" className="mt-1 text-xs text-red-700">{errors.code}</p>
+            )}
+          </div>
+
           <Button type="submit" variant="primary" size="lg" className="w-full" disabled={submitting}>
+            {submitting && (
+              <SpinnerGapIcon
+                className="h-4 w-4 animate-spin motion-reduce:animate-none"
+                aria-hidden="true"
+              />
+            )}
             {submitting ? 'Verifying…' : 'Verify registration'}
           </Button>
-          <button
-            type="button"
-            className="text-sm text-elara-forest underline disabled:cursor-not-allowed disabled:opacity-60"
-            onClick={handleResend}
-            disabled={resendCountdown > 0}
-          >
-            {resendCountdown > 0 ? `Resend code in ${resendCountdown}s` : 'Resend code'}
-          </button>
+
+          <div className="flex items-center justify-between text-xs">
+            <button
+              type="button"
+              className="font-medium text-elara-muted underline underline-offset-4 hover:text-elara-dark"
+              onClick={() => {
+                setAwaitingCode(false);
+                setCode('');
+                setServerError('');
+              }}
+            >
+              Edit details
+            </button>
+            <button
+              type="button"
+              className="font-medium text-elara-forest underline underline-offset-4 hover:text-elara-dark disabled:cursor-not-allowed disabled:opacity-60"
+              onClick={handleResend}
+              disabled={resendCountdown > 0 || submitting}
+            >
+              {resendCountdown > 0 ? `Resend code in ${resendCountdown}s` : 'Resend code'}
+            </button>
+          </div>
         </form>
       ) : (
-      <form onSubmit={handleSubmit} noValidate className="space-y-4">
-        <fieldset>
-          <legend className="mb-2 block font-ui text-xs font-medium text-elara-charcoal/80">
-            Register with
-          </legend>
-          <div className="flex gap-5">
-            {[
-              ['email', 'Email'],
-              ['sms', 'Mobile'],
-            ].map(([channel, label]) => (
-              <label key={channel} className="flex items-center gap-2 text-sm text-elara-dark">
-                <input
-                  type="radio"
-                  name="primaryChannel"
-                  value={channel}
-                  checked={primaryChannel === channel}
-                  onChange={() => setPrimaryChannel(channel)}
-                />
-                {label}
-              </label>
-            ))}
+        <form onSubmit={handleSubmit} noValidate className="space-y-3.5">
+          <div role="radiogroup" aria-labelledby="reg-channel-label">
+            <span
+              id="reg-channel-label"
+              className="mb-1.5 block font-ui text-xs font-medium leading-4 text-elara-charcoal/80"
+            >
+              Verify account via
+            </span>
+            <div className="grid grid-cols-2 gap-1 rounded-xl border elara-hairline bg-elara-cream/70 p-1">
+              {[
+                ['email', 'Email', EnvelopeIcon],
+                ['sms', 'Mobile', DeviceMobileIcon],
+              ].map(([channel, label, ChannelIcon]) => {
+                const selected = primaryChannel === channel;
+                return (
+                  <button
+                    key={channel}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => {
+                      setPrimaryChannel(channel);
+                      setErrors((prev) => ({
+                        ...prev,
+                        email: undefined,
+                        phoneNumber: undefined,
+                      }));
+                    }}
+                    className={`inline-flex min-h-9 items-center justify-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors duration-200 ${
+                      selected
+                        ? 'bg-white text-elara-dark shadow-sm'
+                        : 'text-elara-muted hover:text-elara-dark'
+                    }`}
+                  >
+                    <ChannelIcon
+                      className={`h-4 w-4 ${selected ? 'text-elara-forest' : 'text-elara-muted'}`}
+                      aria-hidden="true"
+                    />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </fieldset>
-        <div className="grid gap-4 sm:grid-cols-2">
+
+          <div className="grid gap-3.5 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="reg-first"
+                className="mb-1.5 block font-ui text-xs font-medium leading-4 text-elara-charcoal/80"
+              >
+                First Name
+              </label>
+              <div className="relative">
+                <UserIcon
+                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-elara-muted"
+                  aria-hidden="true"
+                />
+                <input
+                  id="reg-first"
+                  name="given-name"
+                  type="text"
+                  autoComplete="given-name"
+                  placeholder="Ananya"
+                  value={form.firstName}
+                  onChange={updateField('firstName')}
+                  aria-invalid={Boolean(errors.firstName)}
+                  aria-describedby={errors.firstName ? 'reg-first-error' : undefined}
+                  className={`${inputBaseClass} pl-10`}
+                  required
+                />
+              </div>
+              {errors.firstName && (
+                <p id="reg-first-error" className="mt-1 text-xs text-red-700">{errors.firstName}</p>
+              )}
+            </div>
+
+            <div>
+              <label
+                htmlFor="reg-last"
+                className="mb-1.5 block font-ui text-xs font-medium leading-4 text-elara-charcoal/80"
+              >
+                Last Name
+              </label>
+              <input
+                id="reg-last"
+                name="family-name"
+                type="text"
+                autoComplete="family-name"
+                placeholder="Sen"
+                value={form.lastName}
+                onChange={updateField('lastName')}
+                aria-invalid={Boolean(errors.lastName)}
+                aria-describedby={errors.lastName ? 'reg-last-error' : undefined}
+                className={`${inputBaseClass} pl-3.5`}
+                required
+              />
+              {errors.lastName && (
+                <p id="reg-last-error" className="mt-1 text-xs text-red-700">{errors.lastName}</p>
+              )}
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="reg-email"
+              className="mb-1.5 block font-ui text-xs font-medium leading-4 text-elara-charcoal/80"
+            >
+              Email Address {primaryChannel === 'email' ? '' : '(optional)'}
+            </label>
+            <div className="relative">
+              <EnvelopeIcon
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-elara-muted"
+                aria-hidden="true"
+              />
+              <input
+                id="reg-email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                spellCheck={false}
+                placeholder="ananya@example.com"
+                value={form.email}
+                onChange={updateField('email')}
+                aria-invalid={Boolean(errors.email)}
+                aria-describedby={errors.email ? 'reg-email-error' : undefined}
+                className={`${inputBaseClass} pl-10`}
+                required={primaryChannel === 'email'}
+              />
+            </div>
+            {errors.email && (
+              <p id="reg-email-error" className="mt-1 text-xs text-red-700">{errors.email}</p>
+            )}
+          </div>
+
           <div>
             <label
               htmlFor="reg-phone"
-              className="mb-1.5 block font-ui text-xs font-medium text-elara-charcoal/80"
+              className="mb-1.5 block font-ui text-xs font-medium leading-4 text-elara-charcoal/80"
             >
               Mobile number {primaryChannel === 'sms' ? '' : '(optional)'}
             </label>
-            <input
-              id="reg-phone"
-              name="tel"
-              type="tel"
-              autoComplete="tel"
-              value={form.phoneNumber}
-              onChange={(event) => setForm({ ...form, phoneNumber: event.target.value })}
-              placeholder="+91 98765 43210"
-              aria-invalid={Boolean(errors.phoneNumber)}
-              aria-describedby={errors.phoneNumber ? 'reg-phone-error' : undefined}
-              className="w-full rounded-lg border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:outline-none"
-              required={primaryChannel === 'sms'}
-            />
+            <div className="relative">
+              <DeviceMobileIcon
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-elara-muted"
+                aria-hidden="true"
+              />
+              <input
+                id="reg-phone"
+                name="tel"
+                type="tel"
+                autoComplete="tel"
+                value={form.phoneNumber}
+                onChange={updateField('phoneNumber')}
+                placeholder="+91 98765 43210"
+                aria-invalid={Boolean(errors.phoneNumber)}
+                aria-describedby={errors.phoneNumber ? 'reg-phone-error' : undefined}
+                className={`${inputBaseClass} pl-10`}
+                required={primaryChannel === 'sms'}
+              />
+            </div>
             {errors.phoneNumber && (
               <p id="reg-phone-error" className="mt-1 text-xs text-red-700">{errors.phoneNumber}</p>
             )}
           </div>
 
-          <div>
-            <label
-              htmlFor="reg-first"
-              className="mb-1.5 block font-ui text-xs font-medium text-elara-charcoal/80"
-            >
-              First Name
-            </label>
-            <input
-              id="reg-first"
-              name="given-name"
-              type="text"
-              autoComplete="given-name"
-              value={form.firstName}
-              onChange={(e) => setForm({ ...form, firstName: e.target.value })}
-              aria-invalid={Boolean(errors.firstName)}
-              aria-describedby={errors.firstName ? 'reg-first-error' : undefined}
-              className="w-full rounded-lg border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:outline-none"
-              required
-            />
-            {errors.firstName && (
-              <p id="reg-first-error" className="mt-1 text-xs text-red-700">{errors.firstName}</p>
+          <div className="space-y-1.5">
+            <div className="grid gap-3.5 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="reg-password"
+                  className="mb-1.5 block font-ui text-xs font-medium leading-4 text-elara-charcoal/80"
+                >
+                  Password
+                </label>
+                <div className="relative">
+                  <LockSimpleIcon
+                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-elara-muted"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="reg-password"
+                    name="new-password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    placeholder="••••••••"
+                    value={form.password}
+                    onChange={updateField('password')}
+                    aria-invalid={Boolean(errors.password)}
+                    aria-describedby={getDescribedBy('reg-password-help', errors.password && 'reg-password-error')}
+                    className={`${inputBaseClass} pl-10 pr-10`}
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((previous) => !previous)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-pressed={showPassword}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-elara-muted transition-colors hover:bg-elara-ivory hover:text-elara-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-elara-forest"
+                  >
+                    {showPassword ? <EyeSlashIcon className="h-4 w-4" aria-hidden="true" /> : <EyeIcon className="h-4 w-4" aria-hidden="true" />}
+                  </button>
+                </div>
+                {errors.password && (
+                  <p id="reg-password-error" className="mt-1 text-xs text-red-700">{errors.password}</p>
+                )}
+              </div>
+
+              <div>
+                <label
+                  htmlFor="reg-confirm"
+                  className="mb-1.5 block font-ui text-xs font-medium leading-4 text-elara-charcoal/80"
+                >
+                  Confirm Password
+                </label>
+                <div className="relative">
+                  <LockSimpleIcon
+                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-elara-muted"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="reg-confirm"
+                    name="confirm-password"
+                    type={showConfirmPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    placeholder="••••••••"
+                    value={form.confirmPassword}
+                    onChange={updateField('confirmPassword')}
+                    aria-invalid={Boolean(errors.confirmPassword)}
+                    aria-describedby={errors.confirmPassword ? 'reg-confirm-error' : undefined}
+                    className={`${inputBaseClass} pl-10 pr-10`}
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPassword((previous) => !previous)}
+                    aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+                    aria-pressed={showConfirmPassword}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-elara-muted transition-colors hover:bg-elara-ivory hover:text-elara-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-elara-forest"
+                  >
+                    {showConfirmPassword ? <EyeSlashIcon className="h-4 w-4" aria-hidden="true" /> : <EyeIcon className="h-4 w-4" aria-hidden="true" />}
+                  </button>
+                </div>
+                {errors.confirmPassword && (
+                  <p id="reg-confirm-error" className="mt-1 text-xs text-red-700">{errors.confirmPassword}</p>
+                )}
+              </div>
+            </div>
+            <p id="reg-password-help" className="text-xs text-elara-muted">
+              Use at least three character types (uppercase, lowercase, numbers, or symbols).
+            </p>
+          </div>
+
+          <Button type="submit" variant="primary" size="lg" className="w-full" disabled={submitting}>
+            {submitting && (
+              <SpinnerGapIcon
+                className="h-4 w-4 animate-spin motion-reduce:animate-none"
+                aria-hidden="true"
+              />
             )}
-          </div>
-
-          <div>
-            <label
-              htmlFor="reg-last"
-              className="mb-1.5 block font-ui text-xs font-medium text-elara-charcoal/80"
-            >
-              Last Name
-            </label>
-            <input
-              id="reg-last"
-              name="family-name"
-              type="text"
-              autoComplete="family-name"
-              value={form.lastName}
-              onChange={(e) => setForm({ ...form, lastName: e.target.value })}
-              aria-invalid={Boolean(errors.lastName)}
-              aria-describedby={errors.lastName ? 'reg-last-error' : undefined}
-              className="w-full rounded-lg border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:outline-none"
-              required
-            />
-            {errors.lastName && (
-              <p id="reg-last-error" className="mt-1 text-xs text-red-700">{errors.lastName}</p>
-            )}
-          </div>
-        </div>
-
-        <div>
-          <label
-            htmlFor="reg-email"
-            className="mb-1.5 block font-ui text-xs font-medium text-elara-charcoal/80"
-          >
-            Email Address {primaryChannel === 'email' ? '' : '(optional)'}
-          </label>
-          <input
-            id="reg-email"
-            name="email"
-            type="email"
-            autoComplete="email"
-            spellCheck={false}
-            value={form.email}
-            onChange={(e) => setForm({ ...form, email: e.target.value })}
-            aria-invalid={Boolean(errors.email)}
-            aria-describedby={errors.email ? 'reg-email-error' : undefined}
-            className="w-full rounded-lg border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:outline-none"
-            required={primaryChannel === 'email'}
-          />
-          {errors.email && (
-            <p id="reg-email-error" className="mt-1 text-xs text-red-700">{errors.email}</p>
-          )}
-        </div>
-
-        <div>
-          <label
-            htmlFor="reg-password"
-            className="mb-1.5 block font-ui text-xs font-medium text-elara-charcoal/80"
-          >
-            Password
-          </label>
-          <div className="relative">
-            <input
-              id="reg-password"
-              name="new-password"
-              type={showPassword ? 'text' : 'password'}
-              autoComplete="new-password"
-              value={form.password}
-              onChange={(e) => setForm({ ...form, password: e.target.value })}
-              aria-invalid={Boolean(errors.password)}
-              aria-describedby={getDescribedBy('reg-password-help', errors.password && 'reg-password-error')}
-              className="w-full rounded-lg border border-elara-forest/20 bg-white px-3.5 py-2.5 pr-11 text-sm text-elara-dark focus:border-elara-forest/60 focus:outline-none"
-              required
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((previous) => !previous)}
-              aria-label={showPassword ? 'Hide password' : 'Show password'}
-              aria-pressed={showPassword}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-elara-muted hover:text-elara-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-elara-forest"
-            >
-              {showPassword ? <EyeSlashIcon className="h-4 w-4" aria-hidden="true" /> : <EyeIcon className="h-4 w-4" aria-hidden="true" />}
-            </button>
-          </div>
-          <p id="reg-password-help" className="mt-1 text-xs text-elara-muted">Use at least three character types.</p>
-          {errors.password && (
-            <p id="reg-password-error" className="mt-1 text-xs text-red-700">{errors.password}</p>
-          )}
-        </div>
-
-        <div>
-          <label
-            htmlFor="reg-confirm"
-            className="mb-1.5 block font-ui text-xs font-medium text-elara-charcoal/80"
-          >
-            Confirm Password
-          </label>
-          <div className="relative">
-            <input
-              id="reg-confirm"
-              name="confirm-password"
-              type={showConfirmPassword ? 'text' : 'password'}
-              autoComplete="new-password"
-              value={form.confirmPassword}
-              onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })}
-              aria-invalid={Boolean(errors.confirmPassword)}
-              aria-describedby={errors.confirmPassword ? 'reg-confirm-error' : undefined}
-              className="w-full rounded-lg border border-elara-forest/20 bg-white px-3.5 py-2.5 pr-11 text-sm text-elara-dark focus:border-elara-forest/60 focus:outline-none"
-              required
-            />
-            <button
-              type="button"
-              onClick={() => setShowConfirmPassword((previous) => !previous)}
-              aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
-              aria-pressed={showConfirmPassword}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-elara-muted hover:text-elara-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-elara-forest"
-            >
-              {showConfirmPassword ? <EyeSlashIcon className="h-4 w-4" aria-hidden="true" /> : <EyeIcon className="h-4 w-4" aria-hidden="true" />}
-            </button>
-          </div>
-          {errors.confirmPassword && (
-            <p id="reg-confirm-error" className="mt-1 text-xs text-red-700">{errors.confirmPassword}</p>
-          )}
-        </div>
-
-        <Button type="submit" variant="primary" size="lg" className="w-full" disabled={submitting}>
-          {submitting ? 'Creating account…' : 'Create Guest Account'}
-        </Button>
-      </form>
+            {submitting ? 'Creating account…' : 'Create Guest Account'}
+          </Button>
+        </form>
       )}
+
       {serverError && (
-        <p role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">
+        <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-900">
           {serverError}
         </p>
       )}
 
-      <p className="mt-8 border-t elara-hairline pt-6 text-center text-sm text-elara-muted">
+      <p className="mt-5 border-t elara-hairline pt-4 text-center text-sm text-elara-muted">
         Already have an account?{' '}
         <Link to={ROUTES.LOGIN} className="font-medium text-elara-forest hover:underline">
           Sign in
@@ -405,4 +546,3 @@ function RegisterPage() {
 }
 
 export default RegisterPage;
-

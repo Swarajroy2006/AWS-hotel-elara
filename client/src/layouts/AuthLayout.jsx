@@ -54,8 +54,8 @@ export function AuthLayout({ children }) {
           </p>
         </aside>
 
-        <main className="flex flex-col justify-between px-4 py-6 sm:px-12 lg:col-span-7 lg:px-16 lg:py-12">
-          <div className="mx-auto my-auto w-full max-w-md py-6 sm:py-10">
+        <main className="flex flex-col justify-between px-4 py-8 sm:px-12 lg:col-span-7 lg:px-16 lg:py-12">
+          <div className="mx-auto w-full max-w-md pt-2 pb-6 sm:pt-4 sm:pb-8 lg:pt-6">
             <div className="rounded-2xl border elara-hairline bg-white p-6 shadow-card sm:p-8">
               {children ?? <Outlet />}
             </div>

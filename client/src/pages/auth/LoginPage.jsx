@@ -333,9 +333,9 @@ function LoginPage({ adminMode = false }) {
                     document.getElementById(`login-tab-${nextMethod}`)?.focus();
                   }
                 }}
-                className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm transition-all duration-200 ${
+                className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-200 ${
                   active
-                    ? 'bg-white font-medium text-elara-dark shadow-sm'
+                    ? 'bg-white text-elara-dark shadow-sm'
                     : 'text-elara-muted hover:text-elara-dark'
                 }`}
               >
@@ -360,52 +360,10 @@ function LoginPage({ adminMode = false }) {
         noValidate
         className="space-y-4"
       >
-        {loginMethod === 'otp' && !adminMode && (
-          <fieldset className="space-y-1.5">
-            <legend className="font-ui text-xs font-medium text-elara-charcoal/80">
-              Send code to
-            </legend>
-            <div className="grid grid-cols-2 gap-2">
-              {[
-                ['email', 'Email', EnvelopeIcon],
-                ['sms', 'Mobile', DeviceMobileIcon],
-              ].map(([channelValue, channelLabel, ChannelIcon]) => {
-                const selected = otpChannel === channelValue;
-                return (
-                  <button
-                    key={channelValue}
-                    type="button"
-                    aria-pressed={selected}
-                    disabled={otpSent}
-                    onClick={() => {
-                      setOtpChannel(channelValue);
-                      setOtpSent(false);
-                      setOtpCode('');
-                      setResendCountdown(0);
-                      setErrors((prev) => ({ ...prev, identifier: undefined }));
-                    }}
-                    className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-60 ${
-                      selected
-                        ? 'border-elara-forest bg-elara-forest/5 font-medium text-elara-dark'
-                        : 'border-elara-forest/15 bg-elara-ivory/40 text-elara-muted hover:border-elara-forest/35 hover:text-elara-dark'
-                    }`}
-                  >
-                    <ChannelIcon
-                      className={`h-4 w-4 ${selected ? 'text-elara-forest' : 'text-elara-muted'}`}
-                      aria-hidden="true"
-                    />
-                    <span>{channelLabel}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </fieldset>
-        )}
-
         <div>
           <label
             htmlFor="login-identifier"
-            className="mb-1.5 block font-ui text-xs font-medium text-elara-charcoal/80"
+            className="mb-1.5 block font-ui text-xs font-medium leading-4 text-elara-charcoal/80"
           >
             {adminMode ? 'Email address' : 'Email or mobile number'}
           </label>
@@ -437,7 +395,7 @@ function LoginPage({ adminMode = false }) {
               aria-invalid={Boolean(errors.identifier)}
               aria-describedby={errors.identifier ? 'login-identifier-error' : undefined}
               disabled={loginMethod === 'otp' && otpSent}
-              className="w-full rounded-lg border border-elara-forest/20 bg-white py-2.5 pl-10 pr-3.5 text-sm text-elara-dark transition-colors focus:border-elara-forest focus:outline-none focus:ring-2 focus:ring-elara-forest/10 disabled:bg-elara-ivory/60 disabled:text-elara-muted"
+              className="h-[42px] w-full rounded-lg border border-elara-forest/20 bg-white pl-10 pr-3.5 text-sm text-elara-dark transition-colors focus:border-elara-forest focus:outline-none focus:ring-2 focus:ring-elara-forest/10 disabled:bg-elara-ivory/60 disabled:text-elara-muted"
               required
             />
           </div>
@@ -448,18 +406,63 @@ function LoginPage({ adminMode = false }) {
           )}
         </div>
 
+        {loginMethod === 'otp' && !adminMode && (
+          <div role="group" aria-labelledby="login-otp-channel-label">
+            <span
+              id="login-otp-channel-label"
+              className="mb-1.5 block font-ui text-xs font-medium leading-4 text-elara-charcoal/80"
+            >
+              Send code to
+            </span>
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                ['email', 'Email', EnvelopeIcon],
+                ['sms', 'Mobile', DeviceMobileIcon],
+              ].map(([channelValue, channelLabel, ChannelIcon]) => {
+                const selected = otpChannel === channelValue;
+                return (
+                  <button
+                    key={channelValue}
+                    type="button"
+                    aria-pressed={selected}
+                    disabled={otpSent}
+                    onClick={() => {
+                      setOtpChannel(channelValue);
+                      setOtpSent(false);
+                      setOtpCode('');
+                      setResendCountdown(0);
+                      setErrors((prev) => ({ ...prev, identifier: undefined }));
+                    }}
+                    className={`inline-flex h-[42px] items-center justify-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-60 ${
+                      selected
+                        ? 'border-elara-forest bg-elara-forest/5 text-elara-dark'
+                        : 'border-elara-forest/15 bg-elara-ivory/40 text-elara-muted hover:border-elara-forest/35 hover:text-elara-dark'
+                    }`}
+                  >
+                    <ChannelIcon
+                      className={`h-4 w-4 ${selected ? 'text-elara-forest' : 'text-elara-muted'}`}
+                      aria-hidden="true"
+                    />
+                    <span>{channelLabel}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {(loginMethod === 'password' || adminMode) && (
           <div>
             <div className="mb-1.5 flex items-center justify-between">
               <label
                 htmlFor="login-password"
-                className="block font-ui text-xs font-medium text-elara-charcoal/80"
+                className="block font-ui text-xs font-medium leading-4 text-elara-charcoal/80"
               >
                 Password
               </label>
               <Link
                 to={ROUTES.FORGOT_PASSWORD}
-                className="font-ui text-xs font-medium text-elara-forest hover:underline"
+                className="font-ui text-xs font-medium leading-4 text-elara-forest hover:underline"
               >
                 Forgot password?
               </Link>
@@ -482,7 +485,7 @@ function LoginPage({ adminMode = false }) {
                 placeholder="••••••••"
                 aria-invalid={Boolean(errors.password)}
                 aria-describedby={errors.password ? 'login-password-error' : undefined}
-                className="w-full rounded-lg border border-elara-forest/20 bg-white py-2.5 pl-10 pr-11 text-sm text-elara-dark transition-colors focus:border-elara-forest focus:outline-none focus:ring-2 focus:ring-elara-forest/10"
+                className="h-[42px] w-full rounded-lg border border-elara-forest/20 bg-white pl-10 pr-11 text-sm text-elara-dark transition-colors focus:border-elara-forest focus:outline-none focus:ring-2 focus:ring-elara-forest/10"
                 required
               />
               <button
@@ -587,15 +590,17 @@ function LoginPage({ adminMode = false }) {
         </Button>
       </form>
 
-      {loginMethod === 'otp' && !adminMode && !verificationRequired && (
-        <div className="mt-4 text-center">
-          <button
-            type="button"
-            className="text-xs font-medium text-elara-forest underline underline-offset-4 transition-colors hover:text-elara-dark"
-            onClick={openRegistrationVerification}
-          >
-            Need to verify your account?
-          </button>
+      {!adminMode && !verificationRequired && (
+        <div className="mt-4 flex min-h-6 items-center justify-center">
+          {loginMethod === 'otp' && (
+            <button
+              type="button"
+              className="text-xs font-medium text-elara-forest underline underline-offset-4 transition-colors hover:text-elara-dark"
+              onClick={openRegistrationVerification}
+            >
+              Need to verify your account?
+            </button>
+          )}
         </div>
       )}
 
