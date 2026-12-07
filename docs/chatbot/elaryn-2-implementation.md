@@ -116,6 +116,17 @@ Do not put AWS credentials, Razorpay secrets, guest cookies or other server secr
 ## Date-flow implementation status
 
 The Lambda source in this branch adds a session-attribute state machine for follow-up dates after room discovery. It is covered by `server/lambda/chatbot-fulfillment/test_handler.py`; CI runs this with Python's standard `unittest` runner. The live Lambda currently needs the updated source package deployed before this follow-up behavior and day-first date parsing are available in AWS. Do not assume a GitHub branch commit automatically updates an AWS Lambda function.
+To deploy the updated handler from PowerShell after reviewing the PR branch:
+
+```powershell
+Set-Location server/lambda/chatbot-fulfillment
+Compress-Archive -Path .\index.py -DestinationPath .\function.zip -Force
+aws lambda update-function-code --function-name HotelElara-Elaryn2-Fulfillment --region us-east-1 --zip-file fileb://function.zip
+aws lambda wait function-updated --function-name HotelElara-Elaryn2-Fulfillment --region us-east-1
+Remove-Item .\function.zip
+```
+
+This package contains only `index.py`; boto3 is available in the Python 3.12 Lambda runtime. Use an AWS deployment identity that is allowed to update this one test Lambda. This updates the test Lambda's unqualified function code used by both test aliases; it does not change the Lex bot version or attach new database permissions.
 
 ## Verification and release status
 
