@@ -12,7 +12,7 @@ Hotel Elara is a React/Vite hotel website and Express API. Room discovery, booki
 - The `/testotp` SMS test page is loopback-only in development and admin-only in production. Production sends can target any valid Indian mobile number and require `INDIAHOST_OTP_TEST_PAGE_ENABLED=true`.
 - No live AWS integration is claimed. AWS resources and credentials must be provisioned and tested separately.
 - Razorpay Standard Checkout is implemented in Payments Test Mode only. Confirmations require server-side payment verification; live keys are rejected and no real-money flow is implemented.
-- The contact form validates fields but does not deliver messages. Chatbot functionality is not implemented.
+- The contact form validates fields but does not deliver messages. The Elaryn 2.0 integrated chatbot implementation is available on the `feature/elaryn-2-chatbot` branch and in draft PR #31. It uses Amazon Lex V2 (`us-east-1`) with the Express API as the trusted fulfillment layer. The separate AWS bot is `Elaryn-2-0` (`5WTVMGPODH`) with test alias `Elaryn2Test` (`FIVJNMT9RP`). Runtime IAM binding and CI verification are still pending; see `docs/chatbot/elaryn-2-implementation.md`.
 
 ## Local setup
 
