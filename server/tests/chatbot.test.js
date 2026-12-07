@@ -145,6 +145,33 @@ test('chat endpoint ignores stale or uncorrelated Lambda session attributes', as
   assert.equal(body.rooms, undefined);
 });
 
+test('chat endpoint keeps the follow-up intent returned by Lambda for a Lex fallback turn', async (context) => {
+  const baseUrl = await startApi(context, async (input) => ({
+    messages: [{ content: 'Your check-in date is 2026-12-09. What is your check-out date?' }],
+    sessionState: {
+      intent: { name: 'FallbackIntent', state: 'Fulfilled', slots: {} },
+      dialogAction: { type: 'Close' },
+      sessionAttributes: {
+        elarynResponse: JSON.stringify({
+          message: 'Your check-in date is 2026-12-09. What is your check-out date?',
+          intent: 'RoomAvailabilityIntent',
+          turnId: input.turnId,
+        }),
+      },
+    },
+  }));
+
+  const response = await fetch(`${baseUrl}/chatbot/messages`, postOptions({
+    sessionId: 'elaryn-date-followup-001',
+    message: '09/12/2026',
+  }));
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(body.intent, 'RoomAvailabilityIntent');
+  assert.match(body.message, /check-out date/i);
+});
+
 test('chat endpoint rejects malformed payloads before calling Lex', async (context) => {
   let calls = 0;
   const baseUrl = await startApi(context, async () => {
