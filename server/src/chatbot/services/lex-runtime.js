@@ -21,13 +21,13 @@ class NodeSha256 {
   }
 }
 
-export async function recognizeText({ sessionId, text }) {
+export async function recognizeText({ sessionId, text, isAuthenticated = false, turnId }) {
   const { botId, botAliasId, localeId, region } = environment.lex;
   if (!botId || !botAliasId) {
     throw new AppError(503, 'The Hotel Elara chat service is not configured.', 'LEX_NOT_CONFIGURED');
   }
 
-  const hostname = `runtime-v2-lex.${region}.amazonaws.com`;
+  const hostname = \`runtime-v2-lex.\${region}.amazonaws.com\`;
   const path = [
     '/bots', encodeURIComponent(botId),
     '/botAliases', encodeURIComponent(botAliasId),
@@ -35,7 +35,13 @@ export async function recognizeText({ sessionId, text }) {
     '/sessions', encodeURIComponent(sessionId),
     '/text',
   ].join('/');
-  const body = JSON.stringify({ text });
+  const body = JSON.stringify({
+    text,
+    requestAttributes: {
+      elaraAuthenticated: isAuthenticated ? 'true' : 'false',
+      elaraTurnId: turnId,
+    },
+  });
   const request = {
     protocol: 'https:',
     hostname,
@@ -60,7 +66,7 @@ export async function recognizeText({ sessionId, text }) {
     const headers = Object.fromEntries(
       Object.entries(signed.headers).filter(([name]) => name.toLowerCase() !== 'host')
     );
-    const response = await fetch(`https://${hostname}${path}`, {
+    const response = await fetch(\`https://\${hostname}\${path}\`, {
       method: 'POST',
       headers,
       body,
