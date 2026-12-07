@@ -100,6 +100,12 @@ export const environment = Object.freeze({
   aws: {
     region: process.env.AWS_REGION || '',
   },
+  lex: {
+    region: (process.env.LEX_REGION || 'us-east-1').trim(),
+    botId: (process.env.LEX_BOT_ID || '').trim(),
+    botAliasId: (process.env.LEX_BOT_ALIAS_ID || '').trim(),
+    localeId: (process.env.LEX_LOCALE_ID || 'en_US').trim(),
+  },
   dataStore: process.env.DATA_STORE || (nodeEnv === 'production' ? 'dynamodb' : 'memory'),
   dynamodb: {
     tableName: process.env.DYNAMODB_TABLE_NAME || '',
