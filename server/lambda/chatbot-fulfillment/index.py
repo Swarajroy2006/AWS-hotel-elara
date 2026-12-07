@@ -11,8 +11,10 @@ import datetime as dt
 from decimal import Decimal
 import json
 import os
+import re
 import traceback
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import boto3
 from boto3.dynamodb.conditions import Attr, Key
@@ -48,6 +50,48 @@ _dynamodb = boto3.resource("dynamodb", region_name=DYNAMODB_REGION)
 _table = _dynamodb.Table(DYNAMODB_TABLE_NAME)
 
 
+HOTEL_TIME_ZONE = ZoneInfo("Asia/Kolkata")
+
+
+def _hotel_today() -> dt.date:
+    return dt.datetime.now(HOTEL_TIME_ZONE).date()
+
+
+def _parse_hotel_date(raw_value: Any, today: dt.date | None = None) -> str | None:
+    """Normalize explicit Indian dates and relative dates to Hotel Elara local ISO dates."""
+    if not isinstance(raw_value, str):
+        return None
+
+    raw = raw_value.strip()
+    if not raw:
+        return None
+
+    current_day = today or _hotel_today()
+    normalized = raw.casefold()
+    relative_dates = {
+        "today": current_day,
+        "tomorrow": current_day + dt.timedelta(days=1),
+        "day after tomorrow": current_day + dt.timedelta(days=2),
+        "the day after tomorrow": current_day + dt.timedelta(days=2),
+    }
+    if normalized in relative_dates:
+        return relative_dates[normalized].isoformat()
+
+    # Hotel Elara is in India: slash/dash dates are day-first, not US month-first.
+    day_first = re.fullmatch(r"(\d{1,2})[/-](\d{1,2})[/-](\d{4})", raw)
+    if day_first:
+        day, month, year = (int(part) for part in day_first.groups())
+        try:
+            return dt.date(year, month, day).isoformat()
+        except ValueError:
+            return None
+
+    try:
+        return dt.date.fromisoformat(raw).isoformat()
+    except ValueError:
+        return None
+
+
 def _slot_value(slots: dict[str, Any], name: str) -> str | None:
     slot = slots.get(name) or {}
     value = slot.get("value") or {}
@@ -55,6 +99,20 @@ def _slot_value(slots: dict[str, Any], name: str) -> str | None:
         value.get("interpretedValue")
         or value.get("originalValue")
         or next(iter(value.get("resolvedValues") or []), None)
+    )
+
+
+def _date_slot_value(slots: dict[str, Any], name: str) -> str | None:
+    slot = slots.get(name) or {}
+    value = slot.get("value") or {}
+    original = value.get("originalValue")
+    normalized = _parse_hotel_date(original)
+    if normalized:
+        return normalized
+    return (
+        value.get("interpretedValue")
+        or next(iter(value.get("resolvedValues") or []), None)
+        or original
     )
 
 
@@ -98,7 +156,7 @@ def _get_nights(check_in: str, check_out: str) -> list[str]:
     if start.isoformat() != check_in or end.isoformat() != check_out:
         raise ValueError("Check-in and check-out must use YYYY-MM-DD format.")
 
-    today = dt.datetime.now(dt.timezone.utc).date()
+    today = _hotel_today()
     if start <= today:
         raise ValueError("Check-in must be a future date.")
     if end <= start:
@@ -216,8 +274,8 @@ def _room_card(room: dict[str, Any]) -> dict[str, Any]:
 
 
 def _find_rooms(slots: dict[str, Any], intent_name: str) -> dict[str, Any]:
-    check_in = _slot_value(slots, "CheckInDate")
-    check_out = _slot_value(slots, "CheckOutDate")
+    check_in = _date_slot_value(slots, "CheckInDate")
+    check_out = _date_slot_value(slots, "CheckOutDate")
 
     if bool(check_in) != bool(check_out):
         return {
@@ -311,6 +369,86 @@ def _published_facilities(topic: str | None) -> dict[str, Any]:
     return {"message": details, "facilities": facilities}
 
 
+def _availability_followup(
+    event: dict[str, Any],
+    attributes: dict[str, str],
+) -> tuple[dict[str, Any], bool]:
+    """Continue a room search when a guest sends dates after the room list has closed."""
+    transcript = str(event.get("inputTranscript") or "").strip()
+    parsed_date = _parse_hotel_date(transcript)
+    check_in = attributes.get("elarynPendingCheckIn")
+    check_out = attributes.get("elarynPendingCheckOut")
+    today = _hotel_today()
+
+    if not check_in:
+        if not parsed_date:
+            return {
+                "intent": "RoomAvailabilityIntent",
+                "message": "Please enter your check-in date using DD/MM/YYYY or YYYY-MM-DD, for example 09/12/2026.",
+            }, False
+        if dt.date.fromisoformat(parsed_date) <= today:
+            return {
+                "intent": "RoomAvailabilityIntent",
+                "message": (
+                    f"Check-in must be a future date. Today at Hotel Elara is {today.isoformat()}. "
+                    "Please enter a future date using DD/MM/YYYY or YYYY-MM-DD."
+                ),
+            }, False
+        attributes["elarynPendingCheckIn"] = parsed_date
+        return {
+            "intent": "RoomAvailabilityIntent",
+            "message": f"Your check-in date is {parsed_date}. What is your check-out date?",
+        }, False
+
+    if not check_out:
+        if not parsed_date:
+            return {
+                "intent": "RoomAvailabilityIntent",
+                "message": "Please enter your check-out date using DD/MM/YYYY or YYYY-MM-DD.",
+            }, False
+        if dt.date.fromisoformat(parsed_date) <= dt.date.fromisoformat(check_in):
+            return {
+                "intent": "RoomAvailabilityIntent",
+                "message": f"Check-out must be after check-in ({check_in}). Please enter a later date.",
+            }, False
+        attributes["elarynPendingCheckOut"] = parsed_date
+        return {
+            "intent": "RoomAvailabilityIntent",
+            "message": "How many guests will be staying? Please enter a number from 1 to 12.",
+        }, False
+
+    guest_match = re.fullmatch(r"(\d{1,2})(?:\s+guests?)?", transcript, re.IGNORECASE)
+    if not guest_match:
+        return {
+            "intent": "RoomAvailabilityIntent",
+            "message": "Please enter the number of guests as a number from 1 to 12.",
+        }, False
+
+    guest_count = int(guest_match.group(1))
+    if guest_count < 1 or guest_count > 12:
+        return {
+            "intent": "RoomAvailabilityIntent",
+            "message": "Please enter a guest count between 1 and 12.",
+        }, False
+
+    slots = {
+        "CheckInDate": {"value": {"originalValue": check_in, "interpretedValue": check_in}},
+        "CheckOutDate": {"value": {"originalValue": check_out, "interpretedValue": check_out}},
+        "NumberOfGuests": {"value": {"originalValue": str(guest_count), "interpretedValue": str(guest_count)}},
+    }
+    result = _find_rooms(slots, "RoomAvailabilityIntent")
+    if result.get("rooms"):
+        result["message"] += (
+            " The website rechecks availability and the full price before a reservation is created."
+        )
+    result["intent"] = "RoomAvailabilityIntent"
+
+    attributes.pop("elarynPendingAvailability", None)
+    attributes.pop("elarynPendingCheckIn", None)
+    attributes.pop("elarynPendingCheckOut", None)
+    return result, True
+
+
 def _fulfill(event: dict[str, Any]) -> dict[str, Any]:
     session_state = event.get("sessionState") or {}
     intent = session_state.get("intent") or {}
@@ -344,6 +482,11 @@ def _fulfill(event: dict[str, Any]) -> dict[str, Any]:
             result["message"] += (
                 " The website rechecks availability and the full price before a reservation is created."
             )
+        if intent_name == "RoomDiscoveryIntent" and result.get("rooms") and not result.get("checkIn"):
+            result["message"] += (
+                " You can type your check-in date now; use DD/MM/YYYY or YYYY-MM-DD."
+            )
+            result["suggestions"] = ["Check room availability", "Room prices", "Hotel facilities"]
         return result
 
     if intent_name == "BookingManagementIntent":
@@ -464,10 +607,24 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
 
     attributes = dict(original_attributes)
     turn_id = request_attributes.get("elaraTurnId", "")
+    response_intent_name = intent_name
 
     try:
-        payload = _fulfill(event)
-        payload["intent"] = intent_name
+        if intent_name == "FallbackIntent" and attributes.get("elarynPendingAvailability") == "true":
+            payload, followup_complete = _availability_followup(event, attributes)
+            response_intent_name = "RoomAvailabilityIntent"
+        else:
+            payload = _fulfill(event)
+            if intent_name in {"RoomDiscoveryIntent", "RoomPriceIntent"} and payload.get("rooms") and not payload.get("checkIn"):
+                attributes["elarynPendingAvailability"] = "true"
+                attributes.pop("elarynPendingCheckIn", None)
+                attributes.pop("elarynPendingCheckOut", None)
+            elif intent_name != "FallbackIntent":
+                attributes.pop("elarynPendingAvailability", None)
+                attributes.pop("elarynPendingCheckIn", None)
+                attributes.pop("elarynPendingCheckOut", None)
+
+        payload["intent"] = payload.get("intent") or response_intent_name
         payload["authenticated"] = (
             payload.get("authenticated")
             if isinstance(payload.get("authenticated"), bool)
@@ -486,7 +643,7 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     except ValueError as error:
         message = str(error)
         attributes["elarynResponse"] = json.dumps(
-            {"message": message, "intent": intent_name, "turnId": turn_id},
+            {"message": message, "intent": response_intent_name, "turnId": turn_id},
             ensure_ascii=False,
             separators=(",", ":"),
         )
@@ -500,7 +657,7 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
             "Please try again or contact the concierge directly."
         )
         attributes["elarynResponse"] = json.dumps(
-            {"message": message, "intent": intent_name, "turnId": turn_id},
+            {"message": message, "intent": response_intent_name, "turnId": turn_id},
             ensure_ascii=False,
             separators=(",", ":"),
         )
