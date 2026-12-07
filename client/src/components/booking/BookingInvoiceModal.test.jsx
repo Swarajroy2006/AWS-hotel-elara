@@ -78,6 +78,20 @@ describe('BookingInvoiceModal', () => {
     expect(screen.getByText(/Free cancellation until 2026-12-19/)).toBeInTheDocument();
   });
 
+  it('shows when an invoice has no recorded payment transaction ID', () => {
+    const expiredInvoice = {
+      ...sampleInvoice,
+      status: 'EXPIRED',
+      paymentStatus: 'EXPIRED',
+      payment: { status: 'EXPIRED' },
+    };
+
+    render(<BookingInvoiceModal invoice={expiredInvoice} onClose={vi.fn()} />);
+
+    expect(screen.getByText('Razorpay transaction ID')).toBeInTheDocument();
+    expect(screen.getByText('No transaction recorded')).toBeInTheDocument();
+  });
+
   it('sets a clean document title for PDF export, prints, and restores title afterprint', () => {
     const originalTitle = 'Guest Account | Hotel Elara';
     document.title = originalTitle;
