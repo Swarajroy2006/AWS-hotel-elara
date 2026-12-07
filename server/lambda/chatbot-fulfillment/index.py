@@ -10,6 +10,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
+import traceback
 from typing import Any
 
 import boto3
@@ -483,8 +484,9 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         )
         state = "Fulfilled"
     except Exception as error:  # pragma: no cover - exercised in AWS integration tests
-        # Do not log request text, slot values, cookies, or account details.
+        # Log only the exception type and stack; never log request text, slots, cookies, or account data.
         print(f"Elaryn fulfillment dependency error: {type(error).__name__}")
+        print(traceback.format_exc())
         message = (
             "The concierge cannot access the latest hotel information right now. "
             "Please try again or contact the concierge directly."
