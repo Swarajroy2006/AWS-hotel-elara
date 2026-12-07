@@ -164,6 +164,16 @@ export function createRazorpayService({
     if (!config.razorpayKeyId.startsWith('rzp_test_')) {
       throw new AppError(503, 'Only Razorpay Test Mode keys are accepted.', 'PAYMENT_MODE_UNSUPPORTED');
     }
+    if (
+      config.razorpayKeySecret.startsWith('acc_') ||
+      config.razorpayKeySecret.startsWith('rzp_')
+    ) {
+      throw new AppError(
+        503,
+        'RAZORPAY_KEY_SECRET is set to a Razorpay ID (acc_... or rzp_...), not an API Key Secret. Copy the Key Secret from Razorpay Dashboard > Account & Settings > API Keys.',
+        'RAZORPAY_AUTHENTICATION_FAILED'
+      );
+    }
     if (!client) {
       client = clientFactory({
         key_id: config.razorpayKeyId,

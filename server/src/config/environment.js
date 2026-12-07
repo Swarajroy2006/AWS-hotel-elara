@@ -1,6 +1,9 @@
+import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 
-dotenv.config();
+dotenv.config({
+  path: fileURLToPath(new URL('../../.env', import.meta.url)),
+});
 
 const nodeEnv = process.env.NODE_ENV || 'development';
 const otpTestPageEnabled = boolean(process.env.INDIAHOST_OTP_TEST_PAGE_ENABLED, true);
@@ -101,8 +104,8 @@ export const environment = Object.freeze({
   payment: {
     mode: paymentMode,
     razorpayKeyId,
-    razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET || '',
-    razorpayWebhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || '',
+    razorpayKeySecret: (process.env.RAZORPAY_KEY_SECRET || '').trim(),
+    razorpayWebhookSecret: (process.env.RAZORPAY_WEBHOOK_SECRET || '').trim(),
     holdMinutes: positiveInteger(process.env.PAYMENT_HOLD_MINUTES, 15, 'PAYMENT_HOLD_MINUTES'),
   },
   auth: {

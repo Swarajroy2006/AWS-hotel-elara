@@ -6,7 +6,7 @@
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
-    "dev": "nodemon src/server.js",
+    "dev": "nodemon --watch src --watch .env -e js,mjs,json,env src/server.js",
     "test": "node --test --test-concurrency=1",
     "test:integration": "node --test --test-concurrency=1 tests/api.test.js tests/authentication.test.js tests/contact.test.js tests/email-otp-test.test.js tests/production-email-otp.test.js tests/production-test-otp.test.js tests/razorpay.test.js tests/test-otp.test.js",
     "lint": "eslint src tests scripts lambda",

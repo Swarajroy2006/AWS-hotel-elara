@@ -733,3 +733,36 @@ test('signed webhook endpoint validates the raw body before JSON parsing and req
   assert.equal(invalidSignatureResponse.status, 400);
   assert.equal((await repository.getBooking(booking.bookingId)).status, 'CONFIRMED');
 });
+
+test('razorpay service rejects Razorpay account or key IDs configured as RAZORPAY_KEY_SECRET', async () => {
+  let called = false;
+  const service = createRazorpayService({
+    config: {
+      mode: 'test',
+      razorpayKeyId: 'rzp_test_example123',
+      razorpayKeySecret: 'acc_example1234567',
+      razorpayWebhookSecret: '',
+    },
+    clientFactory: () => {
+      called = true;
+      return { orders: { create: async () => ({}) } };
+    },
+  });
+
+  await assert.rejects(
+    () =>
+      service.createOrder({
+        amount: 1000,
+        currency: 'INR',
+        receipt: 'admin-test-1',
+        testPaymentId: 'tp-1',
+      }),
+    (error) => {
+      assert.equal(error.status, 503);
+      assert.equal(error.code, 'RAZORPAY_AUTHENTICATION_FAILED');
+      assert.match(error.message, /API Key Secret/);
+      return true;
+    }
+  );
+  assert.equal(called, false);
+});
