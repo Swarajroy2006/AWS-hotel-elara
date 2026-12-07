@@ -1,87 +1,104 @@
 # Elaryn 2.0 — Hotel Elara integrated virtual concierge
 
-## Deployment identity
+## AWS deployment identity
 
 | Setting | Value |
 | --- | --- |
-| Lex bot name | `Elaryn-2-0` |
+| Lex bot | `Elaryn-2-0` |
 | Bot ID | `5WTVMGPODH` |
-| AWS Region | `us-east-1` |
-| Locale | `en_US` |
-| Published version | `3` |
-| Test alias | `Elaryn2Test` |
-| Test alias ID | `FIVJNMT9RP` |
-| Session idle timeout | 600 seconds |
+| AWS Region / locale | `us-east-1` / `en_US` |
+| Test alias | `Elaryn2Test` (`FIVJNMT9RP`) |
+| Alias status | `Available` |
+| Alias target version | `6` |
+| Lambda function | `HotelElara-Elaryn2-Fulfillment` |
+| Lambda runtime | Python 3.12 |
+| Lambda region | `us-east-1` |
+| DynamoDB region | `ap-south-1` |
 | Payment mode | Razorpay Test Mode only |
 
-The existing `Elaryn` bot (ID `VCRFISLNNO`) is a separate resource and was not modified.
+The existing `Elaryn` bot (ID `VCRFISLNNO`) is a separate resource and remains untouched.
 
 ## Architecture
 
 ```text
-React public website
-  └─ ElarynChatWidget
-      └─ POST /api/chatbot/messages
-          ├─ Same-origin + optional guest-session validation
-          ├─ AWS credential provider chain + SigV4
-          │    └─ Amazon Lex V2 RecognizeText (us-east-1)
-          └─ Express intent fulfillment
-               ├─ Current active room inventory and availability
-               ├─ Current published facilities CMS entries
-               ├─ Verified hotel profile/contact details
-               └─ Authenticated guest booking list (owner-scoped)
+React website chat widget
+  └─ POST /api/chatbot/messages
+      └─ Express API gateway
+          ├─ trusted-origin and rate-limit checks
+          ├─ optional guest-session authentication
+          └─ AWS SigV4 → Lex V2 RecognizeText (us-east-1)
+              └─ Lex intent recognition and slot collection
+                  └─ Lambda fulfillment hook
+                      └─ Python handler (read-only)
+                          └─ DynamoDB hotel-elara-main (ap-south-1)
+                              ├─ active room records
+                              ├─ room-night reservation/hold records
+                              └─ published facility content
+
+Lambda → Lex response/session attributes → Express → React widget
 ```
 
-Lex recognizes intent and collects slots. Express remains the authority for inventory, dates, guest ownership, pricing, bookings, and payment. No booking or cancellation mutation is performed as a side-effect of a chat message.
+**Fulfillment runs in AWS Lambda, not Express.** Express is the same-origin security and runtime gateway: it validates the request, forwards an authentication boolean and turn ID to Lex, then returns Lex/Lambda's response to the widget. The browser never calls Lex or Lambda directly.
 
-### Region separation
+Lex handles natural-language intent recognition and slot collection. The Lambda function `HotelElara-Elaryn2-Fulfillment` handles the hotel-specific fulfillment. All 11 custom intents in published bot version 6 have fulfillment code hooks enabled.
 
-Keep `AWS_REGION` at the configured region for the existing DynamoDB/S3 resources (the current example uses `ap-south-1`). Set `LEX_REGION=us-east-1` only for the new Lex bot. Do not move the hotel database or S3 bucket to follow the bot.
+## Lambda data and behavior
 
-## Intents
+The Lambda execution role is `HotelElaraElaryn2LambdaExecutionRole`. Its inline policy permits:
+- `dynamodb:Query` on the existing `hotel-elara-main` table and its `GSI1` index in `ap-south-1`.
+- CloudWatch log stream creation and log writes for this function's log group.
 
-| Intent | Purpose | Main slots |
-| --- | --- | --- |
-| GreetingIntent | Start concierge conversation | — |
-| RoomDiscoveryIntent | Search current active rooms by category, bed type, guest count, and nightly budget | RoomCategory, BedType, NumberOfGuests, MaxBudget |
-| RoomAvailabilityIntent | Check date-specific room availability | CheckInDate, CheckOutDate, NumberOfGuests, RoomCategory |
-| RoomPriceIntent | Show current room nightly rates or stay quotes | RoomCategory, CheckInDate, CheckOutDate, NumberOfGuests |
-| ReservationIntent | Find matching rooms and hand off to the authenticated website reservation flow | CheckInDate, CheckOutDate, NumberOfGuests, RoomCategory |
-| BookingManagementIntent | List a signed-in guest's own bookings and identify requested operation | BookingAction |
-| BookingCancellationIntent | Explain and route to the authenticated cancellation page | — |
-| HotelFacilitiesIntent | Answer from published CMS facilities only | FacilityTopic |
-| HotelInformationIntent | Address, contact, check-in/out, front desk | HotelTopic |
-| PaymentHelpIntent | Explain secure Razorpay Test Mode checkout | — |
-| SupportContactIntent | Concierge contact hand-off | — |
-| FallbackIntent | Recover unsupported requests | — |
+It does not have booking-write, payment, or guest-account data permissions.
 
-Custom slot types: `RoomCategory`, `BedType`, `BookingAction`, `HotelTopic`, `FacilityTopic`. Room-category values cover the current inventory categories, including `King` and `Queen`.
+The handler in `server/lambda/chatbot-fulfillment/index.py`:
+- Queries active room records from the existing table's `GSI1` partition.
+- Filters rooms by category, bed type, guest count, currency and optional nightly budget.
+- Checks room-night records on the base table using a strongly consistent query. Active reservations and unexpired holds block availability; expired holds do not.
+- Validates date format, future check-in, checkout after check-in and the 98-night maximum.
+- Reads only published (`PUBLISHED`) facility content.
+- Returns hotel contact, address and check-in/check-out information from the configured hotel profile.
+- Returns indicative room rates only. These are not a confirmed booking quote; the website must calculate the final taxes, fees, promotions, cancellation terms and availability again before booking.
 
-## Backend contract
+The Lambda intentionally does not create, modify or cancel bookings, initiate payments, or return guest booking records. Booking/account actions continue through the existing authenticated website and owner-verified Express APIs. Chat must never collect card numbers, CVVs, UPI PINs, passwords or OTPs.
+
+**Source-of-truth boundary:** DynamoDB remains the persisted room and facility data source. The Lambda performs a limited read-only availability check for chat convenience; it does not replace the existing server-side booking quote, hold, payment-verification or booking-creation flow. The final website booking flow remains authoritative.
+
+## IAM and trust boundaries
+
+### Lex → Lambda
+
+The Lambda function has a resource-based permission allowing `lexv2.amazonaws.com` to invoke it only from this account and the `Elaryn2Test` alias ARN:
+`arn:aws:lex:us-east-1:971528888670:bot-alias/5WTVMGPODH/FIVJNMT9RP`.
+
+### Lambda → DynamoDB
+
+The Lambda execution role is separate from the Lex service role and has read-only Query access to the table and `GSI1`, plus write-only CloudWatch log permissions as described above. Do not grant this function booking or payment mutation permissions.
+
+### Express host → Lex
+
+The API host separately needs `lex:RecognizeText` on the test alias. A narrowly scoped identity policy exists:
+- Policy ARN: `arn:aws:iam::971528888670:policy/application/HotelElaraElaryn2LexRuntime`
+- Action: `lex:RecognizeText`
+- Resource: `arn:aws:lex:us-east-1:971528888670:bot-alias/5WTVMGPODH/FIVJNMT9RP`
+
+That policy is **not attached** because the connected Vercel account showed no project linked to this repository and the actual Express runtime principal has not been confirmed. Do not attach it to the Lex service role or an arbitrary IAM role. First identify the real hosting platform and runtime identity; use a supported short-lived OIDC/STS federation mechanism where available. Until that is configured, the AWS Lex test alias can be exercised directly, but the website's Lex API connection is not live.
+
+Keep the regions separate: `LEX_REGION=us-east-1`; preserve the existing `AWS_REGION` / DynamoDB region configuration for the hotel application in `ap-south-1`.
+
+## Express API contract
 
 - `POST /api/chatbot/messages` receives `{ sessionId, message }`.
-- Lex session IDs are random browser-session identifiers. They are not identity credentials.
-- The route is rate-limited and uses the same trusted-origin handling as other write endpoints.
-- `optionalAuth` allows public questions, while a valid existing guest session is required before returning booking details.
-- Room candidates come from the existing active-room service. Date-based availability and stay prices are re-evaluated with the existing booking quote service, which checks confirmed reservations and non-expired room-night holds and calculates the server-side tax/fee/cancellation breakdown.
-- Full server-calculated quotes and reservation creation remain in the booking flow. The current guest quote and booking endpoints are protected by authentication and CSRF.
-- Cancellation, modifications, invoices, payment retries, and checkout continue through Guest Account and existing owner-verified APIs.
-- Facilities answers use published editorial CMS entries. Seed/development-only facility hours are not exposed as live operating hours.
+- The route is rate-limited, uses `optionalAuth`, and is behind the existing trusted-origin middleware.
+- Express passes `elaraAuthenticated` and a unique `elaraTurnId` as Lex request attributes.
+- Lambda's JSON response is placed in the Lex session attribute `elarynResponse`; Express returns it only when the turn ID matches the current request.
+- Lex session IDs are random browser-session identifiers; they are not identity credentials.
+- The route returns only selected response fields (message, intent, room cards, facilities, suggestions and account-action guidance).
 
-## Payment and guest data
+## Server environment
 
-- `PAYMENT_MODE=test` only; the existing server rejects live Razorpay key IDs.
-- Chat must never collect payment card numbers, CVVs, UPI PINs, passwords, or OTPs.
-- A successful Lex response is not a reservation confirmation.
-- Guest account data is not attached to unauthenticated conversations.
-- Do not put AWS credentials, Razorpay secrets, or guest session cookies in Lex slot values or browser code.
-
-## Environment
-
-Add the following server-only settings:
+Configure these server-only values for the Express runtime:
 
 ```dotenv
-# Keep the existing DATA_STORE and AWS_REGION values unchanged.
 LEX_REGION=us-east-1
 LEX_BOT_ID=5WTVMGPODH
 LEX_BOT_ALIAS_ID=FIVJNMT9RP
@@ -89,34 +106,33 @@ LEX_LOCALE_ID=en_US
 PAYMENT_MODE=test
 ```
 
-The Express runtime needs an AWS standard credential provider source (for example, a platform-attached workload role or supported credential broker). Static access keys must not be committed to the repository or Vite environment variables.
+Do not put AWS credentials, Razorpay secrets, guest cookies or other server secrets in Vite/browser variables. Do not move DynamoDB or S3 configuration to `us-east-1` just because Lex is in that region.
 
-## IAM runtime permission
+## Verification and release status
 
-A narrowly scoped identity policy was created:
+Verified in AWS:
+1. Bot `Elaryn-2-0` is `Available`; alias `Elaryn2Test` is `Available` and points to bot version 6.
+2. The alias locale setting points to the `HotelElara-Elaryn2-Fulfillment` Lambda ARN.
+3. All 11 custom intents in bot version 6 have active fulfillment code hooks.
+4. The Lambda function is active with successful configuration update status; the Lex service has scoped invoke permission.
+5. A direct Lex `RecognizeText` greeting test returned the Lambda-generated greeting and suggestions.
+6. Earlier room/facility invocations exposed a DynamoDB `Decimal` JSON-serialization error. A serialization fix was committed and deployed; subsequent Lambda log events no longer showed that exception.
 
-- Policy ARN: `arn:aws:iam::971528888670:policy/application/HotelElaraElaryn2LexRuntime`
-- Action: `lex:RecognizeText`
-- Resource: `arn:aws:lex:us-east-1:971528888670:bot-alias/5WTVMGPODH/FIVJNMT9RP`
+**Not yet fully verified:** recent direct smoke requests for some non-greeting intents returned `ReadyForFulfillment` without a visible Lambda response payload, even though the hooks are enabled and Lambda invocations are present. Validate each non-greeting fulfillment path before considering the bot functionally complete.
 
-It is intentionally **not attached yet**. The application host's actual runtime IAM principal must be identified first. A Vercel account lookup did not find a project linked to this repository, and the AWS account did not expose a clearly identifiable Hotel Elara runtime role. Attach this policy, or an equivalent permission, only after the host identity is confirmed; do not attach it to the Lex service role. For a Vercel-hosted runtime, prefer short-lived Vercel OIDC credentials exchanged with AWS STS over long-lived static AWS keys. Then verify the deployed API can assume its credential chain and make a text turn.
+GitHub Actions run #34 (run ID `47890790520`) on the pre-fix PR head:
+- `npm ci`: passed.
+- Client production build: passed.
+- Python Lambda `py_compile`: passed.
+- Tests: failed at module loading because the Lex runtime JavaScript file contained incorrectly escaped template-literal characters.
+- Server lint: failed because the ESLint script passed the Python `lambda` directory as a lint target.
 
-## Verification checklist
+Both CI issues have since been corrected on `feature/elaryn-2-chatbot`: the Lex runtime template literals were fixed and the ESLint command no longer includes the Python directory. A fresh CI run for those commits is still required.
 
-1. Confirm the `Elaryn2Test` alias status is `Available`.
-2. Configure the server environment and runtime AWS identity.
-3. Attach the runtime policy to the actual API host role.
-4. Start the server with the existing data store and test Razorpay configuration.
-5. Test greeting, room search, future date availability, hotel information, and facilities.
-6. Test an unauthenticated booking-list request and confirm it requires sign-in.
-7. Sign in and verify that only that guest's bookings are returned.
-8. Confirm checkout still uses the existing Razorpay Test Mode flow and server payment verification.
-9. Run backend tests, frontend tests, lint, and production builds before merging.
+## Remaining before merge / website activation
 
-## Release status
-
-The Lex bot locale is built and bot version `3` is `Available`; the `Elaryn2Test` alias points to version `3` and is `Available`. Live `RecognizeText` smoke tests passed for greeting, room discovery, hotel information, availability, reservation, cancellation, payment help, facilities, support, and BookingAction classification (`View`, `Invoice`). A multi-turn availability test collected check-in, check-out, and guest count in sequence.
-
-GitHub Actions run #28 (`47883850217`) on commit `8b4d589` completed `npm ci`, the client production build, and lint successfully. The test job reported 170 passing and 6 failing tests; all four added chatbot API tests passed. The six failing tests are in authentication/OTP, editorial image upload, and observability areas. The lint issue identified in run #26 was fixed in branch commit `38d2e6f`; run #28 confirms lint is now clean.
-
-The branch implementation and narrow Lex runtime IAM policy are prepared. The policy is intentionally not attached because the connected Vercel account shows no project linked to this repository and no matching server runtime IAM principal has been established. The website integration therefore is not live yet; finish runtime identity/OIDC wiring and rerun all CI checks before merging.
+1. Verify room discovery, availability, prices, facilities, booking guidance and multi-turn slot fulfillment through the Lex alias and confirm Lambda response payloads for each.
+2. Run fresh full CI after the two JavaScript/lint fixes; resolve any remaining test failures without skipping or weakening tests.
+3. Identify the real Express hosting runtime principal and grant only the scoped `lex:RecognizeText` permission (or configure verified OIDC → STS).
+4. Configure the server-only Lex environment values and test the chatbot through the deployed website.
+5. Keep PR #31 in draft until the above checks pass. Do not modify or replace the original `Elaryn` bot.
