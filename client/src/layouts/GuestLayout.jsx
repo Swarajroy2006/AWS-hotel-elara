@@ -23,8 +23,8 @@ export function GuestLayout({ children }) {
   };
 
   return (
-    <div className="min-h-screen bg-elara-ivory text-elara-charcoal">
-      <header className="border-b elara-hairline bg-white">
+    <div className="min-h-screen bg-elara-ivory text-elara-charcoal print:min-h-0 print:bg-white">
+      <header className="border-b elara-hairline bg-white print:hidden">
         <div className="elara-container flex min-h-20 flex-wrap items-center justify-between gap-4 py-4">
           <Link
             to={ROUTES.HOME}
@@ -84,7 +84,7 @@ export function GuestLayout({ children }) {
         </div>
       </header>
 
-      <main className="elara-container py-10 sm:py-14">
+      <main className="elara-container py-10 sm:py-14 print:max-w-none print:p-0">
         {error && (
           <p role="alert" className="mb-6 rounded-sm border border-red-300 bg-red-50 p-3 text-sm text-red-900">
             {error}

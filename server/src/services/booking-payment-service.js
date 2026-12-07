@@ -1111,8 +1111,9 @@ export async function generateBookingInvoice(
         : 'Demo reservation summary. No real funds have been collected.',
     hotel: {
       name: 'Hotel Elara',
-      address: 'Cypress Ridge Sanctuary, Bengaluru, India',
-      email: 'concierge@hotelelara.xyz',
+      address: 'EM-4/1, Sector-V, Salt Lake, Kolkata-700091, West Bengal, India',
+      phone: '+91 8697459659',
+      email: 'info@hotelelara.xyz',
       website: 'https://hotelelara.xyz',
     },
     guest: {

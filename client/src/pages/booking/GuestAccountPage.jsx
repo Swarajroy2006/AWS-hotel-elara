@@ -523,7 +523,8 @@ function GuestAccountPage() {
   };
 
   return (
-    <div className="mx-auto max-w-5xl space-y-8">
+    <div className={invoiceModal ? 'mx-auto max-w-5xl print:max-w-none' : 'mx-auto max-w-5xl'}>
+      <div className={invoiceModal ? 'space-y-8 print:hidden' : 'space-y-8 print:p-[12mm]'}>
       <header className="flex flex-col justify-between gap-4 border-b elara-hairline pb-6 sm:flex-row sm:items-end">
         <div>
           <p className="font-ui text-sm font-medium text-elara-gold">Guest account</p>
@@ -808,6 +809,7 @@ function GuestAccountPage() {
           )}
         </section>
       )}
+      </div>
       <ConfirmActionDialog
         open={confirmRemove}
         title="Remove profile photo?"
