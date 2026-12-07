@@ -15,7 +15,7 @@ const chatbotLimiter = createRateLimiter({
 });
 
 const messageSchema = z.object({
-  sessionId: z.string().trim().min(2).max(100),
+  sessionId: z.string().trim().regex(/^[A-Za-z0-9-]{8,100}$/),
   message: z.string().trim().min(1).max(1024),
 }).strict();
 
