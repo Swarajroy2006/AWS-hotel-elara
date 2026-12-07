@@ -1,5 +1,6 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Route, Routes } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import LoginPage from './LoginPage.jsx';
 import * as authService from '../../services/api/authService.js';
@@ -12,7 +13,58 @@ vi.mock('../../services/api/authService.js', () => ({
   verifyRegistrationContact: vi.fn(),
 }));
 
+function LoginRoutes() {
+  return (
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/admin/login" element={<LoginPage adminMode />} />
+      <Route path="/account" element={<p>Guest account page</p>} />
+      <Route path="/admin" element={<p>Admin dashboard</p>} />
+      <Route path="/rooms" element={<p>Rooms page</p>} />
+    </Routes>
+  );
+}
+
 describe('LoginPage OTP flow', () => {
+  it('redirects an authenticated guest away from the guest login page', () => {
+    renderWithProviders(<LoginRoutes />, {
+      route: '/login',
+      auth: { user: { userId: 'guest-1' } },
+    });
+
+    expect(screen.getByText('Guest account page')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Guest Login' })).not.toBeInTheDocument();
+  });
+
+  it('redirects an authenticated admin away from the admin login page', () => {
+    renderWithProviders(<LoginRoutes />, {
+      route: '/admin/login',
+      auth: { user: { userId: 'admin-1' }, isAdmin: true },
+    });
+
+    expect(screen.getByText('Admin dashboard')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Admin Login' })).not.toBeInTheDocument();
+  });
+
+  it('sends an authenticated guest to a safe requested page', () => {
+    renderWithProviders(<LoginRoutes />, {
+      route: '/login?next=%2Frooms',
+      auth: { user: { userId: 'guest-1' } },
+    });
+
+    expect(screen.getByText('Rooms page')).toBeInTheDocument();
+  });
+
+  it('waits for session verification before showing the login form', () => {
+    renderWithProviders(<LoginRoutes />, {
+      route: '/login',
+      auth: { loading: true },
+    });
+
+    expect(screen.getByRole('status')).toHaveTextContent('Verifying your account');
+    expect(screen.queryByRole('heading', { name: 'Guest Login' })).not.toBeInTheDocument();
+  });
+
   it('requests, resends, and verifies a login OTP', async () => {
     const user = userEvent.setup();
     authService.sendLoginOtp.mockResolvedValue({ message: 'Code sent', resendAfterSeconds: 0 });

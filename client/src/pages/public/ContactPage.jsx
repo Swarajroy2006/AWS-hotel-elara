@@ -31,9 +31,13 @@ function ContactPage() {
   useEffect(() => {
     getPublicSettings()
       .then((res) => {
-        setSettings(res.settings || null);
+        setSettings(res?.settings || null);
       })
-      .catch(() => {
+      .catch((requestError) => {
+        if (requestError?.response?.status === 404) {
+          setSettings(null);
+          return;
+        }
         setSettingsError('Property contact details could not be loaded from the server.');
       });
   }, []);
@@ -105,10 +109,10 @@ function ContactPage() {
             <form
               onSubmit={handleSubmit}
               noValidate
-              className="rounded-sm border elara-hairline bg-white p-6 sm:p-10 space-y-6"
+              className="rounded-xl border elara-hairline bg-white p-6 shadow-card sm:p-10 space-y-6"
             >
               <div>
-                <h2 className="font-display text-2xl text-elara-dark">Send a Message</h2>
+                <h2 className="font-display text-2xl text-elara-dark">Send a message</h2>
                 <p className="mt-1 text-sm text-elara-muted">
                   Share a few details and our concierge team will reply shortly.
                 </p>
@@ -129,9 +133,9 @@ function ContactPage() {
                 <div>
                   <label
                     htmlFor="contact-name"
-                    className="mb-1.5 block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted"
+                    className="mb-1.5 block font-ui text-xs font-medium text-elara-charcoal/80"
                   >
-                    Full Name *
+                    Full name *
                   </label>
                   <input
                     id="contact-name"
@@ -143,10 +147,10 @@ function ContactPage() {
                       setForm({ ...form, fullName: e.target.value });
                       setErrors((prev) => ({ ...prev, fullName: undefined }));
                     }}
-                    placeholder="Claire Beaumont"
+                    placeholder="Ananya Sen"
                     aria-invalid={Boolean(errors.fullName)}
                     aria-describedby={errors.fullName ? 'contact-name-error' : undefined}
-                    className="w-full rounded-sm border border-elara-forest/20 bg-elara-ivory/50 px-3.5 py-2.5 text-sm text-elara-dark"
+                    className="w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/50 px-3.5 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none"
                     required
                   />
                   {errors.fullName && (
@@ -157,9 +161,9 @@ function ContactPage() {
                 <div>
                   <label
                     htmlFor="contact-email"
-                    className="mb-1.5 block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted"
+                    className="mb-1.5 block font-ui text-xs font-medium text-elara-charcoal/80"
                   >
-                    Email Address *
+                    Email address *
                   </label>
                   <input
                     id="contact-email"
@@ -172,10 +176,10 @@ function ContactPage() {
                       setForm({ ...form, email: e.target.value });
                       setErrors((prev) => ({ ...prev, email: undefined }));
                     }}
-                    placeholder="claire@example.com"
+                    placeholder="ananya@example.com"
                     aria-invalid={Boolean(errors.email)}
                     aria-describedby={errors.email ? 'contact-email-error' : undefined}
-                    className="w-full rounded-sm border border-elara-forest/20 bg-elara-ivory/50 px-3.5 py-2.5 text-sm text-elara-dark"
+                    className="w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/50 px-3.5 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none"
                     required
                   />
                   {errors.email && (
@@ -188,9 +192,9 @@ function ContactPage() {
                 <div>
                   <label
                     htmlFor="contact-phone"
-                    className="mb-1.5 block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted"
+                    className="mb-1.5 block font-ui text-xs font-medium text-elara-charcoal/80"
                   >
-                    Phone (Optional)
+                    Phone (optional)
                   </label>
                   <input
                     id="contact-phone"
@@ -199,23 +203,23 @@ function ContactPage() {
                     autoComplete="tel"
                     value={form.phone}
                     onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                    placeholder="+1 (555) 000-0000"
-                    className="w-full rounded-sm border border-elara-forest/20 bg-elara-ivory/50 px-3.5 py-2.5 text-sm text-elara-dark"
+                    placeholder="+91 98765 43210"
+                    className="w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/50 px-3.5 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none"
                   />
                 </div>
 
                 <div>
                   <label
                     htmlFor="contact-topic"
-                    className="mb-1.5 block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted"
+                    className="mb-1.5 block font-ui text-xs font-medium text-elara-charcoal/80"
                   >
-                    Inquiry Topic
+                    Inquiry topic
                   </label>
                   <select
                     id="contact-topic"
                     value={form.topic}
                     onChange={(e) => setForm({ ...form, topic: e.target.value })}
-                    className="w-full rounded-sm border border-elara-forest/20 bg-elara-ivory/50 px-3.5 py-2.5 text-sm text-elara-dark"
+                    className="w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/50 px-3.5 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none"
                   >
                     <option>Suite Reservation Inquiry</option>
                     <option>Veranda Dining & Private Tables</option>
@@ -228,7 +232,7 @@ function ContactPage() {
               <div>
                 <label
                   htmlFor="contact-message"
-                  className="mb-1.5 block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted"
+                  className="mb-1.5 block font-ui text-xs font-medium text-elara-charcoal/80"
                 >
                   Message *
                 </label>
@@ -244,7 +248,7 @@ function ContactPage() {
                   placeholder="Share preferred travel dates, suite wishes, or special requests..."
                   aria-invalid={Boolean(errors.message)}
                   aria-describedby={errors.message ? 'contact-message-error' : undefined}
-                  className="w-full rounded-sm border border-elara-forest/20 bg-elara-ivory/50 px-3.5 py-2.5 text-sm text-elara-dark"
+                  className="w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/50 px-3.5 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none"
                   required
                 />
                 {errors.message && (
@@ -267,10 +271,10 @@ function ContactPage() {
             </form>
           </div>
 
-          {/* Address, Direct Contacts & Map Placeholder */}
+          {/* Address, Direct Contacts & Location */}
           <aside className="lg:col-span-5 space-y-6">
-            <div className="rounded-sm border elara-hairline bg-white p-6 sm:p-8 space-y-5">
-              <h2 className="font-display text-2xl text-elara-dark">Property Coordinates</h2>
+            <div className="rounded-xl border elara-hairline bg-white p-6 shadow-card sm:p-8 space-y-5">
+              <h2 className="font-display text-2xl text-elara-dark">Property coordinates</h2>
               {settingsError && (
                 <p role="alert" className="text-xs text-red-800">{settingsError}</p>
               )}
@@ -313,7 +317,7 @@ function ContactPage() {
               </div>
 
               <div className="border-t elara-hairline pt-5">
-                <p className="font-ui text-xs uppercase tracking-[0.16em] text-elara-gold mb-3">
+                <p className="font-ui text-xs font-medium text-elara-gold mb-3">
                   Connect
                 </p>
                 <div className="flex flex-wrap gap-4 text-sm">
@@ -332,19 +336,27 @@ function ContactPage() {
               </div>
             </div>
 
-            {/* Map Placeholder */}
-            <div className="rounded-sm border elara-hairline bg-elara-cream/70 p-6 sm:p-8">
-              <p className="font-ui text-xs uppercase tracking-[0.16em] text-elara-gold">
-                Location Map Placeholder
+            {/* Location & Directions */}
+            <div className="rounded-xl border elara-hairline bg-elara-cream/70 p-6 sm:p-8">
+              <p className="font-ui text-xs font-medium text-elara-gold">
+                Location &amp; directions
               </p>
-              <div className="mt-4 flex aspect-[16/10] flex-col items-center justify-center rounded-sm border border-dashed border-elara-forest/30 bg-elara-ivory/80 p-6 text-center">
+              <div className="mt-4 flex aspect-[16/10] flex-col items-center justify-center rounded-lg border elara-hairline bg-elara-ivory/85 p-6 text-center">
                 <MapPin className="h-7 w-7 text-elara-forest mb-2" aria-hidden="true" />
                 <p className="font-display text-lg text-elara-dark">
-                  36.5552° N, 121.9233° W
+                  22.5726° N, 88.4319° E
                 </p>
                 <p className="mt-1 text-xs text-elara-muted max-w-xs">
-                  Interactive map embed can be connected in future phases with your preferred mapping key.
+                  EM-4/1, Sector-V, Salt Lake City, Kolkata — 25 minutes from Netaji Subhas Chandra Bose International Airport.
                 </p>
+                <a
+                  href="https://maps.google.com/?q=EM-4/1+Sector-V+Salt+Lake+Kolkata+700091"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-3 text-xs font-medium text-elara-forest underline underline-offset-4 hover:text-elara-dark"
+                >
+                  Open in Google Maps
+                </a>
               </div>
             </div>
           </aside>

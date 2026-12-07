@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import { ROUTES } from '../../constants/routes.js';
 import Button from '../../components/common/Button.jsx';
@@ -12,13 +12,27 @@ import {
   verifyRegistrationContact,
 } from '../../services/api/authService.js';
 
+function getLoginDestination({ adminMode, isAdmin, requestedPath }) {
+  if (isAdmin) return ROUTES.ADMIN_DASHBOARD;
+  if (adminMode) return ROUTES.GUEST_ACCOUNT;
+
+  const requestedPathname = requestedPath?.split(/[?#]/, 1)[0];
+  const isSafeGuestPath =
+    requestedPath?.startsWith('/') &&
+    !requestedPath.startsWith('//') &&
+    requestedPathname !== ROUTES.ADMIN_DASHBOARD &&
+    !requestedPathname?.startsWith(`${ROUTES.ADMIN_DASHBOARD}/`);
+
+  return isSafeGuestPath ? requestedPath : ROUTES.GUEST_ACCOUNT;
+}
+
 /**
  * Guest and administrator sign-in page backed by the Hotel Elara API.
  */
 function LoginPage({ adminMode = false }) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { signIn, refreshUser } = useAuth();
+  const { user, loading, isAdmin, signIn, refreshUser } = useAuth();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [loginMethod, setLoginMethod] = useState('otp');
@@ -44,6 +58,26 @@ function LoginPage({ adminMode = false }) {
     return () => clearTimeout(timer);
   }, [resendCountdown]);
 
+  if (loading) {
+    return (
+      <div className="py-12 text-center" role="status">
+        Verifying your account…
+      </div>
+    );
+  }
+  if (user) {
+    return (
+      <Navigate
+        to={getLoginDestination({
+          adminMode,
+          isAdmin,
+          requestedPath: searchParams.get('next'),
+        })}
+        replace
+      />
+    );
+  }
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     const next = {};
@@ -67,24 +101,17 @@ function LoginPage({ adminMode = false }) {
 
     setSubmitting(true);
     try {
-      await signIn(
+      const result = await signIn(
         adminMode
           ? { email: identifier.trim(), password }
           : { identifier: identifier.trim(), password },
         { admin: adminMode }
       );
-      const requestedPath = searchParams.get('next');
-      const requestedPathname = requestedPath?.split(/[?#]/, 1)[0];
-      const isSafeGuestPath =
-        requestedPath?.startsWith('/') &&
-        !requestedPath.startsWith('//') &&
-        requestedPathname !== ROUTES.ADMIN_DASHBOARD &&
-        !requestedPathname?.startsWith(`${ROUTES.ADMIN_DASHBOARD}/`);
-      const destination = adminMode
-        ? ROUTES.ADMIN_DASHBOARD
-        : isSafeGuestPath
-          ? requestedPath
-          : ROUTES.GUEST_ACCOUNT;
+      const destination = getLoginDestination({
+        adminMode,
+        isAdmin: Boolean(result?.isAdmin),
+        requestedPath: searchParams.get('next'),
+      });
       navigate(destination, { replace: true });
     } catch (error) {
       const needsVerification = !adminMode && error.response?.data?.error?.code === 'ACCOUNT_UNVERIFIED';
@@ -214,10 +241,11 @@ function LoginPage({ adminMode = false }) {
         code: otpCode.trim(),
       });
       await refreshUser();
-      navigate(
-        result.isAdmin ? ROUTES.ADMIN_DASHBOARD : ROUTES.GUEST_ACCOUNT,
-        { replace: true }
-      );
+      navigate(getLoginDestination({
+        adminMode,
+        isAdmin: Boolean(result.isAdmin),
+        requestedPath: searchParams.get('next'),
+      }), { replace: true });
     } catch (error) {
       setServerError(
         error.response?.data?.error?.message || 'The verification code could not be confirmed.'

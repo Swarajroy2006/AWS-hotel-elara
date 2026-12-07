@@ -4,6 +4,7 @@ import { renderWithProviders } from '../../test/test-utils.jsx';
 import FacilitiesPage from './FacilitiesPage.jsx';
 import DiningPage from './DiningPage.jsx';
 import HomePage from './HomePage.jsx';
+import ContactPage from './ContactPage.jsx';
 import * as hotelService from '../../services/api/hotelService.js';
 import * as roomsService from '../../services/api/roomsService.js';
 
@@ -129,6 +130,19 @@ describe('Public editorial pages', () => {
     });
     expect(
       screen.queryByText('Hotel editorial content could not be loaded. Please try again.')
+    ).not.toBeInTheDocument();
+  });
+
+  it('uses default property info without showing an error when public settings return 404 on ContactPage', async () => {
+    hotelService.getPublicSettings.mockRejectedValueOnce({ response: { status: 404 } });
+
+    renderWithProviders(<ContactPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Hotel Elara')).toBeInTheDocument();
+    });
+    expect(
+      screen.queryByText('Property contact details could not be loaded from the server.')
     ).not.toBeInTheDocument();
   });
 });
