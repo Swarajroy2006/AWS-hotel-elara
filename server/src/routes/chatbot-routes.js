@@ -57,7 +57,7 @@ router.post(
     const payload = fulfillmentPayload(lexResponse, turnId);
     const result = {
       message: payload?.message || lexMessage(lexResponse) || 'I could not complete that request.',
-      intent: lexResponse.sessionState?.intent?.name || 'FallbackIntent',
+      intent: payload?.intent || lexResponse.sessionState?.intent?.name || 'FallbackIntent',
       authenticated: isAuthenticated,
     };
 
