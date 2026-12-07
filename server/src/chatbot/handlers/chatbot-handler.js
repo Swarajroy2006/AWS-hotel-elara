@@ -222,12 +222,20 @@ export async function fulfillChatIntent({ repository, user, lexResponse, payment
         });
       }
       const bookings = await listBookings(repository, { userId: user.userId });
+      const action = String(slotValue(slots, 'BookingAction') || '').toLowerCase();
+      const nextStep = {
+        view: 'These are the bookings linked to your signed-in guest account.',
+        modify: 'Choose the booking in Guest Account and submit a change request there. The booking API will validate dates, room availability, and owner access.',
+        cancel: 'Choose the booking in Guest Account and confirm cancellation there. The booking API will apply the current cancellation policy.',
+        invoice: 'Open the booking in Guest Account to view or download its invoice. Invoice access is verified by the booking API.',
+        payment: 'Open the pending booking in Guest Account to retry its Razorpay Test Mode payment through the secure checkout.',
+      }[action] || 'These are the bookings associated with your signed-in guest account. Choose a booking in Guest Account for changes, invoices, cancellations, or payment retries; the existing API verifies ownership and applies the current policy.';
       return response(
         bookings.length
-          ? 'These are the bookings associated with your signed-in guest account. For a change, invoice, or cancellation, open the relevant booking in Guest Account; the booking API will verify ownership and apply the current policy.'
+          ? nextStep
           : 'I could not find any bookings in your signed-in guest account.',
         intentName,
-        { authenticated, bookings: bookings.slice(0, 10).map(bookingCard) }
+        { authenticated, bookings: bookings.slice(0, 10).map(bookingCard), bookingAction: action || null }
       );
     }
 
