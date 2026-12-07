@@ -142,6 +142,10 @@ describe('Public editorial pages', () => {
       expect(screen.getByText('EM-4/1, Sector-V')).toBeInTheDocument();
       expect(screen.getByRole('link', { name: /Instagram/i })).toBeInTheDocument();
     });
+    expect(screen.getByTitle('Map showing Techno Main Salt Lake')).toHaveAttribute(
+      'src',
+      expect.stringContaining('Techno%20Main%20Salt%20Lake')
+    );
     expect(
       screen.queryByText('Property contact details could not be loaded from the server.')
     ).not.toBeInTheDocument();

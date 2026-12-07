@@ -34,7 +34,7 @@ const SOCIAL_ICON_MAP = {
 
 /**
  * Contact Page (/contact) with an accessible concierge inquiry form,
- * property coordinates, concierge contacts, map placeholder, and social links.
+ * property coordinates, concierge contacts, map, and social links.
  */
 function ContactPage() {
   const [form, setForm] = useState(INITIAL_FORM);
@@ -366,22 +366,15 @@ function ContactPage() {
               <p className="font-ui text-xs font-medium text-elara-gold">
                 Location &amp; directions
               </p>
-              <div className="mt-4 flex aspect-[16/10] flex-col items-center justify-center rounded-lg border elara-hairline bg-elara-ivory/85 p-6 text-center">
-                <MapPinIcon className="h-7 w-7 text-elara-forest mb-2" aria-hidden="true" />
-                <p className="font-display text-lg text-elara-dark">
-                  22.5726° N, 88.4319° E
-                </p>
-                <p className="mt-1 text-xs text-elara-muted max-w-xs">
-                  EM-4/1, Sector-V, Salt Lake City, Kolkata — 25 minutes from Netaji Subhas Chandra Bose International Airport.
-                </p>
-                <a
-                  href="https://maps.google.com/?q=EM-4/1+Sector-V+Salt+Lake+Kolkata+700091"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-3 text-xs font-medium text-elara-forest underline underline-offset-4 hover:text-elara-dark"
-                >
-                  Open in Google Maps
-                </a>
+              <div className="mt-4 aspect-[16/10] overflow-hidden rounded-lg border elara-hairline">
+                <iframe
+                  title="Map showing Techno Main Salt Lake"
+                  src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3684.0872839594804!2d88.42568887560859!3d22.575838579489268!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3a02751a9d9c9e85%3A0x7fe665c781b10383!2sTechno%20Main%20Salt%20Lake!5e0!3m2!1sen!2sin!4v1796648034851!5m2!1sen!2sin"
+                  className="h-full w-full border-0"
+                  allowFullScreen
+                  loading="lazy"
+                  referrerPolicy="strict-origin-when-cross-origin"
+                />
               </div>
             </div>
           </aside>
