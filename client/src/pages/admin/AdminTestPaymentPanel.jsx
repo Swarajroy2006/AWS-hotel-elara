@@ -82,7 +82,7 @@ function AdminTestPaymentPanel() {
         </p>
       </header>
 
-      <section className="max-w-2xl border elara-hairline bg-white p-5 sm:p-7" aria-label="Razorpay test payment">
+      <section className="max-w-2xl rounded-xl border elara-hairline bg-white p-5 shadow-card sm:p-7" aria-label="Razorpay test payment">
         <div className="flex items-center gap-3 border-b elara-hairline pb-5">
           <CircleDollarSign className="h-5 w-5 text-elara-forest" aria-hidden="true" />
           <div>
@@ -120,7 +120,7 @@ function AdminTestPaymentPanel() {
                 onChange={(event) => setAmount(event.target.value)}
                 aria-invalid={Boolean(amountError)}
                 aria-describedby={amountError ? 'test-payment-amount-error' : 'test-payment-disclaimer'}
-                className="mt-2 w-full rounded-sm border border-elara-forest/25 bg-white px-3 py-3 text-elara-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-elara-forest"
+                className="mt-2 w-full rounded-lg border border-elara-forest/25 bg-elara-ivory/40 px-3.5 py-3 text-elara-dark focus:border-elara-forest/60 focus:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-elara-forest"
                 required
               />
             </label>

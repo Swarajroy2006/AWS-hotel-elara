@@ -18,14 +18,16 @@ const dateLabel = (value) =>
 
 function Stat({ icon: Icon, label, value, note }) {
   return (
-    <article className="border-b-2 border-elara-gold bg-white p-5 sm:p-6">
+    <article className="rounded-xl border elara-hairline bg-white p-5 shadow-card sm:p-6">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <p className="text-sm text-elara-muted">{label}</p>
-          <p className="mt-3 font-display text-4xl text-elara-dark">{value}</p>
+          <p className="text-sm font-medium text-elara-muted">{label}</p>
+          <p className="mt-2.5 font-display text-4xl text-elara-dark">{value}</p>
           <p className="mt-1 text-xs text-elara-muted">{note}</p>
         </div>
-        <Icon className="h-5 w-5 text-elara-forest" aria-hidden="true" />
+        <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-elara-ivory text-elara-forest">
+          <Icon className="h-4 w-4" aria-hidden="true" />
+        </span>
       </div>
     </article>
   );
@@ -82,7 +84,7 @@ function AdminDashboardPage() {
         <p role="status" className="py-16 text-center text-sm text-elara-muted">Loading live hotel data…</p>
       ) : (
         <section className="space-y-8">
-          <div className="grid gap-px border elara-hairline bg-elara-forest/10 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Stat icon={BedDouble} label="Rooms in service" value={stats?.totalRooms ?? 0} note={`${stats?.availableRooms ?? 0} available today`} />
             <Stat icon={Users} label="Occupied today" value={stats?.occupiedRooms ?? 0} note="Based on confirmed stays" />
             <Stat icon={CalendarCheck} label="All bookings" value={stats?.totalBookings ?? 0} note={`${stats?.confirmedBookings ?? 0} confirmed`} />
@@ -94,7 +96,7 @@ function AdminDashboardPage() {
             />
           </div>
 
-          <section className="border elara-hairline bg-white p-6 sm:p-8">
+          <section className="rounded-xl border elara-hairline bg-white p-6 shadow-card sm:p-8">
             <div className="flex flex-wrap items-end justify-between gap-4 border-b elara-hairline pb-4">
               <div>
                 <h3 className="font-display text-2xl text-elara-dark">Recent bookings</h3>

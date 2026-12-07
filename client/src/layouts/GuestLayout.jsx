@@ -40,40 +40,44 @@ export function GuestLayout({ children }) {
             />
           </Link>
 
-          <nav aria-label="Guest account navigation" className="grid w-full grid-cols-2 gap-x-3 gap-y-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:gap-7">
+          <nav aria-label="Guest account navigation" className="grid w-full grid-cols-2 gap-x-3 gap-y-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:gap-6">
             <Link
               to={ROUTES.GUEST_ACCOUNT}
               aria-current={activeView === 'profile' ? 'page' : undefined}
-              className={`inline-flex items-center gap-1.5 border-b pb-1 font-ui text-xs uppercase tracking-[0.12em] ${
-                activeView === 'profile' ? 'border-elara-gold text-elara-forest' : 'border-transparent text-elara-muted'
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-ui text-sm font-medium transition-colors ${
+                activeView === 'profile'
+                  ? 'bg-elara-forest/8 text-elara-forest'
+                  : 'text-elara-muted hover:text-elara-dark'
               }`}
             >
-              <User className="h-3.5 w-3.5" aria-hidden="true" />
+              <User className="h-4 w-4" aria-hidden="true" />
               Profile
             </Link>
             <Link
               to={`${ROUTES.GUEST_ACCOUNT}?view=bookings`}
               aria-current={activeView === 'bookings' ? 'page' : undefined}
-              className={`inline-flex items-center gap-1.5 border-b pb-1 font-ui text-xs uppercase tracking-[0.12em] ${
-                activeView === 'bookings' ? 'border-elara-gold text-elara-forest' : 'border-transparent text-elara-muted'
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-ui text-sm font-medium transition-colors ${
+                activeView === 'bookings'
+                  ? 'bg-elara-forest/8 text-elara-forest'
+                  : 'text-elara-muted hover:text-elara-dark'
               }`}
             >
-              <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+              <Calendar className="h-4 w-4" aria-hidden="true" />
               Bookings
             </Link>
             <Link
               to={ROUTES.HOME}
-              className="inline-flex items-center gap-1.5 font-ui text-xs uppercase tracking-[0.12em] text-elara-charcoal hover:text-elara-forest"
+              className="inline-flex items-center gap-1.5 px-2 py-1.5 font-ui text-sm font-medium text-elara-charcoal transition-colors hover:text-elara-forest"
             >
-              <Home className="h-3.5 w-3.5" aria-hidden="true" />
+              <Home className="h-4 w-4" aria-hidden="true" />
               Hotel site
             </Link>
             <button
               type="button"
               onClick={handleSignOut}
-              className="inline-flex items-center gap-1.5 font-ui text-xs uppercase tracking-[0.12em] text-elara-charcoal hover:text-elara-forest"
+              className="inline-flex items-center gap-1.5 px-2 py-1.5 font-ui text-sm font-medium text-elara-charcoal transition-colors hover:text-elara-forest"
             >
-              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              <LogOut className="h-4 w-4" aria-hidden="true" />
               Sign out
             </button>
           </nav>

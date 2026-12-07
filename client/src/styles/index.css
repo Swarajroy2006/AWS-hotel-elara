@@ -3,15 +3,15 @@
 @tailwind utilities;
 
 :root {
-  --elara-forest: #193c32;
-  --elara-dark: #102b24;
-  --elara-ivory: #f8f6f1;
-  --elara-cream: #eee9df;
-  --elara-gold: #c4a36a;
-  --elara-charcoal: #252823;
+  --elara-forest: #16352c;
+  --elara-dark: #0e241e;
+  --elara-ivory: #f7f4ed;
+  --elara-cream: #ece6da;
+  --elara-gold: #b89352;
+  --elara-charcoal: #202420;
   --elara-white: #ffffff;
-  --elara-muted: #77766f;
-  --elara-hairline: rgba(25, 60, 50, 0.14);
+  --elara-muted: #66665e;
+  --elara-hairline: rgba(22, 53, 44, 0.12);
 }
 
 @layer base {
@@ -85,15 +85,19 @@
   }
 
   .elara-hairline {
-    border-color: rgba(25, 60, 50, 0.14);
+    border-color: rgba(22, 53, 44, 0.12);
   }
 
   .elara-hairline-gold {
-    border-color: rgba(196, 163, 106, 0.35);
+    border-color: rgba(184, 147, 82, 0.35);
   }
 
   .elara-eyebrow {
-    @apply font-ui text-xs font-medium tracking-[0.18em] uppercase text-elara-gold;
+    @apply font-ui text-xs font-medium tracking-[0.04em] text-elara-gold;
+  }
+
+  .elara-surface {
+    @apply rounded-xl border elara-hairline bg-white shadow-card;
   }
 }
 
@@ -122,7 +126,7 @@
   }
 
   .elara-eyebrow {
-    letter-spacing: 0.14em;
+    letter-spacing: 0.03em;
   }
 }
 

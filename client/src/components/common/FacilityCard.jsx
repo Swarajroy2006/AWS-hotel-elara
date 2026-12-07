@@ -29,7 +29,7 @@ export function FacilityCard({ facility, compact = false }) {
   const Icon = ICON_MAP[facility.iconKey] || Sparkles;
 
   return (
-    <article className="group flex flex-col overflow-hidden rounded-sm border elara-hairline bg-white">
+    <article className="group flex flex-col overflow-hidden rounded-xl border elara-hairline bg-white shadow-card transition-shadow duration-300 hover:shadow-float">
       <div className="relative aspect-[16/10] overflow-hidden bg-elara-cream">
         <AssetImage
           src={facility.image}
@@ -37,18 +37,16 @@ export function FacilityCard({ facility, compact = false }) {
           loading="lazy"
           className="h-full w-full object-cover transition-transform duration-700 ease-luxury group-hover:scale-[1.03]"
         />
-        <div className="absolute left-4 top-4 flex h-9 w-9 items-center justify-center rounded-sm bg-elara-dark/85 text-elara-gold-light backdrop-blur-sm">
-          <Icon className="h-4 w-4" aria-hidden="true" />
-        </div>
       </div>
 
-      <div className="flex flex-1 flex-col p-6">
+      <div className="flex flex-1 flex-col p-5 sm:p-6">
         <div className="flex items-center justify-between gap-2">
-          <span className="font-ui text-[11px] font-medium uppercase tracking-[0.16em] text-elara-gold">
+          <span className="inline-flex items-center gap-1.5 font-ui text-xs font-medium text-elara-gold">
+            <Icon className="h-3.5 w-3.5" aria-hidden="true" />
             {facility.category}
           </span>
           <span className="inline-flex items-center gap-1 font-ui text-xs text-elara-muted">
-            <Clock className="h-3 w-3 text-elara-gold" aria-hidden="true" />
+            <Clock className="h-3 w-3" aria-hidden="true" />
             {facility.hours}
           </span>
         </div>
@@ -77,4 +75,3 @@ export function FacilityCard({ facility, compact = false }) {
 }
 
 export default FacilityCard;
-

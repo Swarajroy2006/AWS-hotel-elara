@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Sparkles } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { HOTEL_INFO } from '../../constants/hotelInfo.js';
 import { MEDIA_ASSETS } from '../../constants/media.js';
 import { ROUTES } from '../../constants/routes.js';
@@ -75,7 +75,7 @@ function HomePage() {
       {/* 2. Hero Section */}
       <section
         aria-label="Hotel Elara Introduction"
-        className="relative flex min-h-[86vh] items-center bg-elara-dark pt-24 pb-28 sm:pb-36"
+        className="relative flex min-h-[84vh] items-center bg-elara-dark pt-24 pb-28 sm:pb-36"
       >
         <AssetImage
           src={settings?.heroImage || MEDIA_ASSETS.homepageBackground}
@@ -86,41 +86,43 @@ function HomePage() {
         />
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-b from-elara-dark/75 via-elara-dark/60 to-elara-dark/85"
+          className="absolute inset-0 bg-gradient-to-r from-elara-dark/90 via-elara-dark/65 to-elara-dark/25"
         />
 
-        <div className="elara-container relative z-10 text-center text-elara-ivory">
-          <p className="font-ui text-xs font-medium uppercase tracking-[0.28em] text-elara-gold-light">
-            Salt Lake City · Kolkata
-          </p>
-          <h1 className="mt-4">
-            <img
-              src={HOTEL_INFO.logo.wordmark}
-              alt="Hotel Elara, Salt Lake City, Kolkata"
-              width={576}
-              height={172}
-              className="mx-auto h-auto w-full max-w-xl object-contain"
-            />
-          </h1>
-          <p className="mt-4 font-editorial italic text-2xl text-elara-gold-light sm:text-3xl">
-            {settings?.tagline || HOTEL_INFO.tagline}
-          </p>
-          <p className="mx-auto mt-5 max-w-xl text-base leading-relaxed text-elara-ivory/90 sm:text-lg">
-            &ldquo;{settings?.heroSubcopy || HOTEL_INFO.heroSubcopy}&rdquo;
-          </p>
+        <div className="elara-container relative z-10 text-elara-ivory">
+          <div className="max-w-2xl">
+            <p className="font-ui text-sm font-medium text-elara-gold-light">
+              Salt Lake City, Kolkata
+            </p>
+            <h1 className="mt-4">
+              <img
+                src={HOTEL_INFO.logo.wordmark}
+                alt="Hotel Elara, Salt Lake City, Kolkata"
+                width={576}
+                height={172}
+                className="h-auto w-full max-w-md object-contain sm:max-w-lg"
+              />
+            </h1>
+            <p className="mt-4 font-editorial italic text-2xl text-elara-gold-light sm:text-3xl">
+              {settings?.tagline || HOTEL_INFO.tagline}
+            </p>
+            <p className="mt-4 max-w-xl text-base leading-relaxed text-elara-ivory/88 sm:text-lg">
+              {settings?.heroSubcopy || HOTEL_INFO.heroSubcopy}
+            </p>
 
-          <div className="mt-9 flex flex-col items-center justify-center gap-4 sm:flex-row">
-            <Button to={ROUTES.ROOMS} variant="gold" size="lg" className="w-full sm:w-auto">
-              Explore Rooms
-            </Button>
-            <Button
-              to={`${ROUTES.ROOMS}#catalog`}
-              variant="outline-light"
-              size="lg"
-              className="w-full sm:w-auto"
-            >
-              Book Your Stay
-            </Button>
+            <div className="mt-8 flex flex-col gap-3.5 sm:flex-row sm:items-center">
+              <Button to={ROUTES.ROOMS} variant="gold" size="lg" className="w-full sm:w-auto">
+                Explore rooms
+              </Button>
+              <Button
+                to={`${ROUTES.ROOMS}#catalog`}
+                variant="outline-light"
+                size="lg"
+                className="w-full sm:w-auto"
+              >
+                Book your stay
+              </Button>
+            </div>
           </div>
         </div>
       </section>
@@ -152,16 +154,16 @@ function HomePage() {
             <div className="pt-2">
               <Link
                 to={ROUTES.ABOUT}
-                className="inline-flex items-center gap-2 font-ui text-xs font-medium uppercase tracking-[0.16em] text-elara-forest hover:text-elara-gold transition-colors"
+                className="inline-flex items-center gap-2 font-ui text-sm font-medium text-elara-forest transition-colors hover:text-elara-gold"
               >
-                Read Our Story
+                Read our story
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             </div>
           </div>
 
           <div className="lg:col-span-6">
-            <div className="relative overflow-hidden rounded-sm border elara-hairline bg-elara-cream aspect-[4/3]">
+            <div className="relative aspect-[4/3] overflow-hidden rounded-xl border elara-hairline bg-elara-cream shadow-card">
               <AssetImage
                 src={settings?.aboutImage || MEDIA_ASSETS.aboutArchitecture}
                 alt={settings?.aboutImageAsset?.altText || 'Hotel Elara stone colonnade and arched entry'}
@@ -236,7 +238,7 @@ function HomePage() {
         <section className="elara-section bg-elara-dark text-elara-ivory">
           <div className="elara-container grid items-center gap-12 lg:grid-cols-12 lg:gap-16">
             <div className="lg:col-span-6 order-2 lg:order-1 grid grid-cols-2 gap-4">
-              <div className="overflow-hidden rounded-sm aspect-[4/5] bg-elara-forest/30">
+              <div className="overflow-hidden rounded-xl aspect-[4/5] bg-elara-forest/30">
                 <AssetImage
                   src={dining.heroImage || MEDIA_ASSETS.dining.interior}
                   alt={dining.heroImageAsset?.altText || `${dining.restaurantName} dining room at Hotel Elara`}
@@ -244,7 +246,7 @@ function HomePage() {
                   className="h-full w-full object-cover"
                 />
               </div>
-              <div className="mt-8 overflow-hidden rounded-sm aspect-[4/5] bg-elara-forest/30">
+              <div className="mt-8 overflow-hidden rounded-xl aspect-[4/5] bg-elara-forest/30">
                 <AssetImage
                   src={dining.secondaryImages?.[1] || MEDIA_ASSETS.dining.cocktail}
                   alt={dining.secondaryImageAssets?.[1]?.altText || 'Botanical apéritif at the Conservatory Bar'}
@@ -297,11 +299,11 @@ function HomePage() {
           {gallery.length ? (
             <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {gallery.map((item, index) => (
-              <button
+                <button
                 key={item.id}
                 type="button"
                 onClick={() => setLightboxIndex(index)}
-                className="group relative overflow-hidden rounded-sm border elara-hairline bg-elara-cream aspect-[4/3] text-left"
+                className="group relative aspect-[4/3] overflow-hidden rounded-xl border elara-hairline bg-elara-cream text-left shadow-card"
                 aria-label={`Open ${item.title} in image viewer`}
               >
                 <AssetImage
@@ -311,7 +313,7 @@ function HomePage() {
                   className="h-full w-full object-cover transition-transform duration-700 ease-luxury group-hover:scale-[1.04]"
                 />
                 <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-elara-dark/80 via-elara-dark/30 to-transparent p-5 text-elara-ivory opacity-95 transition-opacity">
-                  <p className="font-ui text-[10px] uppercase tracking-[0.18em] text-elara-gold-light">
+                  <p className="font-ui text-xs font-medium text-elara-gold-light">
                     {item.category}
                   </p>
                   <p className="mt-0.5 font-display text-lg">{item.title}</p>
@@ -327,8 +329,7 @@ function HomePage() {
 
       {/* Closing call to action */}
       <section className="elara-section bg-elara-forest text-elara-ivory">
-        <div className="elara-container text-center max-w-3xl">
-          <Sparkles className="mx-auto h-5 w-5 text-elara-gold-light mb-4" aria-hidden="true" />
+        <div className="elara-container max-w-3xl text-center">
           <h2 className="font-display text-3xl sm:text-5xl font-normal leading-tight">
             Your coastal sanctuary awaits.
           </h2>

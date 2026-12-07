@@ -180,7 +180,7 @@ function AdminRoomsPage() {
     <div className="max-w-7xl space-y-6">
       <header className="flex flex-col justify-between gap-4 border-b elara-hairline pb-6 sm:flex-row sm:items-end">
         <div>
-          <p className="font-ui text-[10px] uppercase tracking-[0.15em] text-elara-gold">Inventory</p>
+          <p className="font-ui text-sm font-medium text-elara-gold">Inventory</p>
           <h2 className="mt-1 font-display text-3xl text-elara-dark">Rooms and suites</h2>
           <p className="mt-1 text-sm text-elara-muted">Archived rooms retain their historical bookings.</p>
         </div>
@@ -204,7 +204,7 @@ function AdminRoomsPage() {
       ) : (
         <section className="space-y-6">
           {roomFormOpen ? (
-            <form onSubmit={saveRoom} className="grid gap-4 border elara-hairline bg-white p-6 md:grid-cols-2">
+            <form onSubmit={saveRoom} className="grid gap-4 rounded-xl border elara-hairline bg-white p-6 shadow-card md:grid-cols-2">
               <h3 className="font-display text-2xl text-elara-dark md:col-span-2">
                 {editingRoom ? `Edit ${editingRoom.name}` : 'Add a room'}
               </h3>
@@ -282,12 +282,12 @@ function AdminRoomsPage() {
 
           <div className="flex flex-col gap-3 sm:flex-row">
             <label htmlFor="room-search" className="sr-only">Search rooms</label>
-            <input id="room-search" value={roomSearch} onChange={(event) => setRoomSearch(event.target.value)} placeholder="Search rooms" className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm sm:max-w-sm" />
+            <input id="room-search" value={roomSearch} onChange={(event) => setRoomSearch(event.target.value)} placeholder="Search rooms" className="w-full rounded-lg border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm sm:max-w-sm" />
             <span className="self-center text-sm text-elara-muted">{visibleRooms.length} rooms</span>
           </div>
-          <div className="overflow-x-auto border elara-hairline bg-white">
+          <div className="overflow-x-auto rounded-xl border elara-hairline bg-white shadow-card">
             <table className="w-full min-w-[760px] text-left text-sm">
-              <thead className="bg-elara-ivory text-xs uppercase tracking-wide text-elara-muted">
+              <thead className="bg-elara-ivory text-xs font-medium text-elara-muted">
                 <tr>
                   <th className="px-4 py-3">Room</th>
                   <th className="px-4 py-3">Category</th>
@@ -325,7 +325,7 @@ function AdminRoomsPage() {
           </div>
 
           {editingRoom && editingRoom.status === 'ACTIVE' && (
-            <section className="border elara-hairline bg-white p-6">
+            <section className="rounded-xl border elara-hairline bg-white p-6 shadow-card">
               <h3 className="font-display text-xl text-elara-dark">Room photographs</h3>
               <p className="mt-1 text-sm text-elara-muted">JPEG, PNG, or WebP; maximum 5 MB.</p>
               <label className="mt-4 inline-flex cursor-pointer items-center rounded-sm border border-elara-forest/25 px-4 py-2 text-sm text-elara-forest hover:bg-elara-ivory">

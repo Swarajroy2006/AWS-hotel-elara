@@ -115,7 +115,7 @@ export function Navbar() {
               end={item.to === ROUTES.HOME}
               className={({ isActive }) =>
                 cn(
-                  'relative py-1 font-ui text-xs font-medium uppercase tracking-[0.16em] transition-colors',
+                  'relative py-1 font-ui text-sm font-medium transition-colors',
                   overHero
                     ? isActive
                       ? 'text-elara-gold-light'
@@ -145,7 +145,7 @@ export function Navbar() {
           <Link
             to={user ? ROUTES.GUEST_ACCOUNT : ROUTES.LOGIN}
             className={cn(
-              'inline-flex items-center gap-1.5 font-ui text-xs font-medium uppercase tracking-[0.14em] transition-colors',
+              'inline-flex items-center gap-2 font-ui text-sm font-medium transition-colors',
               overHero
                 ? 'text-elara-ivory/90 hover:text-elara-gold-light'
                 : 'text-elara-charcoal hover:text-elara-forest'
@@ -161,7 +161,7 @@ export function Navbar() {
           <Link
             to={ROUTES.ADMIN_LOGIN}
             className={cn(
-              'font-ui text-[10px] font-medium uppercase tracking-[0.12em] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-elara-gold',
+              'font-ui text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-elara-gold',
               overHero
                 ? 'text-elara-ivory/75 hover:text-elara-gold-light'
                 : 'text-elara-muted hover:text-elara-forest'
@@ -186,7 +186,7 @@ export function Navbar() {
           aria-controls="mobile-navigation-drawer"
           aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
           className={cn(
-            'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-sm border lg:hidden transition-colors',
+            'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border lg:hidden transition-colors',
             overHero
               ? 'border-elara-ivory/35 text-elara-ivory hover:bg-elara-ivory/10'
               : 'border-elara-forest/20 text-elara-dark hover:bg-elara-cream'
@@ -297,14 +297,14 @@ export function Navbar() {
           <Link
             to={ROUTES.ADMIN_LOGIN}
             onClick={closeMobileMenu}
-            className="mt-6 inline-flex min-h-11 items-center px-4 font-ui text-xs font-medium uppercase tracking-[0.12em] text-elara-muted transition-colors hover:text-elara-forest"
+            className="mt-6 inline-flex min-h-11 items-center px-4 font-ui text-sm font-medium text-elara-muted transition-colors hover:text-elara-forest"
           >
             Admin Login
           </Link>
         </nav>
 
         <div className="border-t elara-hairline bg-white/70 px-5 py-5 text-sm text-elara-muted sm:px-7">
-          <p className="mb-1 font-ui text-xs font-medium uppercase tracking-[0.14em] text-elara-gold">
+          <p className="mb-1 font-ui text-xs font-medium text-elara-gold">
             Concierge
           </p>
           <p>{HOTEL_INFO.address.full}</p>

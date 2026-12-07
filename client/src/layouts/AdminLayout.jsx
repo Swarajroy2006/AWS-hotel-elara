@@ -74,7 +74,7 @@ function AdminLayout({ children }) {
               height={43}
               className="h-auto w-36 object-contain"
             />
-            <span className="font-ui text-[10px] uppercase tracking-[0.2em] text-elara-gold">
+              <span className="font-ui text-xs font-medium text-elara-gold">
               Operations
             </span>
           </Link>
@@ -97,10 +97,10 @@ function AdminLayout({ children }) {
               end={to === ROUTES.ADMIN_DASHBOARD}
               onClick={() => setSidebarOpen(false)}
               className={({ isActive }) => cn(
-                'flex w-full items-center gap-3 rounded-sm border-l-2 px-4 py-3 text-left font-ui text-xs uppercase tracking-[0.12em] transition-colors',
+                'flex w-full items-center gap-3 rounded-lg px-3.5 py-2.5 text-left font-ui text-sm font-medium transition-colors',
                 isActive
-                  ? 'border-elara-gold bg-elara-forest text-elara-ivory'
-                  : 'border-transparent text-elara-ivory/70 hover:bg-elara-ivory/10'
+                  ? 'bg-elara-forest text-elara-ivory shadow-sm'
+                  : 'text-elara-ivory/75 hover:bg-elara-ivory/10 hover:text-elara-ivory'
               )}
             >
               <Icon className="h-4 w-4 text-elara-gold" aria-hidden="true" />
@@ -110,7 +110,7 @@ function AdminLayout({ children }) {
         </nav>
 
         <div className="border-t border-elara-ivory/10 px-4 py-4">
-          <p className="px-4 pb-2 font-ui text-[10px] uppercase tracking-[0.15em] text-elara-ivory/50">
+          <p className="px-3.5 pb-2 font-ui text-xs font-medium text-elara-ivory/50">
             Delivery tests
           </p>
           <nav aria-label="OTP delivery tests" className="space-y-1">
@@ -118,10 +118,10 @@ function AdminLayout({ children }) {
               to={ROUTES.TEST_OTP}
               onClick={() => setSidebarOpen(false)}
               className={({ isActive }) => cn(
-                'flex w-full items-center gap-3 rounded-sm border-l-2 px-4 py-3 text-left font-ui text-xs uppercase tracking-[0.12em] transition-colors',
+                'flex w-full items-center gap-3 rounded-lg px-3.5 py-2.5 text-left font-ui text-sm font-medium transition-colors',
                 isActive
-                  ? 'border-elara-gold bg-elara-forest text-elara-ivory'
-                  : 'border-transparent text-elara-ivory/70 hover:bg-elara-ivory/10'
+                  ? 'bg-elara-forest text-elara-ivory shadow-sm'
+                  : 'text-elara-ivory/75 hover:bg-elara-ivory/10 hover:text-elara-ivory'
               )}
             >
               <Smartphone className="h-4 w-4 text-elara-gold" aria-hidden="true" />
@@ -131,10 +131,10 @@ function AdminLayout({ children }) {
               to={ROUTES.TEST_EMAIL_OTP}
               onClick={() => setSidebarOpen(false)}
               className={({ isActive }) => cn(
-                'flex w-full items-center gap-3 rounded-sm border-l-2 px-4 py-3 text-left font-ui text-xs uppercase tracking-[0.12em] transition-colors',
+                'flex w-full items-center gap-3 rounded-lg px-3.5 py-2.5 text-left font-ui text-sm font-medium transition-colors',
                 isActive
-                  ? 'border-elara-gold bg-elara-forest text-elara-ivory'
-                  : 'border-transparent text-elara-ivory/70 hover:bg-elara-ivory/10'
+                  ? 'bg-elara-forest text-elara-ivory shadow-sm'
+                  : 'text-elara-ivory/75 hover:bg-elara-ivory/10 hover:text-elara-ivory'
               )}
             >
               <Mail className="h-4 w-4 text-elara-gold" aria-hidden="true" />
@@ -144,17 +144,17 @@ function AdminLayout({ children }) {
         </div>
       </div>
 
-      <div className="space-y-2 border-t border-elara-ivory/15 p-4">
+      <div className="space-y-1 border-t border-elara-ivory/15 p-4">
         <Link
           to={ROUTES.GUEST_ACCOUNT}
-          className="flex items-center gap-3 rounded-sm px-4 py-2.5 font-ui text-xs uppercase tracking-[0.12em] text-elara-ivory/80 hover:bg-elara-ivory/10"
+          className="flex items-center gap-3 rounded-lg px-3.5 py-2.5 font-ui text-sm font-medium text-elara-ivory/80 transition-colors hover:bg-elara-ivory/10"
         >
           <UserRound className="h-4 w-4 text-elara-gold" aria-hidden="true" />
           <span>My account</span>
         </Link>
         <Link
           to={ROUTES.HOME}
-          className="flex items-center gap-3 rounded-sm px-4 py-2.5 font-ui text-xs uppercase tracking-[0.12em] text-elara-ivory/80 hover:bg-elara-ivory/10"
+          className="flex items-center gap-3 rounded-lg px-3.5 py-2.5 font-ui text-sm font-medium text-elara-ivory/80 transition-colors hover:bg-elara-ivory/10"
         >
           <Globe className="h-4 w-4 text-elara-gold" aria-hidden="true" />
           <span>Public website</span>
@@ -162,7 +162,7 @@ function AdminLayout({ children }) {
         <button
           type="button"
           onClick={handleSignOut}
-          className="flex w-full items-center gap-3 rounded-sm px-4 py-2.5 text-left font-ui text-xs uppercase tracking-[0.12em] text-elara-ivory/80 hover:bg-elara-ivory/10"
+          className="flex w-full items-center gap-3 rounded-lg px-3.5 py-2.5 text-left font-ui text-sm font-medium text-elara-ivory/80 transition-colors hover:bg-elara-ivory/10"
         >
           <LogOut className="h-4 w-4 text-elara-gold" aria-hidden="true" />
           <span>Sign out</span>
@@ -217,15 +217,15 @@ function AdminLayout({ children }) {
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
             <div>
-              <p className="font-ui text-[10px] uppercase tracking-[0.15em] text-elara-gold">Hotel operations</p>
+              <p className="font-ui text-xs font-medium text-elara-gold">Hotel operations</p>
               <h1 className="font-display text-xl text-elara-dark">Management console</h1>
             </div>
           </div>
           <div className="flex items-center gap-4">
-            <span className="hidden max-w-48 truncate text-sm text-elara-muted sm:inline">
+            <span className="hidden max-w-48 truncate rounded-full bg-elara-ivory px-3 py-1 text-xs text-elara-muted sm:inline">
               {user?.email}
             </span>
-            <Link to={ROUTES.HOME} className="font-ui text-xs uppercase tracking-[0.12em] text-elara-forest hover:underline">
+            <Link to={ROUTES.HOME} className="font-ui text-sm font-medium text-elara-forest hover:underline">
               Exit console
             </Link>
           </div>

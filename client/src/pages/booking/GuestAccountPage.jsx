@@ -361,11 +361,16 @@ function GuestAccountPage() {
     const showTimeline = Boolean(expandedTimelines[booking.bookingId]);
 
     return (
-      <article key={booking.bookingId} className="border-b elara-hairline py-6 last:border-b-0">
+      <article key={booking.bookingId} className="rounded-xl border elara-hairline bg-white p-5 shadow-card sm:p-6">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
           <div>
-            <h3 className="font-display text-2xl text-elara-dark">{booking.roomName}</h3>
-            <p className="mt-1 text-sm text-elara-muted">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h3 className="font-display text-2xl text-elara-dark">{booking.roomName}</h3>
+              <span className="rounded-full bg-elara-forest/10 px-3 py-1 font-ui text-xs font-medium text-elara-forest">
+                {bookingStatusLabel[booking.status] || booking.status}
+              </span>
+            </div>
+            <p className="mt-1.5 text-sm text-elara-muted">
               {formatDate(booking.checkIn)} – {formatDate(booking.checkOut)} · {booking.guestCount}{' '}
               {booking.guestCount === 1 ? 'guest' : 'guests'}
               {booking.adults !== undefined && (
@@ -386,61 +391,49 @@ function GuestAccountPage() {
               </ul>
             )}
           </div>
-          <span className="w-fit rounded-sm border border-elara-forest/20 px-3 py-1 text-xs font-medium text-elara-forest">
-            {bookingStatusLabel[booking.status] || booking.status}
-          </span>
+          <div className="sm:text-right">
+            <p className="font-display text-2xl text-elara-dark">{formatCurrency(totalAmount, currency)}</p>
+            <p className="mt-0.5 text-xs text-elara-muted">
+              {booking.nights.length} {booking.nights.length === 1 ? 'night' : 'nights'} · Payment: {paymentStatusLabel[booking.paymentStatus] || 'Pending'}
+            </p>
+          </div>
         </div>
 
-        <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
-          <div className="space-y-1 text-sm text-elara-muted">
+        <div className="mt-4 flex flex-wrap items-end justify-between gap-4 border-t elara-hairline pt-4">
+          <div className="space-y-1 text-xs text-elara-muted">
             <p>
-              Booking reference: <span className="font-medium text-elara-dark">{booking.bookingId.slice(0, 8).toUpperCase()}</span>
-              {booking.invoiceId && <span> · Invoice: {booking.invoiceId}</span>}
+              Reference <span className="font-medium text-elara-dark">{booking.bookingId.slice(0, 8).toUpperCase()}</span>
+              {booking.invoiceId && <span> · Invoice {booking.invoiceId}</span>}
             </p>
-            <p className="text-elara-dark">
-              {booking.nights.length} {booking.nights.length === 1 ? 'night' : 'nights'} · Total{' '}
-              <span className="font-medium">{formatCurrency(totalAmount, currency)}</span>
-              {booking.pricing && (booking.pricing.taxAmount > 0 || booking.pricing.serviceFeeAmount > 0) && (
-                <span className="text-xs text-elara-muted">
-                  {' '}
-                  (Room {formatCurrency(booking.pricing.roomSubtotal, currency)}
-                  {booking.pricing.discountAmount > 0
-                    ? ` − Promo ${booking.promo?.code} ${formatCurrency(booking.pricing.discountAmount, currency)}`
-                    : ''}
-                  {` + GST ${formatCurrency(booking.pricing.taxAmount, currency)} + Fee ${formatCurrency(booking.pricing.serviceFeeAmount, currency)}`}
-                  )
-                </span>
-              )}
-            </p>
-            <p>
-              Payment: {paymentStatusLabel[booking.paymentStatus] || 'Not applicable'}
-            </p>
-            {booking.status === 'CONFIRMED' && (
-              <p className="text-xs">
-                Confirmation email: <span className="font-medium">{booking.confirmationEmailStatus || 'PENDING'}</span> ·
-                Reminder email: <span className="font-medium">{booking.reminderEmailStatus || 'PENDING'}</span>
+            {booking.pricing && (booking.pricing.taxAmount > 0 || booking.pricing.serviceFeeAmount > 0) && (
+              <p>
+                Room {formatCurrency(booking.pricing.roomSubtotal, currency)}
+                {booking.pricing.discountAmount > 0
+                  ? ` − Promo ${booking.promo?.code} ${formatCurrency(booking.pricing.discountAmount, currency)}`
+                  : ''}
+                {` + GST ${formatCurrency(booking.pricing.taxAmount, currency)} + Fee ${formatCurrency(booking.pricing.serviceFeeAmount, currency)}`}
               </p>
             )}
             {booking.cancellationPolicy?.summary && ['PENDING_PAYMENT', 'CONFIRMED'].includes(booking.status) && (
-              <p className="text-xs text-elara-muted">{booking.cancellationPolicy.summary}</p>
+              <p>{booking.cancellationPolicy.summary}</p>
             )}
             {booking.cancellation && (
-              <p className="text-xs text-red-800">
+              <p className="text-red-800">
                 Cancelled on {formatDate(booking.cancellation.cancelledAt?.slice(0, 10))}
                 {booking.cancellation.penaltyAmount > 0
-                  ? ` · Policy fee: ${formatCurrency(booking.cancellation.penaltyAmount, currency)}`
+                  ? ` · Policy fee ${formatCurrency(booking.cancellation.penaltyAmount, currency)}`
                   : ' · Free cancellation'}
               </p>
             )}
           </div>
 
-          <div className="flex flex-wrap gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             {holdActive && (
               <button
                 type="button"
                 onClick={() => continuePayment(booking)}
                 disabled={activeBooking === booking.bookingId}
-                className="rounded-sm bg-elara-forest px-4 py-2 text-sm text-white hover:bg-elara-forest/90 disabled:opacity-60"
+                className="rounded-lg bg-elara-forest px-4 py-2 font-ui text-sm font-medium text-white transition-colors hover:bg-elara-dark disabled:opacity-60"
               >
                 {activeBooking === booking.bookingId
                   ? 'Checkout is open…'
@@ -454,7 +447,7 @@ function GuestAccountPage() {
                 type="button"
                 onClick={() => setModifyingBooking(booking)}
                 disabled={activeBooking === booking.bookingId}
-                className="rounded-sm border border-elara-forest/30 px-3.5 py-2 text-sm text-elara-forest hover:bg-elara-ivory disabled:opacity-60"
+                className="rounded-lg border border-elara-forest/25 px-3.5 py-2 font-ui text-sm font-medium text-elara-forest transition-colors hover:bg-elara-ivory disabled:opacity-60"
               >
                 Modify stay
               </button>
@@ -463,37 +456,17 @@ function GuestAccountPage() {
               type="button"
               onClick={() => openInvoice(booking)}
               disabled={activeBooking === booking.bookingId}
-              className="rounded-sm border border-elara-forest/30 px-3.5 py-2 text-sm text-elara-dark hover:bg-elara-ivory disabled:opacity-60"
+              className="rounded-lg border border-elara-forest/20 px-3.5 py-2 font-ui text-sm font-medium text-elara-dark transition-colors hover:bg-elara-ivory disabled:opacity-60"
             >
               View invoice
             </button>
-            {booking.status === 'CONFIRMED' && booking.guest?.email && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => handleResendConfirmation(booking)}
-                  disabled={activeBooking === booking.bookingId}
-                  className="rounded-sm border border-elara-forest/20 px-3 py-2 text-xs text-elara-muted hover:text-elara-dark disabled:opacity-60"
-                >
-                  Resend confirmation
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSendReminder(booking)}
-                  disabled={activeBooking === booking.bookingId}
-                  className="rounded-sm border border-elara-forest/20 px-3 py-2 text-xs text-elara-muted hover:text-elara-dark disabled:opacity-60"
-                >
-                  Send reminder
-                </button>
-              </>
-            )}
             {((booking.status === 'CONFIRMED' && booking.checkIn > today()) ||
               booking.status === 'PENDING_PAYMENT') && (
               <button
                 type="button"
                 onClick={() => cancelStay(booking)}
                 disabled={activeBooking === booking.bookingId}
-                className="rounded-sm border border-red-300 px-3.5 py-2 text-sm text-red-800 hover:bg-red-50 disabled:opacity-60"
+                className="rounded-lg border border-red-200 px-3.5 py-2 font-ui text-sm font-medium text-red-800 transition-colors hover:bg-red-50 disabled:opacity-60"
               >
                 {activeBooking === booking.bookingId ? 'Working…' : 'Cancel booking'}
               </button>
@@ -502,14 +475,14 @@ function GuestAccountPage() {
         </div>
 
         {holdActive && booking.paymentStatus === 'FAILED' && (
-          <p className="mt-3 rounded-sm border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
+          <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
             Last payment attempt failed. Your room hold remains active until{' '}
             {new Date(booking.holdExpiresAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.
             Click &ldquo;Retry payment&rdquo; to start a fresh attempt.
           </p>
         )}
 
-        <div className="mt-4">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
             onClick={() => toggleTimeline(booking.bookingId)}
@@ -518,164 +491,220 @@ function GuestAccountPage() {
           >
             {showTimeline ? 'Hide status timeline' : `View status timeline (${booking.timeline?.length || 0})`}
           </button>
-          {showTimeline && (
-            <div className="mt-3 rounded-sm bg-elara-ivory/60 p-4">
-              <BookingTimeline timeline={booking.timeline} />
+          {booking.status === 'CONFIRMED' && booking.guest?.email && (
+            <div className="flex flex-wrap items-center gap-4 text-xs text-elara-muted">
+              <button
+                type="button"
+                onClick={() => handleResendConfirmation(booking)}
+                disabled={activeBooking === booking.bookingId}
+                className="underline underline-offset-4 hover:text-elara-dark disabled:opacity-60"
+              >
+                Resend confirmation
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSendReminder(booking)}
+                disabled={activeBooking === booking.bookingId}
+                className="underline underline-offset-4 hover:text-elara-dark disabled:opacity-60"
+              >
+                Send reminder
+              </button>
             </div>
           )}
         </div>
+        {showTimeline && (
+          <div className="mt-3 rounded-lg bg-elara-ivory/70 p-4">
+            <BookingTimeline timeline={booking.timeline} />
+          </div>
+        )}
       </article>
     );
   };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-8">
-      <header>
-        <p className="elara-eyebrow">Guest account</p>
-        <h1 className="mt-2 font-display text-3xl leading-tight text-elara-dark sm:text-4xl">Your stays at Elara</h1>
+    <div className="mx-auto max-w-5xl space-y-8">
+      <header className="flex flex-col justify-between gap-4 border-b elara-hairline pb-6 sm:flex-row sm:items-end">
+        <div>
+          <p className="font-ui text-sm font-medium text-elara-gold">Guest account</p>
+          <h1 className="mt-1 font-display text-3xl leading-tight text-elara-dark sm:text-4xl">Your stays at Elara</h1>
+        </div>
+        <nav aria-label="Account sections" className="inline-flex w-fit rounded-lg bg-elara-cream/70 p-1">
+          {[
+            ['profile', 'Profile'],
+            ['bookings', 'Bookings'],
+          ].map(([view, label]) => (
+            <button
+              key={view}
+              type="button"
+              onClick={() => setSearchParams(view === 'profile' ? {} : { view })}
+              aria-current={currentView === view ? 'page' : undefined}
+              className={`rounded-md px-4 py-1.5 font-ui text-sm font-medium transition-colors ${
+                currentView === view
+                  ? 'bg-white text-elara-dark shadow-sm'
+                  : 'text-elara-muted hover:text-elara-dark'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
       </header>
 
-      <nav aria-label="Account sections" className="flex gap-6 border-b elara-hairline">
-        {[
-          ['profile', 'Profile'],
-          ['bookings', 'Bookings'],
-        ].map(([view, label]) => (
-          <button
-            key={view}
-            type="button"
-            onClick={() => setSearchParams(view === 'profile' ? {} : { view })}
-            aria-current={currentView === view ? 'page' : undefined}
-            className={`border-b-2 px-1 pb-3 text-sm ${
-              currentView === view
-                ? 'border-elara-gold text-elara-forest'
-                : 'border-transparent text-elara-muted hover:text-elara-dark'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </nav>
-
       {error && (
-        <p role="alert" className="rounded-sm border border-red-300 bg-red-50 p-4 text-sm text-red-900">
+        <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900">
           {error}
         </p>
       )}
       {notice && (
-        <p role="status" aria-live="polite" className="rounded-sm border border-green-300 bg-green-50 p-4 text-sm text-green-900">
+        <p role="status" aria-live="polite" className="rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-900">
           {notice}
         </p>
       )}
 
       {currentView === 'profile' ? (
-        <section className="grid gap-6 rounded-sm border elara-hairline bg-white p-5 sm:p-8 lg:grid-cols-[minmax(15rem,0.75fr)_minmax(0,1.35fr)]">
-          <aside className="rounded-sm bg-elara-dark p-6 text-center text-elara-ivory">
-            <div className="mx-auto flex h-36 w-36 items-center justify-center overflow-hidden rounded-full border-4 border-elara-gold/70 bg-elara-forest font-display text-5xl text-elara-gold shadow-[0_14px_35px_rgba(0,0,0,0.22)]">
-              {photoPreview || user.profilePhotoUrl ? <img src={photoPreview || user.profilePhotoUrl} alt={`${user.firstName || 'Guest'} profile photo`} width={144} height={144} className="h-full w-full object-cover" /> : initials(user)}
+        <section className="grid gap-6 lg:grid-cols-[minmax(16rem,0.72fr)_minmax(0,1.4fr)]">
+          <aside className="h-fit rounded-xl border elara-hairline bg-white p-6 text-center shadow-card">
+            <div className="mx-auto flex h-32 w-32 items-center justify-center overflow-hidden rounded-full border-2 border-elara-gold/60 bg-elara-forest font-display text-4xl text-elara-ivory">
+              {photoPreview || user.profilePhotoUrl ? <img src={photoPreview || user.profilePhotoUrl} alt={`${user.firstName || 'Guest'} profile photo`} width={128} height={128} className="h-full w-full object-cover" /> : initials(user)}
             </div>
-            <p className="mt-5 font-display text-2xl">{user.firstName} {user.lastName}</p>
-            <p className="mt-1 break-words text-sm text-elara-ivory/70">{user.email || 'Guest account'}</p>
-            <p className="mt-5 inline-flex items-center gap-2 text-xs text-elara-gold"><span className="h-2 w-2 rounded-full bg-elara-gold" />{user.emailVerified ? 'Verified account' : 'Verification pending'}</p>
+            <p className="mt-4 font-display text-2xl text-elara-dark">{user.firstName} {user.lastName}</p>
+            <p className="mt-1 break-words text-sm text-elara-muted">{user.email || 'Guest account'}</p>
+            <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-elara-ivory px-3 py-1 text-xs font-medium text-elara-forest">
+              <span className="h-2 w-2 rounded-full bg-elara-gold" />
+              {user.emailVerified ? 'Verified account' : 'Verification pending'}
+            </p>
             <div className="mt-6 flex flex-col gap-2">
               <input ref={photoInputRef} type="file" accept={photoTypes.join(',')} onChange={selectPhoto} className="sr-only" />
-              <Button type="button" variant="gold" size="md" className="w-full" onClick={() => photoInputRef.current?.click()} disabled={photoBusy}>{user.profilePhotoUrl ? 'Change photo' : 'Add photo'}</Button>
-              {photoFile && <Button type="button" variant="outline" size="md" className="w-full border-elara-ivory/40 text-elara-ivory hover:bg-elara-ivory/10" onClick={savePhoto} disabled={photoBusy}>{photoBusy ? 'Saving…' : 'Save photo'}</Button>}
-              {user.profilePhotoUrl && !photoFile && <button type="button" className="py-2 text-sm text-elara-ivory/70 underline underline-offset-4 hover:text-elara-gold" onClick={() => setConfirmRemove(true)} disabled={photoBusy}>Remove photo</button>}
+              <Button type="button" variant="outline" size="md" className="w-full" onClick={() => photoInputRef.current?.click()} disabled={photoBusy}>{user.profilePhotoUrl ? 'Change photo' : 'Add photo'}</Button>
+              {photoFile && <Button type="button" variant="primary" size="md" className="w-full" onClick={savePhoto} disabled={photoBusy}>{photoBusy ? 'Saving…' : 'Save photo'}</Button>}
+              {user.profilePhotoUrl && !photoFile && <button type="button" className="py-2 text-xs text-elara-muted underline underline-offset-4 hover:text-elara-dark" onClick={() => setConfirmRemove(true)} disabled={photoBusy}>Remove photo</button>}
             </div>
-            <p className="mt-5 text-xs leading-relaxed text-elara-ivory/55">JPEG, PNG, WebP or AVIF · up to 5 MB</p>
+            <p className="mt-4 text-xs leading-relaxed text-elara-muted">JPEG, PNG, WebP or AVIF, up to 5 MB</p>
           </aside>
-          <div>
-          <h2 className="font-display text-2xl text-elara-dark">Account Security &amp; Contact Information</h2>
-          <h3 className="mt-6 font-display text-xl text-elara-dark">Personal details</h3>
-          <form onSubmit={saveProfile} className="mt-6 space-y-5">
-            <div className="grid gap-4 sm:grid-cols-2">
-              {[
-                ['firstName', 'First name', 'given-name'],
-                ['lastName', 'Last name', 'family-name'],
-              ].map(([field, label, autoComplete]) => (
-                <div key={field}>
-                  <label htmlFor={`profile-${field}`} className="block text-sm text-elara-muted">
-                    {label}
-                  </label>
-                  <input
-                    id={`profile-${field}`}
-                    name={field}
-                    type="text"
-                    autoComplete={autoComplete}
-                    value={profile[field]}
-                    onChange={(event) => setProfile({ ...profile, [field]: event.target.value })}
-                    className="mt-1.5 w-full rounded-sm border border-elara-forest/20 px-3 py-2.5 text-elara-dark"
-                    required
-                  />
-                </div>
-              ))}
-            </div>
-            <div className="block text-sm text-elara-muted">
-              <span>Email address</span>
-              <p className="mt-1.5 rounded-sm border border-elara-forest/10 bg-elara-ivory px-3 py-2.5 text-elara-dark">
-                {maskEmail(user.email)}
-              </p>
-              <span className="mt-1 inline-block text-xs">{user.emailVerified ? 'Verified' : 'Not verified'}</span>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+
+          <div className="space-y-6">
+            <form onSubmit={saveProfile} className="rounded-xl border elara-hairline bg-white p-6 shadow-card space-y-5">
               <div>
-                <label htmlFor="profile-new-email" className="block text-sm text-elara-muted">
-                  {user.email ? 'New email address' : 'Add email address'}
-                </label>
-                <input
-                  id="profile-new-email"
-                  name="newEmail"
-                  type="email"
-                  autoComplete="email"
-                  spellCheck={false}
-                  value={newEmail}
-                  onChange={(event) => setNewEmail(event.target.value)}
-                  className="mt-1.5 w-full rounded-sm border border-elara-forest/20 px-3 py-2.5 text-elara-dark"
-                />
+                <h2 className="font-display text-2xl text-elara-dark">Personal details</h2>
+                <p className="mt-1 text-sm text-elara-muted">Name shown on your reservations and invoices.</p>
               </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="self-end"
-                disabled={!newEmail.trim() || !currentPassword || savingProfile || sendingContact || resendCountdown > 0}
-                onClick={(event) => sendContactCode(event, 'email')}
-              >
-                {sendingContact ? 'Sending…' : user.email ? 'Change email' : 'Add email'}
-              </Button>
-            </div>
-            {pendingContact === 'email' && (
-              <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
-                <div>
-                  <label htmlFor="profile-email-code" className="block text-sm text-elara-muted">
-                    Email verification code
-                  </label>
-                  <input
-                    id="profile-email-code"
-                    name="emailCode"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    spellCheck={false}
-                    value={emailCode}
-                    onChange={(event) => setEmailCode(event.target.value)}
-                    className="mt-1.5 w-full rounded-sm border border-elara-forest/20 px-3 py-2.5 text-elara-dark"
-                    required
-                  />
-                </div>
-                <Button type="button" variant="outline" size="sm" className="self-end" onClick={(event) => verifyContactCode(event, 'email')} disabled={verifyingContact}>
-                  {verifyingContact ? 'Verifying…' : 'Confirm email'}
+              <div className="grid gap-4 sm:grid-cols-2">
+                {[
+                  ['firstName', 'First name', 'given-name'],
+                  ['lastName', 'Last name', 'family-name'],
+                ].map(([field, label, autoComplete]) => (
+                  <div key={field}>
+                    <label htmlFor={`profile-${field}`} className="block font-ui text-xs font-medium text-elara-charcoal/80">
+                      {label}
+                    </label>
+                    <input
+                      id={`profile-${field}`}
+                      name={field}
+                      type="text"
+                      autoComplete={autoComplete}
+                      value={profile[field]}
+                      onChange={(event) => setProfile({ ...profile, [field]: event.target.value })}
+                      className="mt-1.5 w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/40 px-3 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none"
+                      required
+                    />
+                  </div>
+                ))}
+              </div>
+              <div className="flex justify-end">
+                <Button type="submit" variant="primary" size="md" disabled={savingProfile}>
+                  {savingProfile ? 'Saving…' : 'Save profile'}
                 </Button>
               </div>
-            )}
-            <div className="block text-sm text-elara-muted">
-              <span>Mobile number</span>
-              <p className="mt-1.5 rounded-sm border border-elara-forest/10 bg-elara-ivory px-3 py-2.5 text-elara-dark">
-                {maskPhone(user.phoneNumber)}
-              </p>
-              <span className="mt-1 inline-block text-xs">{user.phoneVerified ? 'Verified' : 'Not verified'}</span>
+            </form>
+
+            <div className="rounded-xl border elara-hairline bg-white p-6 shadow-card space-y-5">
+              <div>
+                <h2 className="font-display text-2xl text-elara-dark">Contact &amp; security</h2>
+                <p className="mt-1 text-sm text-elara-muted">Enter your current password before requesting an email or mobile change.</p>
+              </div>
+
+              <div>
+                <label htmlFor="profile-current-password" className="block font-ui text-xs font-medium text-elara-charcoal/80">
+                  Current password
+                </label>
+                <input
+                  id="profile-current-password"
+                  name="currentPassword"
+                  type="password"
+                  autoComplete="current-password"
+                  value={currentPassword}
+                  onChange={(event) => setCurrentPassword(event.target.value)}
+                  className="mt-1.5 w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/40 px-3 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none sm:max-w-sm"
+                />
+              </div>
+
+              <div className="grid gap-4 border-t elara-hairline pt-5 sm:grid-cols-2">
+                <div className="rounded-lg bg-elara-ivory/60 p-3.5 text-sm">
+                  <span className="font-ui text-xs text-elara-muted">Email address</span>
+                  <p className="mt-1 font-medium text-elara-dark">{maskEmail(user.email)}</p>
+                  <span className="mt-1 inline-block text-xs text-elara-forest">{user.emailVerified ? 'Verified' : 'Not verified'}</span>
+                </div>
+                <div className="rounded-lg bg-elara-ivory/60 p-3.5 text-sm">
+                  <span className="font-ui text-xs text-elara-muted">Mobile number</span>
+                  <p className="mt-1 font-medium text-elara-dark">{maskPhone(user.phoneNumber)}</p>
+                  <span className="mt-1 inline-block text-xs text-elara-forest">{user.phoneVerified ? 'Verified' : 'Not verified'}</span>
+                </div>
+              </div>
+
               <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
                 <div>
-                  <label htmlFor="profile-new-phone" className="block text-sm text-elara-muted">
+                  <label htmlFor="profile-new-email" className="block font-ui text-xs font-medium text-elara-charcoal/80">
+                    {user.email ? 'New email address' : 'Add email address'}
+                  </label>
+                  <input
+                    id="profile-new-email"
+                    name="newEmail"
+                    type="email"
+                    autoComplete="email"
+                    spellCheck={false}
+                    value={newEmail}
+                    onChange={(event) => setNewEmail(event.target.value)}
+                    className="mt-1.5 w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/40 px-3 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="self-end"
+                  disabled={!newEmail.trim() || !currentPassword || savingProfile || sendingContact || resendCountdown > 0}
+                  onClick={(event) => sendContactCode(event, 'email')}
+                >
+                  {sendingContact ? 'Sending…' : user.email ? 'Change email' : 'Add email'}
+                </Button>
+              </div>
+              {pendingContact === 'email' && (
+                <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+                  <div>
+                    <label htmlFor="profile-email-code" className="block font-ui text-xs font-medium text-elara-charcoal/80">
+                      Email verification code
+                    </label>
+                    <input
+                      id="profile-email-code"
+                      name="emailCode"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      spellCheck={false}
+                      value={emailCode}
+                      onChange={(event) => setEmailCode(event.target.value)}
+                      className="mt-1.5 w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/40 px-3 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none"
+                      required
+                    />
+                  </div>
+                  <Button type="button" variant="outline" size="sm" className="self-end" onClick={(event) => verifyContactCode(event, 'email')} disabled={verifyingContact}>
+                    {verifyingContact ? 'Verifying…' : 'Confirm email'}
+                  </Button>
+                </div>
+              )}
+
+              <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+                <div>
+                  <label htmlFor="profile-new-phone" className="block font-ui text-xs font-medium text-elara-charcoal/80">
                     {user.phoneNumber ? 'New mobile number' : 'Add mobile number'}
                   </label>
                   <input
@@ -686,7 +715,7 @@ function GuestAccountPage() {
                     value={newPhoneNumber}
                     onChange={(event) => setNewPhoneNumber(event.target.value)}
                     placeholder="+91 98765 43210"
-                    className="mt-1.5 w-full rounded-sm border border-elara-forest/20 px-3 py-2.5 text-elara-dark"
+                    className="mt-1.5 w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/40 px-3 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none"
                   />
                 </div>
                 <Button
@@ -703,7 +732,7 @@ function GuestAccountPage() {
               {pendingContact === 'phone' && (
                 <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
                   <div>
-                    <label htmlFor="profile-phone-code" className="block text-sm text-elara-muted">
+                    <label htmlFor="profile-phone-code" className="block font-ui text-xs font-medium text-elara-charcoal/80">
                       Mobile verification code
                     </label>
                     <input
@@ -714,7 +743,7 @@ function GuestAccountPage() {
                       spellCheck={false}
                       value={phoneCode}
                       onChange={(event) => setPhoneCode(event.target.value)}
-                      className="mt-1.5 w-full rounded-sm border border-elara-forest/20 px-3 py-2.5 text-elara-dark"
+                      className="mt-1.5 w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/40 px-3 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none"
                       required
                     />
                   </div>
@@ -723,34 +752,17 @@ function GuestAccountPage() {
                   </Button>
                 </div>
               )}
+
+              {resendCountdown > 0 && (
+                <p role="status" className="text-sm text-elara-muted">
+                  You can request another verification code in {resendCountdown} seconds.
+                </p>
+              )}
             </div>
-            <div>
-              <label htmlFor="profile-current-password" className="block text-sm text-elara-muted">
-                Current password (required to change contact information)
-              </label>
-              <input
-                id="profile-current-password"
-                name="currentPassword"
-                type="password"
-                autoComplete="current-password"
-                value={currentPassword}
-                onChange={(event) => setCurrentPassword(event.target.value)}
-                className="mt-1.5 w-full rounded-sm border border-elara-forest/20 px-3 py-2.5 text-elara-dark"
-              />
-            </div>
-            {resendCountdown > 0 && (
-              <p role="status" className="text-sm text-elara-muted">
-                You can request another verification code in {resendCountdown} seconds.
-              </p>
-            )}
-            <Button type="submit" variant="primary" size="md" disabled={savingProfile}>
-              {savingProfile ? 'Saving…' : 'Save profile'}
-            </Button>
-          </form>
           </div>
         </section>
       ) : (
-        <section className="rounded-sm border elara-hairline bg-white p-6 sm:p-8">
+        <section className="space-y-6">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <h2 className="font-display text-2xl text-elara-dark">Your bookings</h2>
@@ -764,34 +776,34 @@ function GuestAccountPage() {
           </div>
 
           {loadingBookings ? (
-            <p className="py-10 text-sm text-elara-muted" role="status">Loading your stays…</p>
+            <p className="rounded-xl border elara-hairline bg-white py-12 text-center text-sm text-elara-muted" role="status">Loading your stays…</p>
           ) : bookings.length === 0 ? (
-            <div className="py-10 text-center">
+            <div className="rounded-xl border elara-hairline bg-white py-12 text-center shadow-card">
               <p className="font-display text-xl text-elara-dark">No bookings yet</p>
               <p className="mt-2 text-sm text-elara-muted">Choose your dates and find a room for your next stay.</p>
-              <Link to={ROUTES.ROOMS} className="mt-4 inline-block text-sm text-elara-forest underline">
+              <Link to={ROUTES.ROOMS} className="mt-4 inline-block text-sm font-medium text-elara-forest underline">
                 Explore available rooms
               </Link>
             </div>
           ) : (
-            <>
+            <div className="space-y-8">
               {upcoming.length > 0 && (
-                <div className="mt-5">
-                  <h3 className="font-ui text-xs font-medium uppercase tracking-[0.12em] text-elara-muted">
+                <div className="space-y-4">
+                  <h3 className="font-ui text-sm font-medium text-elara-muted">
                     Upcoming stays
                   </h3>
-                  {upcoming.map(renderBooking)}
+                  <div className="space-y-4">{upcoming.map(renderBooking)}</div>
                 </div>
               )}
               {history.length > 0 && (
-                <div className="mt-8">
-                  <h3 className="font-ui text-xs font-medium uppercase tracking-[0.12em] text-elara-muted">
+                <div className="space-y-4">
+                  <h3 className="font-ui text-sm font-medium text-elara-muted">
                     Booking history
                   </h3>
-                  {history.map(renderBooking)}
+                  <div className="space-y-4">{history.map(renderBooking)}</div>
                 </div>
               )}
-            </>
+            </div>
           )}
         </section>
       )}

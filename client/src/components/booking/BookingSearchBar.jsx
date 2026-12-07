@@ -237,7 +237,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
       <aside
         id="reserve"
         aria-label="Stay reservation summary"
-        className="rounded-sm border elara-hairline bg-white p-6 sm:p-8"
+        className="rounded-xl border elara-hairline bg-white p-6 shadow-card sm:p-7"
       >
         <div className="flex items-baseline justify-between border-b elara-hairline pb-5">
           <div>
@@ -246,8 +246,8 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
             </span>
             <span className="ml-1.5 text-sm text-elara-muted">/ night</span>
           </div>
-          <span className="font-ui text-xs uppercase tracking-[0.16em] text-elara-gold">
-            Max {totalCapacity} Guests
+          <span className="rounded-full bg-elara-ivory px-3 py-1 font-ui text-xs font-medium text-elara-forest">
+            Up to {totalCapacity} guests
           </span>
         </div>
 
@@ -256,9 +256,9 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
             <div>
               <label
                 htmlFor="detail-checkin"
-                className="mb-1.5 block font-ui text-[11px] font-medium uppercase tracking-[0.14em] text-elara-muted"
+                className="mb-1.5 block font-ui text-xs font-medium text-elara-charcoal/80"
               >
-                Check-In
+                Check-in
               </label>
               <input
                 id="detail-checkin"
@@ -275,7 +275,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
                 }}
                 aria-invalid={Boolean(fieldErrors['detail-checkin'])}
                 aria-describedby={fieldErrors['detail-checkin'] ? 'detail-checkin-error' : undefined}
-                className="w-full rounded-sm border border-elara-forest/20 bg-elara-ivory/60 px-3 py-2.5 text-sm text-elara-dark"
+                className="w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/50 px-3 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none"
                 required
               />
               {fieldErrors['detail-checkin'] && (
@@ -287,9 +287,9 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
             <div>
               <label
                 htmlFor="detail-checkout"
-                className="mb-1.5 block font-ui text-[11px] font-medium uppercase tracking-[0.14em] text-elara-muted"
+                className="mb-1.5 block font-ui text-xs font-medium text-elara-charcoal/80"
               >
-                Check-Out
+                Check-out
               </label>
               <input
                 id="detail-checkout"
@@ -306,7 +306,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
                 }}
                 aria-invalid={Boolean(fieldErrors['detail-checkout'])}
                 aria-describedby={fieldErrors['detail-checkout'] ? 'detail-checkout-error' : undefined}
-                className="w-full rounded-sm border border-elara-forest/20 bg-elara-ivory/60 px-3 py-2.5 text-sm text-elara-dark"
+                className="w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/50 px-3 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none"
                 required
               />
               {fieldErrors['detail-checkout'] && (
@@ -321,7 +321,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
             <div>
               <label
                 htmlFor="detail-adults"
-                className="mb-1.5 block font-ui text-[11px] font-medium uppercase tracking-[0.14em] text-elara-muted"
+                className="mb-1.5 block font-ui text-xs font-medium text-elara-charcoal/80"
               >
                 Adults
               </label>
@@ -334,7 +334,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
                   setBookingComplete(false);
                   setPendingBooking(null);
                 }}
-                className="w-full rounded-sm border border-elara-forest/20 bg-elara-ivory/60 px-3 py-2.5 text-sm text-elara-dark"
+                className="w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/50 px-3 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none"
               >
                 {Array.from({ length: Math.max(1, totalCapacity) }, (_, i) => i + 1).map((num) => (
                   <option key={num} value={num}>
@@ -346,7 +346,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
             <div>
               <label
                 htmlFor="detail-children"
-                className="mb-1.5 block font-ui text-[11px] font-medium uppercase tracking-[0.14em] text-elara-muted"
+                className="mb-1.5 block font-ui text-xs font-medium text-elara-charcoal/80"
               >
                 Children
               </label>
@@ -359,7 +359,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
                   setBookingComplete(false);
                   setPendingBooking(null);
                 }}
-                className="w-full rounded-sm border border-elara-forest/20 bg-elara-ivory/60 px-3 py-2.5 text-sm text-elara-dark"
+                className="w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/50 px-3 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none"
               >
                 {Array.from({ length: Math.max(1, totalCapacity) }, (_, i) => i).map((num) => (
                   <option key={num} value={num}>
@@ -371,8 +371,8 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
           </div>
 
           {/* Multi-room stay selector */}
-          <div className="rounded-sm border border-elara-forest/15 bg-elara-ivory/40 p-3">
-            <p className="font-ui text-[11px] font-medium uppercase tracking-[0.14em] text-elara-muted">
+          <div className="rounded-lg bg-elara-ivory/70 p-3.5">
+            <p className="font-ui text-xs font-medium text-elara-charcoal/80">
               Rooms in this stay ({stayRooms.length})
             </p>
             <ul className="mt-2 space-y-1.5 text-xs">
@@ -435,10 +435,10 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
           <div>
             <label
               htmlFor="detail-promo"
-              className="mb-1.5 flex items-center gap-1.5 font-ui text-[11px] font-medium uppercase tracking-[0.14em] text-elara-muted"
+              className="mb-1.5 flex items-center gap-1.5 font-ui text-xs font-medium text-elara-charcoal/80"
             >
-              <Tag className="h-3 w-3 text-elara-gold" aria-hidden="true" />
-              Promo Code
+              <Tag className="h-3.5 w-3.5 text-elara-muted" aria-hidden="true" />
+              Promo code
             </label>
             <div className="flex flex-wrap gap-2">
               <input
@@ -451,7 +451,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
                   setPromoInput(e.target.value.toUpperCase());
                   setQuote(null);
                 }}
-                className="min-w-0 flex-1 rounded-sm border border-elara-forest/20 bg-elara-ivory/60 px-3 py-2 text-sm text-elara-dark"
+                className="min-w-0 flex-1 rounded-lg border border-elara-forest/20 bg-elara-ivory/50 px-3 py-2 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none"
               />
               <Button
                 type="button"
@@ -508,7 +508,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
                 </div>
                 <div className="flex justify-between text-elara-muted">
                   <span>Taxes &amp; service fee</span>
-                  <span className="font-ui text-xs uppercase tracking-[0.12em] text-elara-gold">
+                  <span className="font-ui text-xs text-elara-muted">
                     Calculated on check
                   </span>
                 </div>
@@ -649,16 +649,16 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
       onSubmit={handleHeroSubmit}
       noValidate
       aria-label="Search hotel availability"
-      className="rounded-sm border border-elara-forest/15 bg-elara-ivory p-5 shadow-sm sm:p-6 lg:p-7"
+      className="rounded-xl border elara-hairline bg-white p-5 shadow-float sm:p-6"
     >
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-12 lg:items-end">
         <div className="lg:col-span-3">
           <label
             htmlFor="hero-checkin"
-            className="mb-1.5 flex items-center gap-1.5 font-ui text-[11px] font-medium uppercase tracking-[0.15em] text-elara-muted"
+            className="mb-1.5 flex items-center gap-1.5 font-ui text-xs font-medium text-elara-charcoal/80"
           >
-            <Calendar className="h-3.5 w-3.5 text-elara-gold" aria-hidden="true" />
-            Check-In
+            <Calendar className="h-3.5 w-3.5 text-elara-muted" aria-hidden="true" />
+            Check-in
           </label>
           <input
             id="hero-checkin"
@@ -671,7 +671,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
             }}
             aria-invalid={Boolean(fieldErrors['hero-checkin'])}
             aria-describedby={fieldErrors['hero-checkin'] ? 'hero-checkin-error' : undefined}
-            className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
+            className="w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/50 px-3.5 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none"
             required
           />
           {fieldErrors['hero-checkin'] && (
@@ -684,10 +684,10 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
         <div className="lg:col-span-3">
           <label
             htmlFor="hero-checkout"
-            className="mb-1.5 flex items-center gap-1.5 font-ui text-[11px] font-medium uppercase tracking-[0.15em] text-elara-muted"
+            className="mb-1.5 flex items-center gap-1.5 font-ui text-xs font-medium text-elara-charcoal/80"
           >
-            <Calendar className="h-3.5 w-3.5 text-elara-gold" aria-hidden="true" />
-            Check-Out
+            <Calendar className="h-3.5 w-3.5 text-elara-muted" aria-hidden="true" />
+            Check-out
           </label>
           <input
             id="hero-checkout"
@@ -701,7 +701,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
             }}
             aria-invalid={Boolean(fieldErrors['hero-checkout'])}
             aria-describedby={fieldErrors['hero-checkout'] ? 'hero-checkout-error' : undefined}
-            className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
+            className="w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/50 px-3.5 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none"
             required
           />
           {fieldErrors['hero-checkout'] && (
@@ -714,9 +714,9 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
         <div className="lg:col-span-2">
           <label
             htmlFor="hero-guests"
-            className="mb-1.5 flex items-center gap-1.5 font-ui text-[11px] font-medium uppercase tracking-[0.15em] text-elara-muted"
+            className="mb-1.5 flex items-center gap-1.5 font-ui text-xs font-medium text-elara-charcoal/80"
           >
-            <Users className="h-3.5 w-3.5 text-elara-gold" aria-hidden="true" />
+            <Users className="h-3.5 w-3.5 text-elara-muted" aria-hidden="true" />
             Guests
           </label>
           <select
@@ -724,7 +724,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
             name="guests"
             value={searchCriteria.adults}
             onChange={(e) => updateSearchCriteria({ adults: Number(e.target.value) })}
-            className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
+            className="w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/50 px-3.5 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none"
           >
             {[1, 2, 3, 4, 5, 6].map((count) => (
               <option key={count} value={count}>
@@ -737,17 +737,17 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
         <div className="lg:col-span-2">
           <label
             htmlFor="hero-category"
-            className="mb-1.5 flex items-center gap-1.5 font-ui text-[11px] font-medium uppercase tracking-[0.15em] text-elara-muted"
+            className="mb-1.5 flex items-center gap-1.5 font-ui text-xs font-medium text-elara-charcoal/80"
           >
-            <Sparkles className="h-3.5 w-3.5 text-elara-gold" aria-hidden="true" />
-            Sanctuary
+            <Sparkles className="h-3.5 w-3.5 text-elara-muted" aria-hidden="true" />
+            Suite type
           </label>
           <select
             id="hero-category"
             name="category"
             value={searchCriteria.preferredCategory}
             onChange={(e) => updateSearchCriteria({ preferredCategory: e.target.value })}
-            className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
+            className="w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/50 px-3.5 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none"
           >
             {ROOM_CATEGORIES.map((category) => (
               <option key={category} value={category}>
@@ -758,8 +758,8 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
         </div>
 
         <div className="sm:col-span-2 lg:col-span-2">
-          <Button type="submit" variant="primary" size="md" className="w-full py-3">
-            Search Rooms
+          <Button type="submit" variant="primary" size="md" className="w-full">
+            Search rooms
           </Button>
         </div>
       </div>

@@ -25,7 +25,7 @@ export function SectionHeader({
       {eyebrow && (
         <p
           className={cn(
-            'font-ui text-xs font-medium tracking-[0.2em] uppercase mb-3',
+            'font-ui text-sm font-medium mb-2.5',
             isDark ? 'text-elara-gold-light' : 'text-elara-gold'
           )}
         >
@@ -34,7 +34,7 @@ export function SectionHeader({
       )}
       <h2
         className={cn(
-          'font-display text-3xl sm:text-4xl lg:text-[2.65rem] font-normal leading-[1.15]',
+          'font-display text-3xl sm:text-4xl lg:text-[2.65rem] font-normal leading-[1.16]',
           isDark ? 'text-elara-ivory' : 'text-elara-dark'
         )}
       >
@@ -43,7 +43,7 @@ export function SectionHeader({
       {description && (
         <p
           className={cn(
-            'mt-4 text-base leading-relaxed',
+            'mt-3.5 text-base leading-relaxed',
             isDark ? 'text-elara-ivory/80' : 'text-elara-muted'
           )}
         >
@@ -55,4 +55,3 @@ export function SectionHeader({
 }
 
 export default SectionHeader;
-
