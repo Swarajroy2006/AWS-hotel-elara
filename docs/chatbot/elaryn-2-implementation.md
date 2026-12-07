@@ -67,8 +67,11 @@ The Lambda intentionally does not create, modify or cancel bookings, initiate pa
 
 ### Lex → Lambda
 
-The Lambda function has a resource-based permission allowing `lexv2.amazonaws.com` to invoke it only from this account and the `Elaryn2Test` alias ARN:
-`arn:aws:lex:us-east-1:971528888670:bot-alias/5WTVMGPODH/FIVJNMT9RP`.
+The Lambda function has resource-based permissions allowing `lexv2.amazonaws.com` to invoke it only from this account and these two aliases:
+- Published test alias `Elaryn2Test`: `arn:aws:lex:us-east-1:971528888670:bot-alias/5WTVMGPODH/FIVJNMT9RP`
+- Draft-only console alias `TestBotAlias`: `arn:aws:lex:us-east-1:971528888670:bot-alias/5WTVMGPODH/TSTALIASID`.
+
+The `TestBotAlias` association is only for testing the editable Draft version in the AWS console. The website must continue using the published `Elaryn2Test` alias ID.
 
 ### Lambda → DynamoDB
 
@@ -112,7 +115,7 @@ Do not put AWS credentials, Razorpay secrets, guest cookies or other server secr
 
 Verified in AWS:
 1. Bot `Elaryn-2-0` is `Available`; alias `Elaryn2Test` is `Available` and points to bot version 8. Versions 6 and 7 remain published and available as rollback targets.
-2. The alias locale setting points to the `HotelElara-Elaryn2-Fulfillment` Lambda ARN.
+2. Both `Elaryn2Test` (published version 8) and `TestBotAlias` (Draft) have their locale setting pointed to the `HotelElara-Elaryn2-Fulfillment` Lambda ARN. Direct Lex Runtime tests against `TestBotAlias` returned Lambda fulfillment for greeting and room discovery.
 3. All 11 custom intents in bot version 8 have active fulfillment code hooks; Lambda invocation is restricted to the test alias.
 4. The Lambda function is active with successful configuration update status; the Lex service has scoped invoke permission.
 5. Direct Lex `RecognizeText` smoke tests on the v8 test alias completed Lambda fulfillment for greeting, room discovery, hotel information, facilities intent, and payment help. The facilities response correctly reports that no published facility entry is currently available.
