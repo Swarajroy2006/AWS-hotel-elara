@@ -12,7 +12,7 @@ async function startApi(context, chatbotService) {
     chatbotService,
   });
   const { baseUrl } = await startTestServer(context, app);
-  return \`\${baseUrl}/api\`;
+  return `${baseUrl}/api`;
 }
 
 function postOptions(body) {
@@ -51,7 +51,7 @@ test('chat endpoint forwards authenticated context to Lex and returns Lambda gre
     });
   });
 
-  const response = await fetch(\`\${baseUrl}/chatbot/messages\`, postOptions({
+  const response = await fetch(`${baseUrl}/chatbot/messages`, postOptions({
     sessionId: 'elaryn-test-session-001',
     message: 'hello',
   }));
@@ -84,7 +84,7 @@ test('chat endpoint returns room cards supplied by Lex Lambda fulfillment', asyn
     }],
   }));
 
-  const response = await fetch(\`\${baseUrl}/chatbot/messages\`, postOptions({
+  const response = await fetch(`${baseUrl}/chatbot/messages`, postOptions({
     sessionId: 'elaryn-room-session-001',
     message: 'show rooms for two',
   }));
@@ -105,7 +105,7 @@ test('guest booking management does not expose account data to unauthenticated u
     turnId: input.turnId,
   }));
 
-  const response = await fetch(\`\${baseUrl}/chatbot/messages\`, postOptions({
+  const response = await fetch(`${baseUrl}/chatbot/messages`, postOptions({
     sessionId: 'elaryn-bookings-session-001',
     message: 'show my bookings',
   }));
@@ -134,7 +134,7 @@ test('chat endpoint ignores stale or uncorrelated Lambda session attributes', as
     },
   }));
 
-  const response = await fetch(\`\${baseUrl}/chatbot/messages\`, postOptions({
+  const response = await fetch(`${baseUrl}/chatbot/messages`, postOptions({
     sessionId: 'elaryn-availability-session-001',
     message: 'check room availability',
   }));
@@ -152,7 +152,7 @@ test('chat endpoint rejects malformed payloads before calling Lex', async (conte
     return {};
   });
 
-  const response = await fetch(\`\${baseUrl}/chatbot/messages\`, postOptions({
+  const response = await fetch(`${baseUrl}/chatbot/messages`, postOptions({
     sessionId: 'x',
     message: ' ',
   }));
