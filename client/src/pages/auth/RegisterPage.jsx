@@ -6,13 +6,13 @@ import {
   EnvelopeIcon,
   EyeIcon,
   EyeSlashIcon,
-  KeyIcon,
   LockSimpleIcon,
   SpinnerGapIcon,
   UserIcon,
 } from '@phosphor-icons/react';
 import { ROUTES } from '../../constants/routes.js';
 import Button from '../../components/common/Button.jsx';
+import OtpCodeInput from '../../components/common/OtpCodeInput.jsx';
 import { focusFirstInvalidField, getDescribedBy } from '../../utils/formAccessibility.js';
 import {
   registerGuest,
@@ -199,35 +199,27 @@ function RegisterPage() {
           <div>
             <label
               htmlFor="reg-code"
-              className="mb-1.5 block font-ui text-xs font-medium leading-4 text-elara-charcoal/80"
+              className="mb-2 block font-ui text-xs font-medium leading-4 text-elara-charcoal/80"
             >
               Verification code
             </label>
-            <div className="relative">
-              <KeyIcon
-                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-elara-muted"
-                aria-hidden="true"
-              />
-              <input
-                id="reg-code"
-                name="code"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                spellCheck={false}
-                placeholder="Enter verification code"
-                value={code}
-                onChange={(event) => {
-                  setCode(event.target.value);
-                  setErrors((prev) => ({ ...prev, code: undefined }));
-                }}
-                aria-invalid={Boolean(errors.code)}
-                aria-describedby={errors.code ? 'reg-code-error' : undefined}
-                className={`${inputBaseClass} pl-10 font-medium tracking-[0.16em]`}
-                required
-              />
-            </div>
+            <OtpCodeInput
+              id="reg-code"
+              name="code"
+              label="Verification code"
+              value={code}
+              onChange={(nextCode) => {
+                setCode(nextCode);
+                setErrors((prev) => ({ ...prev, code: undefined }));
+              }}
+              disabled={submitting}
+              required
+              autoFocus
+              invalid={Boolean(errors.code)}
+              describedBy={errors.code ? 'reg-code-error' : undefined}
+            />
             {errors.code && (
-              <p id="reg-code-error" className="mt-1 text-xs text-red-700">{errors.code}</p>
+              <p id="reg-code-error" className="mt-1.5 text-xs text-red-700">{errors.code}</p>
             )}
           </div>
 

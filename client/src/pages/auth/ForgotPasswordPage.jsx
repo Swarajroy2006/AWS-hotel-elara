@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { EyeIcon, EyeSlashIcon } from '@phosphor-icons/react';
 import { ROUTES } from '../../constants/routes.js';
 import Button from '../../components/common/Button.jsx';
+import OtpCodeInput from '../../components/common/OtpCodeInput.jsx';
 import { requestPasswordReset, resetPassword } from '../../services/api/authService.js';
 import { focusFirstInvalidField } from '../../utils/formAccessibility.js';
 
@@ -152,27 +153,26 @@ function ForgotPasswordPage() {
               {resendCountdown > 0 ? `Resend code in ${resendCountdown}s` : 'Resend recovery code'}
             </button>
             <div>
-              <label htmlFor="reset-code" className="mb-1.5 block font-ui text-xs font-medium text-elara-charcoal/80">
+              <label htmlFor="reset-code" className="mb-2 block font-ui text-xs font-medium text-elara-charcoal/80">
                 Verification code
               </label>
-              <input
+              <OtpCodeInput
                 id="reset-code"
                 name="code"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                spellCheck={false}
+                label="Verification code"
                 value={code}
-                onChange={(event) => {
-                  setCode(event.target.value);
+                onChange={(nextCode) => {
+                  setCode(nextCode);
                   setErrors((prev) => ({ ...prev, 'reset-code': undefined }));
                 }}
-                aria-invalid={Boolean(errors['reset-code'])}
-                aria-describedby={errors['reset-code'] ? 'reset-code-error' : undefined}
-                className="w-full rounded-lg border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:outline-none"
+                disabled={submitting}
                 required
+                autoFocus
+                invalid={Boolean(errors['reset-code'])}
+                describedBy={errors['reset-code'] ? 'reset-code-error' : undefined}
               />
               {errors['reset-code'] && (
-                <p id="reset-code-error" className="mt-1 text-xs text-red-700">
+                <p id="reset-code-error" className="mt-1.5 text-xs text-red-700">
                   {errors['reset-code']}
                 </p>
               )}

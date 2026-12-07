@@ -74,6 +74,46 @@
   textarea {
     max-width: 100%;
   }
+
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: rgba(22, 53, 44, 0.34) var(--elara-ivory);
+    }
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  html::-webkit-scrollbar-track,
+  html::-webkit-scrollbar-corner {
+    background: var(--elara-ivory);
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: rgba(22, 53, 44, 0.28);
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(22, 53, 44, 0.52);
+  }
+
+  ::-webkit-scrollbar-thumb:active {
+    background-color: var(--elara-forest);
+  }
+
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
 }
 
 @layer components {

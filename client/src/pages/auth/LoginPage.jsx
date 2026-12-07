@@ -15,6 +15,7 @@ import {
 import { ROUTES } from '../../constants/routes.js';
 import Button from '../../components/common/Button.jsx';
 import LoadingScreen from '../../components/common/LoadingScreen.jsx';
+import OtpCodeInput from '../../components/common/OtpCodeInput.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { focusFirstInvalidField } from '../../utils/formAccessibility.js';
 import {
@@ -517,32 +518,24 @@ function LoginPage({ adminMode = false }) {
               <span>{otpMessage}</span>
             </div>
             <div>
-              <label htmlFor="login-otp-code" className="block font-ui text-xs font-medium text-elara-charcoal/80">
+              <label htmlFor="login-otp-code" className="mb-2 block font-ui text-xs font-medium text-elara-charcoal/80">
                 Verification code
               </label>
-              <div className="relative mt-1.5">
-                <KeyIcon
-                  className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-elara-muted"
-                  aria-hidden="true"
-                />
-                <input
-                  id="login-otp-code"
-                  name="one-time-code"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  spellCheck={false}
-                  placeholder="Enter verification code"
-                  value={otpCode}
-                  onChange={(event) => {
-                    setOtpCode(event.target.value);
-                    setErrors((prev) => ({ ...prev, otpCode: undefined }));
-                  }}
-                  aria-invalid={Boolean(errors.otpCode)}
-                  aria-describedby={errors.otpCode ? 'login-otp-code-error' : undefined}
-                  className="w-full rounded-lg border border-elara-forest/20 bg-white py-2.5 pl-10 pr-3.5 text-sm font-medium tracking-[0.16em] text-elara-dark transition-colors focus:border-elara-forest focus:outline-none focus:ring-2 focus:ring-elara-forest/10"
-                  required
-                />
-              </div>
+              <OtpCodeInput
+                id="login-otp-code"
+                name="one-time-code"
+                label="Verification code"
+                value={otpCode}
+                onChange={(nextCode) => {
+                  setOtpCode(nextCode);
+                  setErrors((prev) => ({ ...prev, otpCode: undefined }));
+                }}
+                disabled={submitting}
+                required
+                autoFocus
+                invalid={Boolean(errors.otpCode)}
+                describedBy={errors.otpCode ? 'login-otp-code-error' : undefined}
+              />
               {errors.otpCode && (
                 <p id="login-otp-code-error" className="mt-1.5 text-xs text-red-700">
                   {errors.otpCode}
@@ -630,16 +623,13 @@ function LoginPage({ adminMode = false }) {
           <label htmlFor="login-verification-code" className="block font-ui text-xs font-medium text-elara-charcoal/80">
             Verification code
           </label>
-          <input
+          <OtpCodeInput
             id="login-verification-code"
             name="verification-code"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            spellCheck={false}
-            placeholder="Enter verification code"
+            label="Verification code"
             value={verificationCode}
-            onChange={(event) => setVerificationCode(event.target.value)}
-            className="w-full rounded-lg border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark focus:border-elara-forest focus:outline-none"
+            onChange={setVerificationCode}
+            disabled={verificationSubmitting}
             required
           />
           <Button type="submit" variant="primary" size="lg" className="w-full" disabled={verificationSubmitting}>

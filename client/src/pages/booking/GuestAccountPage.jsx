@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import Button from '../../components/common/Button.jsx';
+import OtpCodeInput from '../../components/common/OtpCodeInput.jsx';
 import LoadingSkeleton from '../../components/admin/LoadingSkeleton.jsx';
 import ConfirmActionDialog from '../../components/admin/ConfirmActionDialog.jsx';
 import { ROUTES } from '../../constants/routes.js';
@@ -683,19 +684,19 @@ function GuestAccountPage() {
               {pendingContact === 'email' && (
                 <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
                   <div>
-                    <label htmlFor="profile-email-code" className="block font-ui text-xs font-medium text-elara-charcoal/80">
+                    <label htmlFor="profile-email-code" className="mb-1.5 block font-ui text-xs font-medium text-elara-charcoal/80">
                       Email verification code
                     </label>
-                    <input
+                    <OtpCodeInput
                       id="profile-email-code"
                       name="emailCode"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      spellCheck={false}
+                      label="Email verification code"
                       value={emailCode}
-                      onChange={(event) => setEmailCode(event.target.value)}
-                      className="mt-1.5 w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/40 px-3 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none"
+                      onChange={setEmailCode}
+                      disabled={verifyingContact}
                       required
+                      autoFocus
+                      boxClassName="h-11"
                     />
                   </div>
                   <Button type="button" variant="outline" size="sm" className="self-end" onClick={(event) => verifyContactCode(event, 'email')} disabled={verifyingContact}>
@@ -734,19 +735,19 @@ function GuestAccountPage() {
               {pendingContact === 'phone' && (
                 <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
                   <div>
-                    <label htmlFor="profile-phone-code" className="block font-ui text-xs font-medium text-elara-charcoal/80">
+                    <label htmlFor="profile-phone-code" className="mb-1.5 block font-ui text-xs font-medium text-elara-charcoal/80">
                       Mobile verification code
                     </label>
-                    <input
+                    <OtpCodeInput
                       id="profile-phone-code"
                       name="phoneCode"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      spellCheck={false}
+                      label="Mobile verification code"
                       value={phoneCode}
-                      onChange={(event) => setPhoneCode(event.target.value)}
-                      className="mt-1.5 w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/40 px-3 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none"
+                      onChange={setPhoneCode}
+                      disabled={verifyingContact}
                       required
+                      autoFocus
+                      boxClassName="h-11"
                     />
                   </div>
                   <Button type="button" variant="outline" size="sm" className="self-end" onClick={(event) => verifyContactCode(event, 'phone')} disabled={verifyingContact}>
