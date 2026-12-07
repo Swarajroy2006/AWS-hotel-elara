@@ -1,7 +1,9 @@
 import { listBookings, listRooms } from '../../services/hotel-service.js';
+import { quoteBooking } from '../../services/booking-payment-service.js';
 import { getPublicFacilities } from '../../services/content-service.js';
 import { roomListQuerySchema } from '../../validators/schemas.js';
 import { getNights } from '../../utils/dates.js';
+import { AppError } from '../../utils/app-error.js';
 import { HOTEL_PROFILE } from '../config/hotel-profile.js';
 
 function slotValue(slots, name) {
@@ -18,7 +20,7 @@ function formatInr(value) {
   return `₹${amount.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 }
 
-function roomCard(room) {
+function roomCard(room, quote = null) {
   return {
     roomId: room.roomId,
     name: room.name,
@@ -28,6 +30,14 @@ function roomCard(room) {
     currency: room.currency || 'INR',
     maxOccupancy: room.maxOccupancy,
     priceLabel: `${formatInr(room.pricePerNight)} per night`,
+    ...(quote ? {
+      nightCount: quote.nightCount,
+      totalAmount: quote.pricing.totalAmount,
+      totalLabel: formatInr(quote.pricing.totalAmount),
+      taxAmount: quote.pricing.taxAmount,
+      serviceFeeAmount: quote.pricing.serviceFeeAmount,
+      cancellationSummary: quote.cancellationPolicy.summary,
+    } : {}),
   };
 }
 
@@ -58,6 +68,22 @@ function getLexMessage(lexResponse) {
     .join('\n');
 }
 
+function validateNumericSlots({ guests, maxPrice }) {
+  if (guests !== null) {
+    const parsed = Number(guests);
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 12) {
+      return 'Please enter a guest count between 1 and 12.';
+    }
+  }
+  if (maxPrice !== null) {
+    const parsed = Number(maxPrice);
+    if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 200000) {
+      return 'Please enter a nightly budget greater than ₹0 and no more than ₹2,00,000.';
+    }
+  }
+  return null;
+}
+
 async function findRooms(repository, slots) {
   const checkIn = slotValue(slots, 'CheckInDate');
   const checkOut = slotValue(slots, 'CheckOutDate');
@@ -66,25 +92,75 @@ async function findRooms(repository, slots) {
   const bedType = slotValue(slots, 'BedType');
   const maxPrice = slotValue(slots, 'MaxBudget');
 
+  const numericError = validateNumericSlots({ guests, maxPrice });
+  if (numericError) return { rooms: [], message: numericError };
+
+  if (Boolean(checkIn) !== Boolean(checkOut)) {
+    return {
+      rooms: [],
+      message: 'Please provide both your check-in and check-out dates so I can check availability.',
+    };
+  }
+
+  if (checkIn && checkOut) {
+    try {
+      getNights(checkIn, checkOut);
+    } catch (error) {
+      if (error instanceof AppError) {
+        return { rooms: [], message: error.message };
+      }
+      throw error;
+    }
+  }
+
   const filters = {};
   if (category) filters.category = category;
   if (bedType) filters.bedType = bedType;
   if (guests) filters.guests = Number(guests);
   if (maxPrice) filters.maxPrice = Number(maxPrice);
-  if (checkIn || checkOut) {
-    if (!checkIn || !checkOut) {
-      return {
-        rooms: [],
-        message: 'Please provide both your check-in and check-out dates so I can check availability.',
-      };
-    }
-    filters.checkIn = checkIn;
-    filters.checkOut = checkOut;
-    getNights(checkIn, checkOut);
+  const validated = roomListQuerySchema.safeParse(filters);
+  if (!validated.success) {
+    return { rooms: [], message: 'Please check your room preferences and try again.' };
   }
-  const validated = roomListQuerySchema.parse(filters);
-  const rooms = await listRooms(repository, { ...validated, sortBy: 'price-asc' });
-  return { rooms: rooms.slice(0, 5).map(roomCard), checkIn, checkOut };
+
+  const candidates = await listRooms(repository, { ...validated.data, sortBy: 'price-asc' });
+  if (!checkIn || !checkOut) {
+    return { rooms: candidates.slice(0, 5).map((room) => roomCard(room)), checkIn, checkOut };
+  }
+
+  // The quote service checks both active reservations and non-expired holds.
+  // The public room-list date filter only removes active reservations.
+  const evaluated = await Promise.all(candidates.map(async (room) => {
+    try {
+      const quote = await quoteBooking(repository, {
+        roomId: room.roomId,
+        checkIn,
+        checkOut,
+        guests: Number(guests || 1),
+      });
+      return quote.available ? { room, quote } : null;
+    } catch (error) {
+      if (error instanceof AppError && ['INVALID_GUEST_COUNT', 'ROOM_NOT_FOUND'].includes(error.code)) {
+        return null;
+      }
+      if (error instanceof AppError && ['INVALID_DATES', 'CHECK_IN_NOT_FUTURE', 'INVALID_DATE_RANGE', 'STAY_TOO_LONG'].includes(error.code)) {
+        return { error };
+      }
+      throw error;
+    }
+  }));
+
+  const dateError = evaluated.find((item) => item?.error)?.error;
+  if (dateError) return { rooms: [], message: dateError.message };
+
+  return {
+    rooms: evaluated
+      .filter(Boolean)
+      .slice(0, 5)
+      .map(({ room, quote }) => roomCard(room, quote)),
+    checkIn,
+    checkOut,
+  };
 }
 
 async function roomSearchReply(repository, slots, intent, isReservation = false) {
@@ -93,7 +169,7 @@ async function roomSearchReply(repository, slots, intent, isReservation = false)
   if (!result.rooms.length) {
     return response(
       result.checkIn
-        ? 'I could not find an active room matching those dates and preferences. Try different dates or a different room category.'
+        ? 'I could not find an available active room matching those dates and preferences. Try different dates or another room category.'
         : 'I could not find an active room matching those preferences. Try another category, bed type, guest count, or nightly budget.',
       intent,
       { rooms: [] }
@@ -101,11 +177,11 @@ async function roomSearchReply(repository, slots, intent, isReservation = false)
   }
 
   const intro = result.checkIn
-    ? `I found ${result.rooms.length} matching room option(s) for ${result.checkIn} to ${result.checkOut}.`
+    ? `I found ${result.rooms.length} room option(s) available for ${result.checkIn} to ${result.checkOut}. Each card shows the current quote for that room.`
     : 'Here are matching active rooms from the current Hotel Elara inventory. Availability is date-specific, so share your dates for a confirmed availability check.';
   const suffix = isReservation
-    ? ' Select a room to continue on the Hotel Elara website. Sign in there, review the server-calculated quote, and confirm before a reservation is created.'
-    : ' Prices shown are the stored INR nightly rates. Final totals, taxes, fees, discounts, and availability are calculated by the booking API.';
+    ? ' Select a room to continue on the Hotel Elara website. Sign in there, review the quote again, and confirm before a reservation is created.'
+    : ' Final totals can change until confirmed and are recalculated by the booking API at checkout.';
   return response(`${intro} ${suffix}`, intent, { rooms: result.rooms });
 }
 
@@ -125,7 +201,7 @@ export async function fulfillChatIntent({ repository, user, lexResponse, payment
       return response(
         `Welcome to ${HOTEL_PROFILE.name}. I can help you explore rooms, check availability, compare rates, and find hotel information. What would you like to do?`,
         intentName,
-        { authenticated, suggestions: ['Show rooms', 'Check availability', 'Room prices', 'Hotel facilities'] }
+        { authenticated, suggestions: ['Show me rooms', 'Check room availability', 'Room prices', 'Hotel facilities'] }
       );
 
     case 'RoomDiscoveryIntent':
@@ -164,7 +240,7 @@ export async function fulfillChatIntent({ repository, user, lexResponse, payment
       }
       const bookings = await listBookings(repository, { userId: user.userId });
       return response(
-        'I will not cancel a reservation from a single chat message. Choose your booking in Guest Account and confirm the cancellation there; the booking service will enforce the 48-hour policy and any applicable first-night fee.',
+        'I will not cancel a reservation from a chat message. Choose your booking in Guest Account and confirm the cancellation there; the booking service will enforce the current cancellation policy.',
         intentName,
         { authenticated, bookings: bookings.slice(0, 10).map(bookingCard) }
       );
@@ -184,12 +260,12 @@ export async function fulfillChatIntent({ repository, user, lexResponse, payment
           { authenticated }
         );
       }
+      // Only use the CMS name and summary here. Development seed hours are not verified live operating hours.
       const items = matches.slice(0, 8).map((item) => ({
         name: item.name,
         summary: item.summary,
-        hours: item.hours,
       }));
-      const details = items.map((item) => `${item.name}: ${item.summary}${item.hours ? ` Hours: ${item.hours}` : ''}`).join('\n');
+      const details = items.map((item) => `${item.name}: ${item.summary}`).join('\n');
       return response(details, intentName, { authenticated, facilities: items });
     }
 
@@ -232,7 +308,7 @@ export async function fulfillChatIntent({ repository, user, lexResponse, payment
       return response(
         'I can help with rooms, availability, nightly rates, reservations, guest bookings, facilities, and hotel information. Please tell me what you need.',
         intentName,
-        { authenticated, suggestions: ['Show rooms', 'Check availability', 'Manage my booking', 'Contact the concierge'] }
+        { authenticated, suggestions: ['Show me rooms', 'Check room availability', 'Manage my booking', 'Contact the concierge'] }
       );
   }
 }
