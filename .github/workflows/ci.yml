@@ -41,3 +41,7 @@ jobs:
       - name: Lint client and server
         if: always() && steps.install.outcome == 'success'
         run: npm run lint
+
+      - name: Validate Lex Lambda Python handler
+        if: always() && steps.install.outcome == 'success'
+        run: python -m py_compile server/lambda/chatbot-fulfillment/index.py
