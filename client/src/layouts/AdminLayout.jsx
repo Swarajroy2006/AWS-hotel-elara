@@ -219,7 +219,9 @@ function AdminLayout({ children }) {
             </button>
             <div>
               <p className="font-ui text-xs font-medium text-elara-gold">Hotel operations</p>
-              <h1 className="font-display text-xl text-elara-dark">Management console</h1>
+              <h1 className="font-display text-base leading-tight text-elara-dark sm:text-xl">
+                Management console
+              </h1>
             </div>
           </div>
           <div className="flex items-center gap-4">
@@ -228,9 +230,10 @@ function AdminLayout({ children }) {
             </span>
             <Link
               to={ROUTES.HOME}
-              className="inline-flex items-center gap-1.5 rounded-lg border elara-hairline bg-white px-3 py-1.5 font-ui text-xs font-medium text-elara-forest transition-colors hover:border-elara-forest/30 hover:bg-elara-ivory"
+              aria-label="Exit console"
+              className="inline-flex items-center gap-1.5 rounded-lg border elara-hairline bg-white px-2 py-1.5 font-ui text-xs font-medium text-elara-forest transition-colors hover:border-elara-forest/30 hover:bg-elara-ivory sm:px-3"
             >
-              <span>Exit console</span>
+              <span className="hidden sm:inline">Exit console</span>
               <ArrowUpRightIcon className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           </div>

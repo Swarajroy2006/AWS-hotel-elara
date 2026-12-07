@@ -16,7 +16,7 @@ The CloudFormation template defines one on-demand table (`hotel-elara-main`) wit
 | Entity | Keys | Index keys | Important attributes |
 |---|---|---|---|
 | Room | `PK=ROOM#<roomId>`, `SK=META` | `GSI1PK=ROOMS`, `GSI1SK=ACTIVE#<roomId>` or `ARCHIVED#<roomId>` | room fields, status, timestamps, S3 image keys/metadata (asset ID, category, MIME type, size, visibility, uploader, timestamps, optional ETag) |
-| Booking | `PK=BOOKING#<bookingId>`, `SK=META` | `GSI1PK=USER#<userId>`, `GSI1SK=<createdAt>#<bookingId>`; `GSI2PK=BOOKINGS`, `GSI2SK=<createdAt>#<bookingId>`; optional `GSI3PK=PAYMENT_ORDER#<orderId>`, `GSI3SK=BOOKING#<bookingId>` | guest/rooms snapshot (`rooms[]` + legacy `roomId`/`roomName` mirrors), dates, adults/children/guestCount, server-calculated `pricing` (subtotal, promo discount, GST, service fee, total), `promo`, `cancellationPolicy`, `timeline[]`, `invoiceId`, email statuses, booking status, payment status, amount in paise, demo payment attempt ID, optional Razorpay order/payment IDs, hold expiry |
+| Booking | `PK=BOOKING#<bookingId>`, `SK=META` | `GSI1PK=USER#<userId>`, `GSI1SK=<createdAt>#<bookingId>`; `GSI2PK=BOOKINGS`, `GSI2SK=<createdAt>#<bookingId>`; optional `GSI3PK=PAYMENT_ORDER#<orderId>`, `GSI3SK=BOOKING#<bookingId>` | guest/rooms snapshot (`rooms[]` + legacy `roomId`/`roomName` mirrors), dates, adults/children/guestCount, server-calculated `pricing` (subtotal, promo discount, GST, service fee, total), `promo`, `cancellationPolicy`, `timeline[]`, `invoiceId`, email statuses, booking status, payment status, amount in paise, demo payment attempt ID, optional Razorpay order/payment/transaction IDs, hold expiry |
 | Payment-order lookup | `PK=PAYMENT_ORDER#<orderId>`, `SK=BOOKING#<bookingId>` | `GSI3PK=PAYMENT_ORDER#<orderId>`, `GSI3SK=BOOKING#<bookingId>` | bookingId, prior orderId, 90-day TTL; retained when a failed order is retried |
 | Room-night reservation | `PK=ROOM#<roomId>`, `SK=NIGHT#YYYY-MM-DD` | none | bookingId, `status=HELD`, `ACTIVE`, or `RELEASED`; hold expiry epoch while held |
 | Razorpay webhook event | `PK=RAZORPAY_EVENT#<eventId>`, `SK=META` | none | event type, booking/order/payment references, processed time, 90-day TTL |
@@ -70,6 +70,8 @@ CONFIRMED -> COMPLETED  (after check-out; admin only)
 ```
 
 Payment status is stored separately: `CREATED`, `FAILED`, `CAPTURED`, or `EXPIRED`. New orders use Razorpay Payments Test Mode only, and the browser receives only the public `rzp_test_` key ID. Room prices used for display and checkout must already be explicitly stored in INR; a missing or non-INR currency is rejected rather than converted at a guessed exchange rate. Existing room records with another currency must be repriced and updated deliberately before checkout. Missing credentials fail checkout; they never bypass payment or create a confirmed booking. No live-payment, settlement, or real-money flow is implemented. Historical bookings retain their stored status and currency.
+
+The booking item stores the provider payment ID in both `razorpayPaymentId` and `razorpayTransactionId`; the latter is the transaction identifier shown to guests and administrators. To backfill older records that have `razorpayPaymentId` but lack `razorpayTransactionId`, run `node server/scripts/backfill-razorpay-transaction-ids.js` for a dry run, then add `--apply` to write the missing attribute. The update is conditional and never overwrites an existing transaction ID.
 
 ## Existing-account migration
 

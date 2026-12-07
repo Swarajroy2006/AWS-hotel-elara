@@ -123,6 +123,8 @@ test('payment confirmation atomically activates held nights only while the hold 
   assert.equal(transaction.length, 3);
   assert.equal(transaction[0].Update.ExpressionAttributeValues[':pending'], 'PENDING_PAYMENT');
   assert.match(transaction[0].Update.ConditionExpression, /holdExpiresAtEpoch > :nowEpoch/);
+  assert.match(transaction[0].Update.UpdateExpression, /razorpayTransactionId = :paymentId/);
+  assert.equal(transaction[0].Update.ExpressionAttributeValues[':paymentId'], 'pay_test_1');
   assert.equal(transaction[1].Update.ExpressionAttributeValues[':held'], 'HELD');
   assert.match(transaction[1].Update.ConditionExpression, /bookingId = :bookingId/);
   assert.equal(result.transitioned, true);
