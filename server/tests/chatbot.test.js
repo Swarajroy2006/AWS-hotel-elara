@@ -12,7 +12,7 @@ async function startApi(context, chatbotService) {
     chatbotService,
   });
   const { baseUrl } = await startTestServer(context, app);
-  return `${baseUrl}/api`;
+  return \`\${baseUrl}/api\`;
 }
 
 function postOptions(body) {
@@ -26,20 +26,32 @@ function postOptions(body) {
   };
 }
 
-test('chat endpoint sends user text to Lex and returns the concierge greeting', async (context) => {
+function lexFulfillment(intentName, payload, message = payload.message) {
+  return {
+    messages: [{ content: message }],
+    sessionState: {
+      intent: { name: intentName, state: 'Fulfilled', slots: {} },
+      dialogAction: { type: 'Close' },
+      sessionAttributes: {
+        elarynResponse: JSON.stringify(payload),
+      },
+    },
+  };
+}
+
+test('chat endpoint forwards authenticated context to Lex and returns Lambda greeting data', async (context) => {
   const calls = [];
   const baseUrl = await startApi(context, async (input) => {
     calls.push(input);
-    return {
-      messages: [{ content: "I'll handle that securely through Hotel Elara's concierge service." }],
-      sessionState: {
-        intent: { name: 'GreetingIntent', slots: {} },
-        dialogAction: { type: 'Close' },
-      },
-    };
+    return lexFulfillment('GreetingIntent', {
+      message: 'Welcome to Hotel Elara.',
+      authenticated: false,
+      turnId: input.turnId,
+      suggestions: ['Show me rooms', 'Check room availability'],
+    });
   });
 
-  const response = await fetch(`${baseUrl}/chatbot/messages`, postOptions({
+  const response = await fetch(\`\${baseUrl}/chatbot/messages\`, postOptions({
     sessionId: 'elaryn-test-session-001',
     message: 'hello',
   }));
@@ -49,29 +61,30 @@ test('chat endpoint sends user text to Lex and returns the concierge greeting', 
   assert.equal(body.success, true);
   assert.equal(body.intent, 'GreetingIntent');
   assert.match(body.message, /Welcome to Hotel Elara/);
-  assert.deepEqual(calls, [{
-    sessionId: 'elaryn-test-session-001',
-    text: 'hello',
-  }]);
+  assert.deepEqual(body.suggestions, ['Show me rooms', 'Check room availability']);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].sessionId, 'elaryn-test-session-001');
+  assert.equal(calls[0].text, 'hello');
+  assert.equal(calls[0].isAuthenticated, false);
+  assert.match(calls[0].turnId, /^[0-9a-f-]{36}$/);
 });
 
-test('chat endpoint searches active repository rooms using Lex slots', async (context) => {
-  const baseUrl = await startApi(context, async () => ({
-    messages: [],
-    sessionState: {
-      intent: {
-        name: 'RoomDiscoveryIntent',
-        slots: {
-          NumberOfGuests: {
-            value: { interpretedValue: '2' },
-          },
-        },
-      },
-      dialogAction: { type: 'Close' },
-    },
+test('chat endpoint returns room cards supplied by Lex Lambda fulfillment', async (context) => {
+  const baseUrl = await startApi(context, async (input) => lexFulfillment('RoomDiscoveryIntent', {
+    message: 'Here are matching active rooms.',
+    authenticated: false,
+    turnId: input.turnId,
+    rooms: [{
+      roomId: 'demo-room-101',
+      name: 'Courtyard Regular King',
+      category: 'Regular',
+      bedType: 'King Bed',
+      maxOccupancy: 2,
+      priceLabel: '₹8,500 per night',
+    }],
   }));
 
-  const response = await fetch(`${baseUrl}/chatbot/messages`, postOptions({
+  const response = await fetch(\`\${baseUrl}/chatbot/messages\`, postOptions({
     sessionId: 'elaryn-room-session-001',
     message: 'show rooms for two',
   }));
@@ -79,22 +92,20 @@ test('chat endpoint searches active repository rooms using Lex slots', async (co
 
   assert.equal(response.status, 200);
   assert.equal(body.success, true);
-  assert.ok(Array.isArray(body.rooms));
-  assert.ok(body.rooms.length > 0);
-  assert.ok(body.rooms.every((room) => room.maxOccupancy >= 2));
-  assert.match(body.message, /active rooms/i);
+  assert.equal(body.rooms.length, 1);
+  assert.equal(body.rooms[0].roomId, 'demo-room-101');
+  assert.match(body.message, /matching active rooms/i);
 });
 
-test('guest booking management never returns account data without authentication', async (context) => {
-  const baseUrl = await startApi(context, async () => ({
-    messages: [],
-    sessionState: {
-      intent: { name: 'BookingManagementIntent', slots: {} },
-      dialogAction: { type: 'Close' },
-    },
+test('guest booking management does not expose account data to unauthenticated users', async (context) => {
+  const baseUrl = await startApi(context, async (input) => lexFulfillment('BookingManagementIntent', {
+    message: 'Please sign in to your Hotel Elara guest account first.',
+    authenticated: false,
+    requiresLogin: true,
+    turnId: input.turnId,
   }));
 
-  const response = await fetch(`${baseUrl}/chatbot/messages`, postOptions({
+  const response = await fetch(\`\${baseUrl}/chatbot/messages\`, postOptions({
     sessionId: 'elaryn-bookings-session-001',
     message: 'show my bookings',
   }));
@@ -107,6 +118,33 @@ test('guest booking management never returns account data without authentication
   assert.equal(body.bookings, undefined);
 });
 
+test('chat endpoint ignores stale or uncorrelated Lambda session attributes', async (context) => {
+  const baseUrl = await startApi(context, async () => ({
+    messages: [{ content: 'Please provide your check-in date.' }],
+    sessionState: {
+      intent: { name: 'RoomAvailabilityIntent', state: 'InProgress', slots: {} },
+      dialogAction: { type: 'ElicitSlot' },
+      sessionAttributes: {
+        elarynResponse: JSON.stringify({
+          message: 'A stale booking result must not be returned.',
+          turnId: 'previous-turn',
+          rooms: [{ roomId: 'stale-room' }],
+        }),
+      },
+    },
+  }));
+
+  const response = await fetch(\`\${baseUrl}/chatbot/messages\`, postOptions({
+    sessionId: 'elaryn-availability-session-001',
+    message: 'check room availability',
+  }));
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.match(body.message, /check-in date/i);
+  assert.equal(body.rooms, undefined);
+});
+
 test('chat endpoint rejects malformed payloads before calling Lex', async (context) => {
   let calls = 0;
   const baseUrl = await startApi(context, async () => {
@@ -114,7 +152,7 @@ test('chat endpoint rejects malformed payloads before calling Lex', async (conte
     return {};
   });
 
-  const response = await fetch(`${baseUrl}/chatbot/messages`, postOptions({
+  const response = await fetch(\`\${baseUrl}/chatbot/messages\`, postOptions({
     sessionId: 'x',
     message: ' ',
   }));
