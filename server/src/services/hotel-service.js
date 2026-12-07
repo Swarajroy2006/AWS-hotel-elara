@@ -7,8 +7,12 @@ import {
   getPublicAssetUrl,
   getRoomImageUrl,
   publicAssetCategoryForFilename,
-  uploadRoomImage,
 } from './s3-service.js';
+import {
+  assertRoomImageCloudinaryConfigured,
+  deleteRoomImageFromCloudinary,
+  uploadRoomImageToCloudinary,
+} from './cloudinary-service.js';
 import { environment } from '../config/environment.js';
 import { normalizeRoomPrice } from '../utils/currency.js';
 import {
@@ -77,10 +81,10 @@ async function presentLegacyRoomImage(imageUrl) {
 async function presentRoom(room, { admin = false } = {}) {
   const pricedRoom = normalizeRoomPrice(room);
   const cloudImages = await Promise.all(
-    (pricedRoom.images || []).map(async (image) => ({
-      ...image,
-      url: await getRoomImageUrl(image),
-    }))
+    (pricedRoom.images || []).map(async (image) => {
+      if (image.provider === 'cloudinary') return image;
+      return { ...image, url: await getRoomImageUrl(image) };
+    })
   );
   const [mainImage, legacyGallery] = await Promise.all([
     presentLegacyRoomImage(pricedRoom.mainImage),
@@ -217,15 +221,28 @@ export async function setRoomStatus(repository, roomId, status) {
   );
 }
 
-export async function addRoomImage(repository, roomId, file, uploadedBy) {
+export async function addRoomImage(
+  repository,
+  roomId,
+  file,
+  uploadedBy,
+  {
+    uploadImage = uploadRoomImageToCloudinary,
+    deleteCloudinaryImage = deleteRoomImageFromCloudinary,
+  } = {}
+) {
   const room = await repository.getRoom(roomId);
   if (!room || room.status !== 'ACTIVE') throw new AppError(404, 'Active room not found.', 'ROOM_NOT_FOUND');
-  const image = await uploadRoomImage(roomId, file, uploadedBy);
+  const image = await uploadImage(roomId, file, uploadedBy);
   try {
     return presentRoom(await repository.addRoomImage(roomId, image), { admin: true });
   } catch (metadataError) {
     try {
-      await deleteRoomImage(image.key);
+      if (image.provider === 'cloudinary') {
+        await deleteCloudinaryImage(image.publicId || image.key, roomId);
+      } else {
+        await deleteRoomImage(image.key);
+      }
     } catch (cleanupError) {
       logger.error('asset.upload_metadata_and_cleanup_failed', {
         key: image.key,
@@ -242,14 +259,26 @@ export async function addRoomImage(repository, roomId, file, uploadedBy) {
   }
 }
 
-export async function removeRoomImage(repository, roomId, key) {
+export async function removeRoomImage(
+  repository,
+  roomId,
+  key,
+  {
+    assertCloudinaryConfigured = assertRoomImageCloudinaryConfigured,
+    deleteCloudinaryImage = deleteRoomImageFromCloudinary,
+  } = {}
+) {
   const room = await repository.getRoom(roomId);
   if (!room) throw new AppError(404, 'Room not found.', 'ROOM_NOT_FOUND');
   const image = (room.images || []).find((item) => item.key === key);
   if (!image) {
     throw new AppError(404, 'Room image not found.', 'ROOM_IMAGE_NOT_FOUND');
   }
-  assertS3Configured();
+  if (image.provider === 'cloudinary') {
+    assertCloudinaryConfigured();
+  } else {
+    assertS3Configured();
+  }
   const references = (await repository.listRooms())
     .flatMap((listedRoom) => listedRoom.images || [])
     .filter((listedImage) => listedImage.key === key);
@@ -258,7 +287,11 @@ export async function removeRoomImage(repository, roomId, key) {
   }
   await repository.removeRoomImage(roomId, key);
   try {
-    await deleteRoomImage(key);
+    if (image.provider === 'cloudinary') {
+      await deleteCloudinaryImage(image.publicId || image.key, roomId);
+    } else {
+      await deleteRoomImage(key);
+    }
   } catch (error) {
     logger.error('asset.delete_failed_after_metadata_removal', {
       key,

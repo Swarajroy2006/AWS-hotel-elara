@@ -81,7 +81,8 @@ function RoomDetailsPage() {
     );
   }
 
-  const galleryImages = room.gallery?.length ? room.gallery : [room.mainImage];
+  const roomGallery = Array.isArray(room.gallery) ? room.gallery.filter(Boolean) : [];
+  const galleryImages = roomGallery.length ? roomGallery : room.mainImage ? [room.mainImage] : [];
   const currentImage = galleryImages[activeImageIndex] || room.mainImage;
 
   const specs = [
@@ -114,22 +115,31 @@ function RoomDetailsPage() {
         {/* Photography-first Gallery */}
         <section aria-label="Room photography">
           <div className="relative overflow-hidden rounded-2xl border elara-hairline bg-elara-cream shadow-card aspect-[16/10] lg:aspect-[21/10]">
-            <AssetImage
-              src={currentImage}
-              alt={`${room.name} — view ${activeImageIndex + 1}`}
-              loading="eager"
-              fetchPriority="high"
-              className="h-full w-full object-cover"
-            />
-            <button
-              type="button"
-              onClick={() => setLightboxIndex(activeImageIndex)}
-              aria-label="Expand room photograph"
-              className="absolute bottom-4 right-4 inline-flex items-center gap-2 rounded-lg bg-elara-dark/85 px-4 py-2 font-ui text-xs font-medium text-elara-ivory backdrop-blur-sm transition hover:bg-elara-dark"
-            >
-              <CornersOutIcon className="h-3.5 w-3.5 text-elara-gold-light" aria-hidden="true" />
-              View full gallery
-            </button>
+            {currentImage ? (
+              <AssetImage
+                src={currentImage}
+                alt={`${room.name} — view ${activeImageIndex + 1}`}
+                fallbackSrc={null}
+                loading="eager"
+                fetchPriority="high"
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <div className="flex h-full items-center justify-center px-6 text-center text-sm text-elara-muted">
+                Room photography is not available yet.
+              </div>
+            )}
+            {galleryImages.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setLightboxIndex(activeImageIndex)}
+                aria-label="Expand room photograph"
+                className="absolute bottom-4 right-4 inline-flex items-center gap-2 rounded-lg bg-elara-dark/85 px-4 py-2 font-ui text-xs font-medium text-elara-ivory backdrop-blur-sm transition hover:bg-elara-dark"
+              >
+                <CornersOutIcon className="h-3.5 w-3.5 text-elara-gold-light" aria-hidden="true" />
+                View full gallery
+              </button>
+            )}
           </div>
 
           {galleryImages.length > 1 && (
@@ -150,6 +160,7 @@ function RoomDetailsPage() {
                   <AssetImage
                     src={src}
                     alt={`${room.name} thumbnail ${idx + 1}`}
+                    fallbackSrc={null}
                     loading="lazy"
                     className="h-full w-full object-cover"
                   />

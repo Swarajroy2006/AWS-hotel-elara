@@ -4,16 +4,18 @@ import { MEDIA_ASSETS, resolveMediaImage } from '../../constants/media.js';
 const FALLBACK_IMAGE = MEDIA_ASSETS.aboutArchitecture;
 
 export function AssetImage({ src, alt, fallbackSrc = FALLBACK_IMAGE, ...props }) {
-  const [state, setState] = useState(src ? 'loading' : 'fallback');
+  const hasFallback = fallbackSrc !== null;
+  const [state, setState] = useState(src ? 'loading' : hasFallback ? 'fallback' : 'error');
 
   useEffect(() => {
-    setState(src ? 'loading' : 'fallback');
-  }, [src]);
+    setState(src ? 'loading' : hasFallback ? 'fallback' : 'error');
+  }, [src, hasFallback]);
 
-  const resolvedFallback = resolveMediaImage(fallbackSrc);
-  const source = !src || state === 'fallback' || state === 'error'
-    ? resolvedFallback
-    : resolveMediaImage(src);
+  const resolvedFallback = hasFallback ? resolveMediaImage(fallbackSrc) : null;
+  const useFallback = !src || state === 'fallback' || state === 'error';
+  if (useFallback && !hasFallback) return null;
+
+  const source = useFallback ? resolvedFallback : resolveMediaImage(src);
   return (
     <img
       {...props}

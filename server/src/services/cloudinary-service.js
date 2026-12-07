@@ -2,24 +2,26 @@ import { randomUUID } from 'node:crypto';
 import { v2 as cloudinary } from 'cloudinary';
 import { environment } from '../config/environment.js';
 import { AppError } from '../utils/app-error.js';
+import { validateRoomImage } from './s3-service.js';
 
 const PROFILE_FOLDER = 'hotel-elara/profile-photos';
+const ROOM_IMAGE_FOLDER = 'hotel-elara/room-images';
 const URL_TTL_SECONDS = 20 * 60;
-let configured = false;
 
-function assertConfigured() {
-  if (!environment.cloudinary.cloudName || !environment.cloudinary.apiKey || !environment.cloudinary.apiSecret) {
-    throw new AppError(503, 'Profile photo storage is not configured.', 'CLOUDINARY_NOT_CONFIGURED');
+function assertConfigured(config = environment, client = cloudinary, purpose = 'Profile photo') {
+  if (!config.cloudinary.cloudName || !config.cloudinary.apiKey || !config.cloudinary.apiSecret) {
+    throw new AppError(503, `${purpose} storage is not configured.`, 'CLOUDINARY_NOT_CONFIGURED');
   }
-  if (!configured) {
-    cloudinary.config({
-      cloud_name: environment.cloudinary.cloudName,
-      api_key: environment.cloudinary.apiKey,
-      api_secret: environment.cloudinary.apiSecret,
-      secure: true,
-    });
-    configured = true;
-  }
+  client.config({
+    cloud_name: config.cloudinary.cloudName,
+    api_key: config.cloudinary.apiKey,
+    api_secret: config.cloudinary.apiSecret,
+    secure: true,
+  });
+}
+
+export function assertRoomImageCloudinaryConfigured() {
+  assertConfigured(environment, cloudinary, 'Room image');
 }
 
 function providerError(message, code, cause) {
@@ -32,6 +34,13 @@ export function profilePhotoPublicId(userId) {
   return `${PROFILE_FOLDER}/${userId}/${randomUUID()}`;
 }
 
+export function roomImagePublicId(roomId) {
+  if (typeof roomId !== 'string' || !/^[A-Za-z0-9._-]{1,128}$/.test(roomId) || roomId.includes('..')) {
+    throw new AppError(400, 'The room identifier is invalid.', 'INVALID_ASSET_OWNER');
+  }
+  return `${ROOM_IMAGE_FOLDER}/${roomId}/${randomUUID()}`;
+}
+
 export function privateProfilePhotoUrl(photo, { now = Date.now() } = {}) {
   if (!photo?.publicId || photo.deliveryType !== 'authenticated') return null;
   assertConfigured();
@@ -42,6 +51,83 @@ export function privateProfilePhotoUrl(photo, { now = Date.now() } = {}) {
     expires_at: expiresAt,
     secure: true,
   });
+}
+
+export async function uploadRoomImageToCloudinary(
+  roomId,
+  file,
+  uploadedBy,
+  { client = cloudinary, config = environment } = {}
+) {
+  assertConfigured(config, client, 'Room image');
+  validateRoomImage(file, config);
+  const publicId = roomImagePublicId(roomId);
+
+  try {
+    const result = await new Promise((resolve, reject) => {
+      const stream = client.uploader.upload_stream({
+        folder: `${ROOM_IMAGE_FOLDER}/${roomId}`,
+        public_id: publicId.split('/').pop(),
+        resource_type: 'image',
+        type: 'upload',
+        overwrite: false,
+      }, (error, value) => (error ? reject(error) : resolve(value)));
+      stream.end(file.buffer);
+    });
+    if (!result?.public_id || !result?.secure_url) {
+      throw new Error('Cloudinary returned incomplete image metadata.');
+    }
+
+    const now = new Date().toISOString();
+    return {
+      assetId: result.asset_id || randomUUID(),
+      key: result.public_id,
+      publicId: result.public_id,
+      provider: 'cloudinary',
+      category: 'room-gallery',
+      visibility: 'public',
+      entityId: roomId,
+      uploadedBy: uploadedBy || null,
+      contentType: file.mimetype,
+      size: result.bytes || file.buffer.length,
+      format: result.format || null,
+      width: result.width || null,
+      height: result.height || null,
+      url: result.secure_url,
+      createdAt: now,
+      updatedAt: now,
+    };
+  } catch (error) {
+    throw providerError('The room image could not be uploaded.', 'CLOUDINARY_UPLOAD_FAILED', error);
+  }
+}
+
+export async function deleteRoomImageFromCloudinary(
+  publicId,
+  roomId,
+  { client = cloudinary, config = environment } = {}
+) {
+  assertConfigured(config, client, 'Room image');
+  const safeRoomId = String(roomId || '');
+  const expectedPrefix = `${ROOM_IMAGE_FOLDER}/${safeRoomId}/`;
+  if (
+    typeof publicId !== 'string' ||
+    !/^[A-Za-z0-9._-]{1,128}$/.test(safeRoomId) ||
+    safeRoomId.includes('..') ||
+    !publicId.startsWith(expectedPrefix) ||
+    !/^[0-9a-f-]{36}$/.test(publicId.slice(expectedPrefix.length))
+  ) {
+    throw new AppError(400, 'The room image identifier is invalid.', 'INVALID_ASSET_KEY');
+  }
+  try {
+    await client.uploader.destroy(publicId, {
+      resource_type: 'image',
+      type: 'upload',
+      invalidate: true,
+    });
+  } catch (error) {
+    throw providerError('The room image could not be deleted.', 'CLOUDINARY_DELETE_FAILED', error);
+  }
 }
 
 export async function uploadProfilePhoto(buffer, { userId, formatHint } = {}) {

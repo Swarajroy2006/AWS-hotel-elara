@@ -34,4 +34,19 @@ describe('AssetImage behavior', () => {
     fireEvent.error(img);
     expect(img).toHaveAttribute('data-image-state', 'fallback');
   });
+
+  it('renders no image when room photography is absent or fails and fallback is disabled', () => {
+    const { container, rerender } = render(
+      <AssetImage
+        src="https://example.invalid/broken-room.jpg"
+        alt="Unavailable room"
+        fallbackSrc={null}
+      />
+    );
+    fireEvent.error(screen.getByRole('img', { name: 'Unavailable room' }));
+    expect(container.querySelector('img')).not.toBeInTheDocument();
+
+    rerender(<AssetImage src={null} alt="No room photo" fallbackSrc={null} />);
+    expect(container.querySelector('img')).not.toBeInTheDocument();
+  });
 });

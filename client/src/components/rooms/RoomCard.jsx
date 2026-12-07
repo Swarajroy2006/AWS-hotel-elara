@@ -16,10 +16,12 @@ export function RoomCard({ room }) {
       <Link
         to={detailsUrl}
         className="relative block aspect-[4/3] overflow-hidden bg-elara-cream"
+        aria-label={`View ${room.name} details`}
       >
         <AssetImage
           src={room.mainImage}
           alt={`${room.name} — ${room.category}`}
+          fallbackSrc={null}
           loading="lazy"
           className="h-full w-full object-cover transition-transform duration-700 ease-luxury group-hover:scale-[1.03]"
         />

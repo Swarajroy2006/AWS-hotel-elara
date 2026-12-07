@@ -33,6 +33,7 @@ function AdminRoomsPage() {
   const [rooms, setRooms] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [editingRoom, setEditingRoom] = useState(null);
@@ -145,12 +146,15 @@ function AdminRoomsPage() {
     if (!file) return;
     setError('');
     setNotice('');
+    setUploadingImage(true);
     try {
       await uploadAdminRoomImage(roomId, file);
-      setNotice('Room photograph uploaded.');
+      setNotice('Room image uploaded to Cloudinary.');
       await loadRooms();
     } catch (requestError) {
       setError(requestError.response?.data?.error?.message || 'Room photograph could not be uploaded.');
+    } finally {
+      setUploadingImage(false);
     }
   };
 
@@ -261,6 +265,27 @@ function AdminRoomsPage() {
                   className="mt-1.5 w-full rounded-sm border border-elara-forest/20 px-3 py-2.5 text-elara-dark"
                 />
               </label>
+              <div className="text-sm text-elara-muted md:col-span-2">
+                <label htmlFor="room-image-upload">Upload room image</label>
+                <input
+                  id="room-image-upload"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/avif"
+                  disabled={!editingRoom || uploadingImage}
+                  onChange={(event) => {
+                    uploadImage(editingRoom?.roomId, event.target.files?.[0]);
+                    event.target.value = '';
+                  }}
+                  className="mt-1.5 block w-full rounded-sm border border-elara-forest/20 px-3 py-2.5 text-elara-dark file:mr-3 file:rounded-sm file:border-0 file:bg-elara-ivory file:px-3 file:py-1.5 file:text-elara-forest"
+                />
+                <p className="mt-1 text-xs text-elara-muted">
+                  {uploadingImage
+                    ? 'Uploading image…'
+                    : editingRoom
+                      ? 'JPEG, PNG, WebP, or AVIF; maximum 5 MB. Images are stored in Cloudinary.'
+                      : 'Save the room before uploading an image.'}
+                </p>
+              </div>
               <label className="flex items-center gap-2 text-sm text-elara-dark">
                 <input
                   type="checkbox"
@@ -270,7 +295,7 @@ function AdminRoomsPage() {
                 Feature this room
               </label>
               <div className="flex gap-3 md:col-span-2">
-                <Button type="submit" variant="primary" size="md" disabled={saving}>
+                <Button type="submit" variant="primary" size="md" disabled={saving || uploadingImage}>
                   {saving ? 'Saving…' : 'Save room'}
                 </Button>
                 <Button type="button" onClick={() => { setEditingRoom(null); setRoomForm(EMPTY_ROOM); setRoomFormOpen(false); }} variant="outline" size="md">
@@ -327,16 +352,6 @@ function AdminRoomsPage() {
           {editingRoom && editingRoom.status === 'ACTIVE' && (
             <section className="rounded-xl border elara-hairline bg-white p-6 shadow-card">
               <h3 className="font-display text-xl text-elara-dark">Room photographs</h3>
-              <p className="mt-1 text-sm text-elara-muted">JPEG, PNG, or WebP; maximum 5 MB.</p>
-              <label className="mt-4 inline-flex cursor-pointer items-center rounded-sm border border-elara-forest/25 px-4 py-2 text-sm text-elara-forest hover:bg-elara-ivory">
-                Upload image
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,image/avif"
-                  className="sr-only"
-                  onChange={(event) => uploadImage(editingRoom.roomId, event.target.files?.[0])}
-                />
-              </label>
               <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {(editingRoom.images || []).map((image) => (
                   <figure key={image.key} className="relative">
@@ -347,7 +362,7 @@ function AdminRoomsPage() {
                   </figure>
                 ))}
                 {!(editingRoom.images || []).length && (
-                  <p className="text-sm text-elara-muted">No S3 photographs are attached to this room.</p>
+                  <p className="text-sm text-elara-muted">No photographs are attached to this room.</p>
                 )}
               </div>
             </section>
