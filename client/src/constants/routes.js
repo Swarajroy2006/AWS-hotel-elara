@@ -19,6 +19,8 @@ export const ROUTES = {
   TEST_EMAIL_OTP: '/test-email-otp',
   GUEST_ACCOUNT: '/account',
   ADMIN_DASHBOARD: '/admin',
+  ADMIN_ROOMS: '/admin/rooms',
+  ADMIN_PAYMENTS: '/admin/payments',
   ADMIN_BOOKINGS: '/admin/bookings',
   ADMIN_BOOKING_DETAIL: '/admin/bookings/:bookingId',
   getAdminBookingDetail: (bookingId) => `/admin/bookings/${encodeURIComponent(bookingId)}`,

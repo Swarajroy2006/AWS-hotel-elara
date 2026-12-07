@@ -23,6 +23,8 @@ import ForgotPasswordPage from '../pages/auth/ForgotPasswordPage.jsx';
 import TestOtpPage from '../pages/public/TestOtpPage.jsx';
 
 import AdminDashboardPage from '../pages/admin/AdminDashboardPage.jsx';
+import AdminRoomsPage from '../pages/admin/AdminRoomsPage.jsx';
+import AdminTestPaymentsPage from '../pages/admin/AdminTestPaymentsPage.jsx';
 import AdminBookingsPage from '../pages/admin/AdminBookingsPage.jsx';
 import AdminBookingDetailPage from '../pages/admin/AdminBookingDetailPage.jsx';
 import AdminAvailabilityPage from '../pages/admin/AdminAvailabilityPage.jsx';
@@ -65,6 +67,8 @@ const ROUTE_TITLES = [
   [ROUTES.FORGOT_PASSWORD, 'Reset Password | Hotel Elara'],
   [ROUTES.GUEST_ACCOUNT, 'Guest Account | Hotel Elara'],
   [ROUTES.ADMIN_DASHBOARD, 'Admin Overview | Hotel Elara'],
+  [ROUTES.ADMIN_ROOMS, 'Admin Rooms & Suites | Hotel Elara'],
+  [ROUTES.ADMIN_PAYMENTS, 'Admin Test Payments | Hotel Elara'],
   [ROUTES.ADMIN_BOOKINGS, 'Admin Bookings | Hotel Elara'],
   [ROUTES.ADMIN_AVAILABILITY, 'Admin Availability | Hotel Elara'],
   [ROUTES.ADMIN_REPORTS, 'Admin Reports | Hotel Elara'],
@@ -149,6 +153,8 @@ export function AppRouter() {
       <Route element={<ProtectedRoute admin />}>
         <Route element={<AdminLayout />}>
           <Route path={ROUTES.ADMIN_DASHBOARD} element={<AdminDashboardPage />} />
+          <Route path={ROUTES.ADMIN_ROOMS} element={<AdminRoomsPage />} />
+          <Route path={ROUTES.ADMIN_PAYMENTS} element={<AdminTestPaymentsPage />} />
           <Route path={ROUTES.ADMIN_BOOKINGS} element={<AdminBookingsPage />} />
           <Route path={ROUTES.ADMIN_BOOKING_DETAIL} element={<AdminBookingDetailPage />} />
           <Route path={ROUTES.ADMIN_AVAILABILITY} element={<AdminAvailabilityPage />} />

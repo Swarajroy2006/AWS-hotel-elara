@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   Activity,
   BarChart3,
@@ -26,8 +26,8 @@ import { cn } from '../utils/cn.js';
 import { useDialog } from '../hooks/useDialog.js';
 
 const ADMIN_NAV_ITEMS = [
-  { label: 'Overview', icon: LayoutDashboard, to: ROUTES.ADMIN_DASHBOARD, view: 'overview' },
-  { label: 'Rooms & suites', icon: BedDouble, to: `${ROUTES.ADMIN_DASHBOARD}?view=rooms`, view: 'rooms' },
+  { label: 'Overview', icon: LayoutDashboard, to: ROUTES.ADMIN_DASHBOARD },
+  { label: 'Rooms & suites', icon: BedDouble, to: ROUTES.ADMIN_ROOMS },
   { label: 'Editorial CMS', icon: FileText, to: ROUTES.ADMIN_CONTENT },
   { label: 'Bookings', icon: CalendarCheck, to: ROUTES.ADMIN_BOOKINGS },
   { label: 'Availability', icon: CalendarDays, to: ROUTES.ADMIN_AVAILABILITY },
@@ -35,7 +35,7 @@ const ADMIN_NAV_ITEMS = [
   { label: 'Guests', icon: Users, to: ROUTES.ADMIN_GUESTS },
   { label: 'Audit logs', icon: FileClock, to: ROUTES.ADMIN_AUDIT_LOGS },
   { label: 'Operations', icon: Activity, to: ROUTES.ADMIN_OPERATIONS },
-  { label: 'Test payments', icon: CircleDollarSign, to: `${ROUTES.ADMIN_DASHBOARD}?view=payments`, view: 'payments' },
+  { label: 'Test payments', icon: CircleDollarSign, to: ROUTES.ADMIN_PAYMENTS },
 ];
 
 function AdminLayout({ children }) {
@@ -48,11 +48,9 @@ function AdminLayout({ children }) {
     initialFocusRef: closeButtonRef,
     restoreFocusRef: menuButtonRef,
   });
-  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { user, signOut } = useAuth();
   const [error, setError] = useState('');
-  const selectedView = searchParams.get('view') || 'overview';
 
   const handleSignOut = async () => {
     setError('');
@@ -92,21 +90,18 @@ function AdminLayout({ children }) {
         </div>
 
         <nav aria-label="Admin navigation" className="space-y-1 p-4">
-          {ADMIN_NAV_ITEMS.map(({ label, icon: Icon, to, view }) => (
+          {ADMIN_NAV_ITEMS.map(({ label, icon: Icon, to }) => (
             <NavLink
               key={label}
               to={to}
               end={to === ROUTES.ADMIN_DASHBOARD}
               onClick={() => setSidebarOpen(false)}
-              className={({ isActive }) => {
-                const active = view ? (isActive && selectedView === view) : isActive;
-                return cn(
-                  'flex w-full items-center gap-3 rounded-sm border-l-2 px-4 py-3 text-left font-ui text-xs uppercase tracking-[0.12em] transition-colors',
-                  active
-                    ? 'border-elara-gold bg-elara-forest text-elara-ivory'
-                    : 'border-transparent text-elara-ivory/70 hover:bg-elara-ivory/10'
-                );
-              }}
+              className={({ isActive }) => cn(
+                'flex w-full items-center gap-3 rounded-sm border-l-2 px-4 py-3 text-left font-ui text-xs uppercase tracking-[0.12em] transition-colors',
+                isActive
+                  ? 'border-elara-gold bg-elara-forest text-elara-ivory'
+                  : 'border-transparent text-elara-ivory/70 hover:bg-elara-ivory/10'
+              )}
             >
               <Icon className="h-4 w-4 text-elara-gold" aria-hidden="true" />
               <span>{label}</span>
