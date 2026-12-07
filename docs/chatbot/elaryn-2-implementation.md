@@ -99,7 +99,7 @@ A narrowly scoped identity policy was created:
 - Action: `lex:RecognizeText`
 - Resource: `arn:aws:lex:us-east-1:971528888670:bot-alias/5WTVMGPODH/FIVJNMT9RP`
 
-It is intentionally **not attached yet**. The application host's actual runtime IAM principal must be identified first. Attach this policy, or an equivalent permission, to that principal; do not attach it to the Lex service role. Then verify the deployed API can assume its credential chain and make a text turn.
+It is intentionally **not attached yet**. The application host's actual runtime IAM principal must be identified first. A Vercel account lookup did not find a project linked to this repository, and the AWS account did not expose a clearly identifiable Hotel Elara runtime role. Attach this policy, or an equivalent permission, only after the host identity is confirmed; do not attach it to the Lex service role. For a Vercel-hosted runtime, prefer short-lived Vercel OIDC credentials exchanged with AWS STS over long-lived static AWS keys. Then verify the deployed API can assume its credential chain and make a text turn.
 
 ## Verification checklist
 
