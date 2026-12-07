@@ -54,7 +54,9 @@ The handler in `server/lambda/chatbot-fulfillment/index.py`:
 - Queries active room records from the existing table's `GSI1` partition.
 - Filters rooms by category, bed type, guest count, currency and optional nightly budget.
 - Checks room-night records on the base table using a strongly consistent query. Active reservations and unexpired holds block availability; expired holds do not.
-- Validates date format, future check-in, checkout after check-in and the 98-night maximum.
+- Validates date format, future check-in, checkout after check-in and the 98-night maximum using Hotel Elara's `Asia/Kolkata` calendar date.
+- Normalizes Indian day-first dates (`DD/MM/YYYY` and `DD-MM-YYYY`), ISO (`YYYY-MM-DD`), and `today` / `tomorrow` / `day after tomorrow` relative to Kolkata.
+- Preserves a short availability follow-up after room discovery, so guests may type check-in date, check-out date and guest count without having to restart with the `Check room availability` quick prompt.
 - Reads only published (`PUBLISHED`) facility content.
 - Returns hotel contact, address and check-in/check-out information from the configured hotel profile.
 - Returns indicative room rates only. These are not a confirmed booking quote; the website must calculate the final taxes, fees, promotions, cancellation terms and availability again before booking.
@@ -111,6 +113,10 @@ PAYMENT_MODE=test
 
 Do not put AWS credentials, Razorpay secrets, guest cookies or other server secrets in Vite/browser variables. Do not move DynamoDB or S3 configuration to `us-east-1` just because Lex is in that region.
 
+## Date-flow implementation status
+
+The Lambda source in this branch adds a session-attribute state machine for follow-up dates after room discovery. It is covered by `server/lambda/chatbot-fulfillment/test_handler.py`; CI runs this with Python's standard `unittest` runner. The live Lambda currently needs the updated source package deployed before this follow-up behavior and day-first date parsing are available in AWS. Do not assume a GitHub branch commit automatically updates an AWS Lambda function.
+
 ## Verification and release status
 
 Verified in AWS:
@@ -136,6 +142,7 @@ The current test alias has been exercised directly through Lex Runtime. That is 
 
 1. Resolve the six remaining existing CI test failures without skipping tests or weakening assertions.
 2. Identify the actual Express hosting runtime principal and grant only the scoped `lex:RecognizeText` permission (or configure verified OIDC → STS).
-3. Configure the server-only Lex environment variables on the actual host and test the React widget through the deployed website.
+3. Deploy the updated `server/lambda/chatbot-fulfillment/index.py` package to `HotelElara-Elaryn2-Fulfillment` in `us-east-1`, then retest date follow-ups and India date parsing through both Lex aliases.
+4. Configure the server-only Lex environment variables and an AWS credential provider for the actual host; test the React widget through the deployed website.
 4. Publish facility CMS records if the facilities intent is expected to return a detailed facilities list; it currently responds safely that no published entry is available.
 5. Keep PR #31 in draft until the above checks pass. Do not modify or replace the original `Elaryn` bot.
