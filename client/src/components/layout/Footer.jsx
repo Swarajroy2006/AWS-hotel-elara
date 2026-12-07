@@ -101,22 +101,24 @@ export function Footer() {
               <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-elara-gold" aria-hidden="true" />
               <span>{INSTITUTIONS.college.address}</span>
             </p>
-            <a
-              href={INSTITUTIONS.college.website}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={`inline-flex min-h-11 items-center ${FOOTER_LINK_CLASS}`}
-            >
-              Techno India website
-            </a>
-            <a
-              href={INSTITUTIONS.university.website}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={`inline-flex min-h-11 items-center ${FOOTER_LINK_CLASS}`}
-            >
-              MAKAUT website
-            </a>
+            <div className="flex flex-wrap gap-x-5 gap-y-1">
+              <a
+                href={INSTITUTIONS.college.website}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`inline-flex min-h-11 items-center ${FOOTER_LINK_CLASS}`}
+              >
+                Techno India website
+              </a>
+              <a
+                href={INSTITUTIONS.university.website}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`inline-flex min-h-11 items-center ${FOOTER_LINK_CLASS}`}
+              >
+                MAKAUT website
+              </a>
+            </div>
           </section>
         </div>
 

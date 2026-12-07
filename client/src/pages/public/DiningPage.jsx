@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Clock, UtensilsCrossed } from 'lucide-react';
 import { MEDIA_ASSETS } from '../../constants/media.js';
+import { DINING_FIXTURE } from '../../constants/temporaryFixtures.js';
 import { ROUTES } from '../../constants/routes.js';
 import { getDiningOverview } from '../../services/api/hotelService.js';
 import { formatCurrency } from '../../utils/formatters.js';
@@ -23,9 +24,13 @@ function DiningPage() {
     setError('');
     getDiningOverview()
       .then((res) => {
-        setDining(res.dining);
+        setDining(res?.dining || DINING_FIXTURE);
       })
-      .catch(() => {
+      .catch((requestError) => {
+        if (requestError?.response?.status === 404) {
+          setDining(DINING_FIXTURE);
+          return;
+        }
         setError('Dining information could not be loaded. Please try again.');
       });
   };
@@ -62,24 +67,24 @@ function DiningPage() {
               title={dining.restaurantName}
               description={dining.chefNote}
             />
-            <div className="rounded-sm border elara-hairline bg-white p-5">
-              <p className="font-ui text-xs uppercase tracking-[0.16em] text-elara-gold">
-                Culinary Philosophy
+            <div className="rounded-xl border elara-hairline bg-white p-5 shadow-card">
+              <p className="font-ui text-xs font-medium text-elara-gold">
+                Culinary philosophy
               </p>
               <p className="mt-1.5 font-medium text-elara-dark">{dining.cuisine}</p>
             </div>
             <div className="flex flex-wrap gap-3">
               <Button to={ROUTES.CONTACT} variant="primary" size="md">
-                Request Table Inquiry
+                Request table inquiry
               </Button>
               <Button to={ROUTES.ROOMS} variant="outline" size="md">
-                View Suites
+                View suites
               </Button>
             </div>
           </div>
 
           <div className="lg:col-span-6 grid grid-cols-12 gap-4">
-            <div className="col-span-7 overflow-hidden rounded-sm border elara-hairline aspect-[4/5] bg-elara-cream">
+            <div className="col-span-7 overflow-hidden rounded-xl border elara-hairline aspect-[4/5] bg-elara-cream shadow-card">
               <AssetImage
                 src={dining.heroImage || MEDIA_ASSETS.dining.interior}
                 alt={dining.heroImageAsset?.altText || `Sunlit dining salon at ${dining.restaurantName}`}
@@ -89,14 +94,14 @@ function DiningPage() {
               />
             </div>
             <div className="col-span-5 flex flex-col gap-4">
-              <div className="overflow-hidden rounded-sm border elara-hairline aspect-square bg-elara-cream">
+              <div className="overflow-hidden rounded-xl border elara-hairline aspect-square bg-elara-cream shadow-card">
                 <AssetImage
                   src={dining.secondaryImages?.[0] || MEDIA_ASSETS.dining.dishOne}
                   alt={dining.secondaryImageAssets?.[0]?.altText || `Artisanal plated course at ${dining.restaurantName}`}
                   className="h-full w-full object-cover"
                 />
               </div>
-              <div className="overflow-hidden rounded-sm border elara-hairline aspect-square bg-elara-cream">
+              <div className="overflow-hidden rounded-xl border elara-hairline aspect-square bg-elara-cream shadow-card">
                 <AssetImage
                   src={dining.secondaryImages?.[1] || MEDIA_ASSETS.dining.cocktail}
                   alt={dining.secondaryImageAssets?.[1]?.altText || 'Conservatory botanical cocktail'}
@@ -111,10 +116,10 @@ function DiningPage() {
       {/* Opening Hours */}
       <section className="bg-elara-dark text-elara-ivory py-12">
         <div className="elara-container">
-          <div className="flex items-center gap-2.5 mb-6">
+            <div className="flex items-center gap-2.5 mb-6">
             <Clock className="h-4 w-4 text-elara-gold" aria-hidden="true" />
-            <h2 className="font-ui text-xs font-medium uppercase tracking-[0.18em] text-elara-gold-light">
-              Service Hours
+            <h2 className="font-ui text-sm font-medium text-elara-gold-light">
+              Service hours
             </h2>
           </div>
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
@@ -124,7 +129,7 @@ function DiningPage() {
                 className="border-l border-elara-gold/40 pl-4"
               >
                 <p className="font-display text-lg text-elara-ivory">{slot.service}</p>
-                <p className="mt-1 font-ui text-xs tracking-[0.12em] text-elara-ivory/75">
+                <p className="mt-1 font-ui text-xs text-elara-ivory/75">
                   {slot.hours}
                 </p>
               </div>
@@ -138,9 +143,9 @@ function DiningPage() {
         <div className="elara-container">
           <div className="flex flex-col justify-between gap-6 border-b elara-hairline pb-8 md:flex-row md:items-end">
             <div>
-              <p className="elara-eyebrow">Seasonal Selections</p>
-              <h2 className="mt-2 font-display text-3xl text-elara-dark sm:text-4xl">
-                Sample Hearth & Cellar Menu
+              <p className="elara-eyebrow">Seasonal selections</p>
+              <h2 className="mt-1.5 font-display text-3xl text-elara-dark sm:text-4xl">
+                Sample Hearth &amp; Cellar menu
               </h2>
             </div>
 
@@ -151,7 +156,7 @@ function DiningPage() {
                   type="button"
                   aria-pressed={selectedCategory === cat}
                   onClick={() => setSelectedCategory(cat)}
-                  className={`rounded-sm border px-4 py-2 font-ui text-xs uppercase tracking-[0.13em] transition-colors ${
+                  className={`rounded-lg border px-4 py-2 font-ui text-xs font-medium transition-colors ${
                     selectedCategory === cat
                       ? 'border-elara-forest bg-elara-forest text-elara-ivory'
                       : 'border-elara-forest/20 bg-white text-elara-charcoal hover:border-elara-forest/45'
@@ -167,7 +172,7 @@ function DiningPage() {
             {visibleItems.length ? visibleItems.map((item) => (
               <article
                 key={item.id}
-                className="flex flex-col sm:flex-row overflow-hidden rounded-sm border elara-hairline bg-white"
+                className="flex flex-col sm:flex-row overflow-hidden rounded-xl border elara-hairline bg-white shadow-card"
               >
                 <div className="sm:w-44 shrink-0 aspect-[16/10] sm:aspect-auto bg-elara-cream">
                   <AssetImage
@@ -180,7 +185,7 @@ function DiningPage() {
                 <div className="flex flex-1 flex-col justify-between p-5 sm:p-6">
                   <div>
                     <div className="flex items-start justify-between gap-3">
-                      <span className="inline-flex items-center gap-1.5 font-ui text-[10px] uppercase tracking-[0.16em] text-elara-gold">
+                      <span className="inline-flex items-center gap-1.5 font-ui text-xs font-medium text-elara-gold">
                         <UtensilsCrossed className="h-3 w-3" aria-hidden="true" />
                         {item.category}
                       </span>
@@ -193,7 +198,7 @@ function DiningPage() {
                       {item.description}
                     </p>
                   </div>
-                  <p className="mt-4 font-ui text-[11px] uppercase tracking-[0.14em] text-elara-charcoal/70">
+                  <p className="mt-4 font-ui text-xs text-elara-muted">
                     {item.dietary}
                   </p>
                 </div>

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { HOTEL_INFO } from '../../constants/hotelInfo.js';
 import { MEDIA_ASSETS } from '../../constants/media.js';
+import { DINING_FIXTURE } from '../../constants/temporaryFixtures.js';
 import { ROUTES } from '../../constants/routes.js';
 import { getFeaturedRooms } from '../../services/api/roomsService.js';
 import {
@@ -64,7 +65,13 @@ function HomePage() {
       );
 
       setFacilities(facRes.status === 'fulfilled' ? (facRes.value.facilities || []).slice(0, 4) : []);
-      setDining(diningRes.status === 'fulfilled' ? diningRes.value.dining || null : null);
+      setDining(
+        diningRes.status === 'fulfilled'
+          ? diningRes.value.dining || DINING_FIXTURE
+          : isNotFound(diningRes.reason)
+            ? DINING_FIXTURE
+            : null
+      );
       setGallery(galRes.status === 'fulfilled' ? galRes.value.images || [] : []);
       setSettings(settingsRes.status === 'fulfilled' ? settingsRes.value.settings || null : null);
 
