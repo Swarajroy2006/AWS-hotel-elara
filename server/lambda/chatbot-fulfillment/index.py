@@ -440,8 +440,21 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     intent = session_state.get("intent") or {}
     intent_name = intent.get("name") or "FallbackIntent"
     original_attributes = session_state.get("sessionAttributes") or {}
-    attributes = dict(original_attributes)
     request_attributes = event.get("requestAttributes") or {}
+    invocation_source = event.get("invocationSource")
+
+    # Existing Lex intents use an initial dialog code hook before slot collection.
+    # Delegate that stage to Lex unchanged; run hotel logic only during fulfillment.
+    if invocation_source == "DialogCodeHook":
+        return {
+            "sessionState": {
+                "dialogAction": {"type": "Delegate"},
+                "intent": intent,
+                "sessionAttributes": original_attributes,
+            }
+        }
+
+    attributes = dict(original_attributes)
     turn_id = request_attributes.get("elaraTurnId", "")
 
     try:
