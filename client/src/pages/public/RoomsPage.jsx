@@ -137,12 +137,12 @@ function RoomsPage() {
                 Filter by suite category, guest capacity, bedding, or private amenities to find the sanctuary suited to your rhythm.
               </p>
             </div>
-            <div className="rounded-sm border elara-hairline bg-white px-5 py-3.5 text-xs">
-              <p className="font-ui uppercase tracking-[0.14em] text-elara-gold">
-                Active Search Window
+            <div className="rounded-xl border elara-hairline bg-white px-5 py-3.5 text-xs shadow-card">
+              <p className="font-ui font-medium text-elara-gold">
+                Active search window
               </p>
               <p className="mt-1 font-medium text-elara-dark">
-                {searchCriteria.checkIn} → {searchCriteria.checkOut} · {searchCriteria.adults}{' '}
+                {searchCriteria.checkIn} – {searchCriteria.checkOut} · {searchCriteria.adults}{' '}
                 {searchCriteria.adults === 1 ? 'Guest' : 'Guests'}
               </p>
             </div>
@@ -162,7 +162,7 @@ function RoomsPage() {
                   type="button"
                   aria-pressed={category === item}
                   onClick={() => setCategory(item)}
-                  className={`rounded-sm px-3.5 py-2 font-ui text-xs uppercase tracking-[0.13em] transition-colors border ${
+                  className={`rounded-lg px-3.5 py-2 font-ui text-xs font-medium transition-colors border ${
                     category === item
                       ? 'bg-elara-forest text-elara-ivory border-elara-forest'
                       : 'bg-white text-elara-charcoal border-elara-forest/15 hover:border-elara-forest/40'
@@ -179,7 +179,7 @@ function RoomsPage() {
                 aria-expanded={mobileFiltersOpen}
                 aria-controls="rooms-filter-panel"
                 onClick={() => setMobileFiltersOpen((open) => !open)}
-                className="inline-flex items-center gap-2 rounded-sm border border-elara-forest/25 bg-white px-4 py-2 font-ui text-xs uppercase tracking-[0.13em] text-elara-dark lg:hidden"
+                className="inline-flex items-center gap-2 rounded-lg border border-elara-forest/25 bg-white px-4 py-2 font-ui text-xs font-medium text-elara-dark lg:hidden"
               >
                 <SlidersHorizontal className="h-3.5 w-3.5 text-elara-gold" aria-hidden="true" />
                 Filters {activeFilterCount > 0 && `(${activeFilterCount})`}
@@ -192,7 +192,7 @@ function RoomsPage() {
                 id="sort-rooms"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value)}
-                className="rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2 font-ui text-xs uppercase tracking-[0.12em] text-elara-dark"
+                className="rounded-lg border border-elara-forest/20 bg-white px-3.5 py-2 font-ui text-xs font-medium text-elara-dark"
               >
                 <option value="featured">Sort: Featured</option>
                 <option value="price-asc">Price: Low to High</option>
@@ -207,18 +207,18 @@ function RoomsPage() {
             <aside
               id="rooms-filter-panel"
               aria-label="Room filters"
-              className={`lg:col-span-3 space-y-6 rounded-sm border elara-hairline bg-white p-6 h-fit ${
+              className={`lg:col-span-3 space-y-6 rounded-xl border elara-hairline bg-white p-6 shadow-card h-fit ${
                 mobileFiltersOpen ? 'block' : 'hidden lg:block'
               }`}
             >
               <div className="flex items-center justify-between border-b elara-hairline pb-4">
-                <h2 className="font-display text-xl text-elara-dark">Refine Stay</h2>
+                <h2 className="font-display text-xl text-elara-dark">Refine stay</h2>
                 <div className="flex items-center gap-2">
                   {activeFilterCount > 0 && (
                     <button
                       type="button"
                       onClick={resetFilters}
-                      className="font-ui text-xs uppercase tracking-[0.12em] text-elara-forest hover:underline"
+                      className="font-ui text-xs font-medium text-elara-forest hover:underline"
                     >
                       Reset
                     </button>
@@ -239,9 +239,9 @@ function RoomsPage() {
                 <div className="flex items-center justify-between">
                   <label
                     htmlFor="price-cap"
-                    className="font-ui text-xs font-medium uppercase tracking-[0.14em] text-elara-muted"
+                    className="font-ui text-xs font-medium text-elara-muted"
                   >
-                    Max Nightly Rate
+                    Max nightly rate
                   </label>
                   <span className="font-ui text-xs font-semibold text-elara-forest">
                     {formatCurrency(maxPrice)}
@@ -267,15 +267,15 @@ function RoomsPage() {
               <div>
                 <label
                   htmlFor="filter-capacity"
-                  className="block font-ui text-xs font-medium uppercase tracking-[0.14em] text-elara-muted mb-2"
+                  className="block font-ui text-xs font-medium text-elara-muted mb-2"
                 >
-                  Minimum Guests
+                  Minimum guests
                 </label>
                 <select
                   id="filter-capacity"
                   value={guests}
                   onChange={(e) => setGuests(e.target.value)}
-                  className="w-full rounded-sm border border-elara-forest/20 bg-elara-ivory/60 px-3 py-2 text-sm text-elara-dark"
+                  className="w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/60 px-3 py-2 text-sm text-elara-dark"
                 >
                   <option value="">Any Capacity</option>
                   <option value="2">2+ Guests</option>
@@ -288,15 +288,15 @@ function RoomsPage() {
               <div>
                 <label
                   htmlFor="filter-bed"
-                  className="block font-ui text-xs font-medium uppercase tracking-[0.14em] text-elara-muted mb-2"
+                  className="block font-ui text-xs font-medium text-elara-muted mb-2"
                 >
-                  Bed Configuration
+                  Bed configuration
                 </label>
                 <select
                   id="filter-bed"
                   value={bedType}
                   onChange={(e) => setBedType(e.target.value)}
-                  className="w-full rounded-sm border border-elara-forest/20 bg-elara-ivory/60 px-3 py-2 text-sm text-elara-dark"
+                  className="w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/60 px-3 py-2 text-sm text-elara-dark"
                 >
                   {BED_TYPES.map((type) => (
                     <option key={type} value={type}>
@@ -308,7 +308,7 @@ function RoomsPage() {
 
               {/* Amenities */}
               <div>
-                <p className="font-ui text-xs font-medium uppercase tracking-[0.14em] text-elara-muted mb-3">
+                <p className="font-ui text-xs font-medium text-elara-muted mb-3">
                   Amenities
                 </p>
                 <div className="space-y-2">
@@ -336,7 +336,7 @@ function RoomsPage() {
             {/* Room Results Grid */}
             <div className="lg:col-span-9">
               <div className="mb-5 flex items-center justify-between">
-                <p role="status" aria-live="polite" className="font-ui text-xs uppercase tracking-[0.14em] text-elara-muted">
+                <p role="status" aria-live="polite" className="font-ui text-xs font-medium text-elara-muted">
                   {loading
                     ? 'Loading suites…'
                     : `Showing ${rooms.length} ${rooms.length === 1 ? 'residence' : 'residences'}`}

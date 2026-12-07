@@ -436,3 +436,28 @@ test('DynamoDB admin promotion is conditional on account verification and a pass
   assert.match(command.input.ConditionExpression, /attribute_type\(passwordHash, :stringType\)/);
   assert.match(command.input.UpdateExpression, /authVersion = if_not_exists/);
 });
+
+test('DynamoDB reservation hold expiration aliases reserved TTL in UpdateExpression', async (context) => {
+  let transaction;
+  const booking = {
+    bookingId: 'bk-expired-1',
+    roomId: 'room-1',
+    nights: ['2030-01-01'],
+    status: 'PENDING_PAYMENT',
+    holdExpiresAtEpoch: 1_700_000_000,
+    timeline: [],
+  };
+  context.mock.method(dynamoDocumentClient, 'send', async (command) => {
+    if (command.constructor.name === 'TransactWriteCommand') {
+      transaction = command.input.TransactItems;
+      return {};
+    }
+    return { Item: booking };
+  });
+
+  const expired = await new DynamoRepository().expirePendingBooking('bk-expired-1', 1_800_000_000);
+  assert.equal(expired, true);
+  const nightUpdate = transaction[1].Update;
+  assert.equal(nightUpdate.ExpressionAttributeNames['#ttl'], 'ttl');
+  assert.match(nightUpdate.UpdateExpression, /REMOVE holdExpiresAtEpoch, #ttl/);
+});

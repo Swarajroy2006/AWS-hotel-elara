@@ -103,7 +103,10 @@ export function Navbar() {
             alt="Hotel Elara, Salt Lake City, Kolkata"
             width={160}
             height={48}
-            className="h-auto w-32 object-contain sm:w-40"
+            className={cn(
+              'h-auto w-32 object-contain transition-[filter] duration-300 sm:w-40',
+              !overHero && 'brightness-[0.38] contrast-125'
+            )}
           />
         </Link>
 
@@ -141,7 +144,7 @@ export function Navbar() {
           ))}
         </nav>
 
-        <div className="hidden lg:flex items-center gap-4">
+        <div className="hidden lg:flex items-center gap-6">
           <Link
             to={user ? ROUTES.GUEST_ACCOUNT : ROUTES.LOGIN}
             className={cn(
@@ -233,7 +236,7 @@ export function Navbar() {
               alt="Hotel Elara, Salt Lake City, Kolkata"
               width={144}
               height={43}
-              className="h-auto w-36 object-contain"
+              className="h-auto w-36 object-contain brightness-[0.38] contrast-125"
             />
           </Link>
           <button

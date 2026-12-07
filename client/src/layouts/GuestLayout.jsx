@@ -36,7 +36,7 @@ export function GuestLayout({ children }) {
               alt="Hotel Elara, Salt Lake City, Kolkata"
               width={144}
               height={43}
-              className="h-auto w-36 object-contain"
+              className="h-auto w-36 object-contain brightness-[0.38] contrast-125"
             />
           </Link>
 

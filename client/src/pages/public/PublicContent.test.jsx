@@ -3,7 +3,9 @@ import { screen, waitFor } from '@testing-library/react';
 import { renderWithProviders } from '../../test/test-utils.jsx';
 import FacilitiesPage from './FacilitiesPage.jsx';
 import DiningPage from './DiningPage.jsx';
+import HomePage from './HomePage.jsx';
 import * as hotelService from '../../services/api/hotelService.js';
+import * as roomsService from '../../services/api/roomsService.js';
 
 vi.mock('../../services/api/hotelService.js', () => ({
   getFacilities: vi.fn(),
@@ -13,6 +15,10 @@ vi.mock('../../services/api/hotelService.js', () => ({
   getTestimonials: vi.fn(),
   getPublicSettings: vi.fn(),
   submitContactInquiry: vi.fn(),
+}));
+
+vi.mock('../../services/api/roomsService.js', () => ({
+  getFeaturedRooms: vi.fn().mockResolvedValue({ rooms: [] }),
 }));
 
 describe('Public editorial pages', () => {
@@ -90,5 +96,33 @@ describe('Public editorial pages', () => {
         screen.getByText('Dining information could not be loaded. Please try again.')
       ).toBeInTheDocument();
     });
+  });
+
+  it('renders available HomePage editorial sections when optional CMS items return 404', async () => {
+    hotelService.getFacilities.mockResolvedValueOnce({
+      facilities: [
+        {
+          id: 'courtyard-pool',
+          name: 'Courtyard Pool',
+          category: 'Wellness',
+          hours: '7:00 AM – 9:00 PM',
+          summary: 'Heated lap pool.',
+          image: '/images/facility-pool.jpg',
+        },
+      ],
+    });
+    hotelService.getGalleryImages.mockResolvedValueOnce({ images: [] });
+    hotelService.getDiningOverview.mockRejectedValueOnce({ response: { status: 404 } });
+    hotelService.getPublicSettings.mockRejectedValueOnce({ response: { status: 404 } });
+    roomsService.getFeaturedRooms.mockResolvedValueOnce({ rooms: [] });
+
+    renderWithProviders(<HomePage />, { booking: true });
+
+    await waitFor(() => {
+      expect(screen.getByText('Courtyard Pool')).toBeInTheDocument();
+    });
+    expect(
+      screen.queryByText('Hotel editorial content could not be loaded. Please try again.')
+    ).not.toBeInTheDocument();
   });
 });

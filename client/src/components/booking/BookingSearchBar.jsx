@@ -671,7 +671,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
             }}
             aria-invalid={Boolean(fieldErrors['hero-checkin'])}
             aria-describedby={fieldErrors['hero-checkin'] ? 'hero-checkin-error' : undefined}
-            className="w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/50 px-3.5 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none"
+            className="h-11 w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/50 px-3.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none"
             required
           />
           {fieldErrors['hero-checkin'] && (
@@ -701,7 +701,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
             }}
             aria-invalid={Boolean(fieldErrors['hero-checkout'])}
             aria-describedby={fieldErrors['hero-checkout'] ? 'hero-checkout-error' : undefined}
-            className="w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/50 px-3.5 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none"
+            className="h-11 w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/50 px-3.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none"
             required
           />
           {fieldErrors['hero-checkout'] && (
@@ -724,7 +724,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
             name="guests"
             value={searchCriteria.adults}
             onChange={(e) => updateSearchCriteria({ adults: Number(e.target.value) })}
-            className="w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/50 px-3.5 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none"
+            className="h-11 w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/50 px-3.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none"
           >
             {[1, 2, 3, 4, 5, 6].map((count) => (
               <option key={count} value={count}>
@@ -747,7 +747,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
             name="category"
             value={searchCriteria.preferredCategory}
             onChange={(e) => updateSearchCriteria({ preferredCategory: e.target.value })}
-            className="w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/50 px-3.5 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none"
+            className="h-11 w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/50 px-3.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none"
           >
             {ROOM_CATEGORIES.map((category) => (
               <option key={category} value={category}>

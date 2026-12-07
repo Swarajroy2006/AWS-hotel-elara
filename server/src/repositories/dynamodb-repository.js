@@ -281,9 +281,9 @@ export class DynamoRepository {
         new UpdateCommand({
           TableName: tableName,
           Key: { PK: `ROOM#${roomId}`, SK: sortKey },
-          UpdateExpression: 'SET #status = :released, updatedAt = :now REMOVE holdExpiresAtEpoch, ttl',
+          UpdateExpression: 'SET #status = :released, updatedAt = :now REMOVE holdExpiresAtEpoch, #ttl',
           ConditionExpression: '#status = :held AND holdExpiresAtEpoch <= :nowEpoch',
-          ExpressionAttributeNames: { '#status': 'status' },
+          ExpressionAttributeNames: { '#status': 'status', '#ttl': 'ttl' },
           ExpressionAttributeValues: {
             ':released': 'RELEASED',
             ':held': 'HELD',
@@ -583,10 +583,10 @@ export class DynamoRepository {
           TableName: tableName,
           Key: { PK: `ROOM#${night.roomId}`, SK: `NIGHT#${night.date}` },
           UpdateExpression:
-            'SET #status = :active, updatedAt = :updatedAt REMOVE holdExpiresAtEpoch, ttl',
+            'SET #status = :active, updatedAt = :updatedAt REMOVE holdExpiresAtEpoch, #ttl',
           ConditionExpression:
             '#status = :held AND bookingId = :bookingId AND holdExpiresAtEpoch > :nowEpoch',
-          ExpressionAttributeNames: { '#status': 'status' },
+          ExpressionAttributeNames: { '#status': 'status', '#ttl': 'ttl' },
           ExpressionAttributeValues: {
             ':active': 'ACTIVE',
             ':held': 'HELD',
@@ -633,7 +633,7 @@ export class DynamoRepository {
       createTimelineEvent({
         type: 'BOOKING_EXPIRED',
         label: 'Payment hold expired',
-        description: 'The room hold expired before demo payment was completed.',
+        description: 'The room hold expired before payment was completed.',
         actorType: 'SYSTEM',
         timestamp: now,
       }),
@@ -661,10 +661,10 @@ export class DynamoRepository {
           TableName: tableName,
           Key: { PK: `ROOM#${night.roomId}`, SK: `NIGHT#${night.date}` },
           UpdateExpression:
-            'SET #status = :released, updatedAt = :now REMOVE holdExpiresAtEpoch, ttl',
+            'SET #status = :released, updatedAt = :now REMOVE holdExpiresAtEpoch, #ttl',
           ConditionExpression:
             '#status = :held AND bookingId = :bookingId AND holdExpiresAtEpoch <= :nowEpoch',
-          ExpressionAttributeNames: { '#status': 'status' },
+          ExpressionAttributeNames: { '#status': 'status', '#ttl': 'ttl' },
           ExpressionAttributeValues: {
             ':released': 'RELEASED',
             ':held': 'HELD',
@@ -1137,9 +1137,9 @@ export class DynamoRepository {
             PK: `ROOM#${night.roomId}`,
             SK: `NIGHT#${night.date}`,
           },
-          UpdateExpression: 'SET #status = :released, updatedAt = :now REMOVE holdExpiresAtEpoch, ttl',
+          UpdateExpression: 'SET #status = :released, updatedAt = :now REMOVE holdExpiresAtEpoch, #ttl',
           ConditionExpression: '#status = :expected AND bookingId = :bookingId',
-          ExpressionAttributeNames: { '#status': 'status' },
+          ExpressionAttributeNames: { '#status': 'status', '#ttl': 'ttl' },
           ExpressionAttributeValues: {
             ':released': 'RELEASED',
             ':expected': expectedReservationStatus,
@@ -1206,9 +1206,9 @@ export class DynamoRepository {
         Update: {
           TableName: tableName,
           Key: { PK: `ROOM#${night.roomId}`, SK: `NIGHT#${night.date}` },
-          UpdateExpression: 'SET #status = :released, updatedAt = :now REMOVE holdExpiresAtEpoch, ttl',
+          UpdateExpression: 'SET #status = :released, updatedAt = :now REMOVE holdExpiresAtEpoch, #ttl',
           ConditionExpression: 'bookingId = :bookingId AND (#status = :held OR #status = :active)',
-          ExpressionAttributeNames: { '#status': 'status' },
+          ExpressionAttributeNames: { '#status': 'status', '#ttl': 'ttl' },
           ExpressionAttributeValues: {
             ':released': 'RELEASED',
             ':held': 'HELD',
@@ -1388,9 +1388,9 @@ export class DynamoRepository {
             PK: `ROOM#${night.roomId}`,
             SK: `NIGHT#${night.date}`,
           },
-          UpdateExpression: 'SET #status = :released, updatedAt = :now REMOVE holdExpiresAtEpoch, ttl',
+          UpdateExpression: 'SET #status = :released, updatedAt = :now REMOVE holdExpiresAtEpoch, #ttl',
           ConditionExpression: '#status = :expected AND bookingId = :bookingId',
-          ExpressionAttributeNames: { '#status': 'status' },
+          ExpressionAttributeNames: { '#status': 'status', '#ttl': 'ttl' },
           ExpressionAttributeValues: {
             ':released': 'RELEASED',
             ':expected': expectedReservationStatus,

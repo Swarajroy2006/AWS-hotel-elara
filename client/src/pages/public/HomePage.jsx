@@ -51,18 +51,26 @@ function HomePage() {
         setRoomsLoading(false);
       });
 
-    Promise.all([
+    const isNotFound = (reason) => reason?.response?.status === 404;
+
+    Promise.allSettled([
       getFacilities(),
       getDiningOverview(),
       getGalleryImages(),
       getPublicSettings(),
     ]).then(([facRes, diningRes, galRes, settingsRes]) => {
-      setFacilities((facRes.facilities || []).slice(0, 4));
-      setDining(diningRes.dining || null);
-      setGallery(galRes.images || []);
-      setSettings(settingsRes.settings || null);
-    }).catch(() => {
-      setContentError('Hotel editorial content could not be loaded. Please try again.');
+      const unexpectedFailures = [facRes, diningRes, galRes, settingsRes].filter(
+        (res) => res.status === 'rejected' && !isNotFound(res.reason)
+      );
+
+      setFacilities(facRes.status === 'fulfilled' ? (facRes.value.facilities || []).slice(0, 4) : []);
+      setDining(diningRes.status === 'fulfilled' ? diningRes.value.dining || null : null);
+      setGallery(galRes.status === 'fulfilled' ? galRes.value.images || [] : []);
+      setSettings(settingsRes.status === 'fulfilled' ? settingsRes.value.settings || null : null);
+
+      if (unexpectedFailures.length > 0) {
+        setContentError('Hotel editorial content could not be loaded. Please try again.');
+      }
     });
   };
 
@@ -145,11 +153,11 @@ function HomePage() {
           <div className="lg:col-span-6 space-y-6">
             <SectionHeader
               eyebrow={settings?.aboutContent?.eyebrow || 'The Sanctuary'}
-              title={settings?.aboutContent?.title || 'Architecture shaped by stillness, light, and coastal timber.'}
-              description={settings?.aboutContent?.description || 'Tucked along a quiet cypress ridge above the Pacific mist, Hotel Elara brings thoughtfully proportioned suites together with a saltwater courtyard pool and seasonal hearth dining.'}
+              title={settings?.aboutContent?.title || 'Architecture shaped by stillness, light, and warm timber.'}
+              description={settings?.aboutContent?.description || 'Set in the leafy avenues of Salt Lake City, Kolkata, Hotel Elara pairs thoughtfully proportioned suites with a quiet courtyard pool and seasonal dining.'}
             />
             <p className="max-w-xl text-base leading-relaxed text-elara-muted">
-              {settings?.aboutContent?.body || 'Rather than spectacle, we build for quiet permanence—hand-troweled lime plaster, smoked white oak, organic Belgian linen, and warm unhurried hospitality from the moment you cross our threshold.'}
+              {settings?.aboutContent?.body || 'Rather than spectacle, we build for quiet permanence—hand-troweled lime plaster, smoked oak, breathable linen, and unhurried hospitality from the moment you arrive.'}
             </p>
             <div className="pt-2">
               <Link
@@ -331,7 +339,7 @@ function HomePage() {
       <section className="elara-section bg-elara-forest text-elara-ivory">
         <div className="elara-container max-w-3xl text-center">
           <h2 className="font-display text-3xl sm:text-5xl font-normal leading-tight">
-            Your coastal sanctuary awaits.
+            Your sanctuary in Salt Lake awaits.
           </h2>
           <p className="mx-auto mt-4 max-w-xl text-base leading-relaxed text-elara-ivory/80">
             Browse our full suite collection or reach our concierge team to tailor an extended retreat, private dining evening, or wellness itinerary.
