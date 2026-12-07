@@ -147,7 +147,7 @@ GitHub Actions run #39 (run ID `47896075545`) on branch commit `e540f15`:
 - Python Lambda `py_compile`: passed.
 - Tests: 171 passed, 6 failed. The six remaining failures are in existing OTP/authentication, editorial image upload, and observability tests; the chatbot API tests pass.
 
-The current test alias has been exercised directly through Lex Runtime. That is not a website end-to-end test; the Express hosting runtime identity still blocks website activation.
+The current test alias has been exercised directly through Lex Runtime. A fresh direct check returned five room cards from DynamoDB through Lambda. This is not a website end-to-end test; the Express hosting runtime identity still blocks website activation. The new branch-only follow-up/date handler changes are not in the deployed Lambda package until the deployment steps above are run.
 
 ## Remaining before merge / website activation
 
