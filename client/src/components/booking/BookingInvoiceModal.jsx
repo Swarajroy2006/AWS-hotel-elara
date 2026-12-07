@@ -107,6 +107,12 @@ export function BookingInvoiceModal({ invoice, onClose }) {
   const paymentLabel =
     PAYMENT_STATUS_LABEL[invoice?.paymentStatus] ||
     (invoice?.status === 'CONFIRMED' ? 'Paid' : 'Pending');
+  const razorpayTransactionId =
+    invoice?.payment?.transactionId ||
+    invoice?.razorpayTransactionId ||
+    invoice?.razorpayPaymentId ||
+    invoice?.payment?.razorpayPaymentId ||
+    null;
 
   const handlePrint = () => {
     if (invoice?.invoiceId) {
@@ -183,7 +189,7 @@ export function BookingInvoiceModal({ invoice, onClose }) {
                 </p>
                 <h2
                   id="invoice-modal-title"
-                  className="mt-1 font-display text-2xl tracking-tight text-elara-dark sm:text-[26px]"
+                  className="mt-1 whitespace-nowrap font-display text-xl tracking-tight text-elara-dark sm:text-[23px]"
                 >
                   {invoice.invoiceId}
                 </h2>
@@ -275,6 +281,14 @@ export function BookingInvoiceModal({ invoice, onClose }) {
                       {invoice.bookingId}
                     </dd>
                   </div>
+                  {razorpayTransactionId && (
+                    <div>
+                      <dt className="block text-elara-muted">Razorpay transaction ID</dt>
+                      <dd className="mt-0.5 break-all font-mono text-[11px] font-medium text-elara-dark">
+                        {razorpayTransactionId}
+                      </dd>
+                    </div>
+                  )}
                 </dl>
               </div>
             </section>

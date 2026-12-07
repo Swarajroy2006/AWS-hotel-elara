@@ -396,7 +396,7 @@ export function ProfilePhotoEditorModal({
                 type="button"
                 aria-label="Zoom out"
                 disabled={working || zoom <= 1}
-                onClick={() => setZoom((z) => Math.max(1, Number((z - 0.15).toFixed(2))))}
+                onClick={() => setZoom((z) => Math.max(1, Number((z - 0.2).toFixed(2))))}
                 className="rounded-md p-1 text-elara-muted hover:bg-white hover:text-elara-dark disabled:opacity-40"
               >
                 <MagnifyingGlassMinusIcon className="h-4 w-4" aria-hidden="true" />
@@ -416,7 +416,7 @@ export function ProfilePhotoEditorModal({
                 type="button"
                 aria-label="Zoom in"
                 disabled={working || zoom >= 3}
-                onClick={() => setZoom((z) => Math.min(3, Number((z + 0.15).toFixed(2))))}
+                onClick={() => setZoom((z) => Math.min(3, Number((z + 0.2).toFixed(2))))}
                 className="rounded-md p-1 text-elara-muted hover:bg-white hover:text-elara-dark disabled:opacity-40"
               >
                 <MagnifyingGlassPlusIcon className="h-4 w-4" aria-hidden="true" />

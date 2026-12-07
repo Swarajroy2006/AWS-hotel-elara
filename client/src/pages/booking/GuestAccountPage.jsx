@@ -526,6 +526,14 @@ function GuestAccountPage() {
               Reference <span className="font-medium text-elara-dark">{booking.bookingId.slice(0, 8).toUpperCase()}</span>
               {booking.invoiceId && <span> · Invoice {booking.invoiceId}</span>}
             </p>
+            {(booking.razorpayTransactionId || booking.razorpayPaymentId) && (
+              <p>
+                Razorpay transaction ID{' '}
+                <span className="font-mono font-medium text-elara-dark">
+                  {booking.razorpayTransactionId || booking.razorpayPaymentId}
+                </span>
+              </p>
+            )}
             {booking.pricing && (booking.pricing.taxAmount > 0 || booking.pricing.serviceFeeAmount > 0) && (
               <p>
                 Room {formatCurrency(booking.pricing.roomSubtotal, currency)}

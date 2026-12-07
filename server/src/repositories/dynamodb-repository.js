@@ -550,7 +550,7 @@ export class DynamoRepository {
           TableName: tableName,
           Key: { PK: `BOOKING#${bookingId}`, SK: 'META' },
           UpdateExpression: isRazorpay
-            ? `SET #status = :confirmed, paymentStatus = :captured, razorpayPaymentId = :paymentId, paymentCapturedAt = :capturedAt, updatedAt = :capturedAt${extraSetClauses.length ? `, ${extraSetClauses.join(', ')}` : ''}`
+            ? `SET #status = :confirmed, paymentStatus = :captured, razorpayPaymentId = :paymentId, razorpayTransactionId = :paymentId, paymentCapturedAt = :capturedAt, updatedAt = :capturedAt${extraSetClauses.length ? `, ${extraSetClauses.join(', ')}` : ''}`
             : `SET #status = :confirmed, paymentStatus = :simulated, simulatedAt = :simulatedAt, updatedAt = :simulatedAt${extraSetClauses.length ? `, ${extraSetClauses.join(', ')}` : ''} REMOVE paymentFailureCode`,
           ConditionExpression: isRazorpay
             ? '#status = :pending AND razorpayOrderId = :orderId AND paymentStatus <> :captured AND holdExpiresAtEpoch > :nowEpoch'
@@ -703,7 +703,7 @@ export class DynamoRepository {
           TableName: tableName,
           Key: { PK: `BOOKING#${bookingId}`, SK: 'META' },
           UpdateExpression: isRazorpay
-            ? `SET paymentStatus = :failed, razorpayPaymentId = :paymentId, paymentFailureCode = :failureCode, updatedAt = :now${nextTimeline ? ', timeline = :timeline' : ''}`
+            ? `SET paymentStatus = :failed, razorpayPaymentId = :paymentId, razorpayTransactionId = :paymentId, paymentFailureCode = :failureCode, updatedAt = :now${nextTimeline ? ', timeline = :timeline' : ''}`
             : `SET paymentStatus = :failed, paymentFailureCode = :failureCode, updatedAt = :now${nextTimeline ? ', timeline = :timeline' : ''}`,
           ConditionExpression: isRazorpay
             ? '#status = :pending AND razorpayOrderId = :orderId AND holdExpiresAtEpoch > :nowEpoch AND paymentStatus <> :captured'
@@ -746,7 +746,7 @@ export class DynamoRepository {
           TableName: tableName,
           Key: { PK: `BOOKING#${bookingId}`, SK: 'META' },
           UpdateExpression:
-            'SET paymentStatus = :captured, razorpayPaymentId = :paymentId, paymentCapturedAt = :capturedAt, updatedAt = :capturedAt',
+            'SET paymentStatus = :captured, razorpayPaymentId = :paymentId, razorpayTransactionId = :paymentId, paymentCapturedAt = :capturedAt, updatedAt = :capturedAt',
           ConditionExpression:
             '((#status = :expired OR #status = :cancelled) AND razorpayOrderId = :orderId) OR (paymentStatus = :captured AND razorpayPaymentId = :paymentId)',
           ExpressionAttributeNames: { '#status': 'status' },

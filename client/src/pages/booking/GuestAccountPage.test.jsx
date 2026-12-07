@@ -46,6 +46,7 @@ const sampleBookings = [
     },
     status: 'PENDING_PAYMENT',
     paymentStatus: 'FAILED',
+    razorpayTransactionId: 'pay_FailedAttempt99',
     holdExpiresAtEpoch: Math.floor(Date.now() / 1000) + 900,
     holdExpiresAt: new Date(Date.now() + 900000).toISOString(),
     timeline: [
@@ -154,6 +155,7 @@ describe('GuestAccountPage booking management', () => {
     await waitFor(() => {
       expect(screen.getByText('Forest Terrace King')).toBeInTheDocument();
     });
+    expect(screen.getByText('pay_FailedAttempt99')).toBeInTheDocument();
 
     // Payment retry UI is shown for FAILED hold
     expect(screen.getByRole('button', { name: 'Retry payment' })).toBeInTheDocument();

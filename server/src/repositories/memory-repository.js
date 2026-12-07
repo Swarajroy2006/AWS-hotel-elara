@@ -305,6 +305,7 @@ export class MemoryRepository {
     if (isRazorpay) {
       booking.paymentStatus = 'CAPTURED';
       booking.razorpayPaymentId = paymentId;
+      booking.razorpayTransactionId = paymentId;
       booking.paymentCapturedAt = effectiveTimestamp;
     } else {
       booking.paymentStatus = 'SIMULATED';
@@ -378,7 +379,10 @@ export class MemoryRepository {
       throw new AppError(409, 'The payment failure does not match an active booking.', 'BOOKING_CONFLICT');
     }
     booking.paymentStatus = 'FAILED';
-    if (paymentId) booking.razorpayPaymentId = paymentId;
+    if (paymentId) {
+      booking.razorpayPaymentId = paymentId;
+      booking.razorpayTransactionId = paymentId;
+    }
     booking.paymentFailureCode = failureCode || 'PAYMENT_FAILED';
     booking.updatedAt = new Date(nowEpoch * 1000).toISOString();
     if (timelineEvent) {
@@ -394,6 +398,7 @@ export class MemoryRepository {
     if (!['EXPIRED', 'CANCELLED'].includes(booking.status)) return false;
     booking.paymentStatus = 'CAPTURED';
     booking.razorpayPaymentId = paymentId;
+    booking.razorpayTransactionId = paymentId;
     booking.paymentCapturedAt = capturedAt;
     booking.updatedAt = capturedAt;
     return true;

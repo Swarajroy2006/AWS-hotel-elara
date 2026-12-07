@@ -386,6 +386,9 @@ export function normalizeBookingRecord(booking) {
       (['CONFIRMED', 'CHECKED_IN', 'CHECKED_OUT', 'COMPLETED'].includes(booking.status)
         ? generateInvoiceId(booking.bookingId, booking.createdAt)
         : null),
+    razorpayPaymentId: booking.razorpayPaymentId || null,
+    razorpayOrderId: booking.razorpayOrderId || null,
+    razorpayTransactionId: booking.razorpayTransactionId || booking.razorpayPaymentId || null,
     confirmationEmailStatus: booking.confirmationEmailStatus || 'PENDING',
     reminderEmailStatus: booking.reminderEmailStatus || 'PENDING',
   };

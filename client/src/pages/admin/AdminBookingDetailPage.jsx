@@ -250,9 +250,17 @@ function AdminBookingDetailPage() {
               <dd><StatusBadge status={booking.payment?.status} /></dd>
             </div>
             <div>
-              <dt className="text-xs text-elara-muted">Payment reference</dt>
-              <dd className="break-all text-xs">{booking.payment?.paymentId || booking.payment?.attemptId || '—'}</dd>
+              <dt className="text-xs text-elara-muted">Razorpay transaction ID</dt>
+              <dd className="break-all font-mono text-xs">
+                {booking.payment?.transactionId || booking.payment?.paymentId || booking.payment?.attemptId || '—'}
+              </dd>
             </div>
+            {booking.payment?.orderId && (
+              <div>
+                <dt className="text-xs text-elara-muted">Razorpay order ID</dt>
+                <dd className="break-all font-mono text-xs">{booking.payment.orderId}</dd>
+              </div>
+            )}
             <div>
               <dt className="text-xs text-elara-muted">Total refunded</dt>
               <dd>{formatCurrency(Math.round(refundedPaise / 100), booking.currency)}</dd>

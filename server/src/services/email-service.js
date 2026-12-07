@@ -470,9 +470,11 @@ export async function sendBookingConfirmation({ to, firstName, booking }) {
   const roomSummary = formatBookingRoomSummary(booking);
   const currency = booking.pricing?.currency || booking.currency || 'INR';
   const totalAmount = booking.pricing?.totalAmount ?? booking.totalPrice;
+  const razorpayTxnId = booking.razorpayTransactionId || booking.razorpayPaymentId;
   const bodyRows = [
     ['Booking reference', booking.bookingId],
     ...(booking.invoiceId ? [['Invoice ID', booking.invoiceId]] : []),
+    ...(razorpayTxnId ? [['Razorpay transaction ID', razorpayTxnId]] : []),
     ['Room(s)', roomSummary],
     ['Check-in', booking.checkIn],
     ['Check-out', booking.checkOut],

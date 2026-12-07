@@ -870,7 +870,9 @@ export async function verifyBookingPayment(
     );
   }
 
-  if (booking.status === 'CONFIRMED' && booking.razorpayPaymentId === paymentId) return booking;
+  if (booking.status === 'CONFIRMED' && booking.razorpayPaymentId === paymentId) {
+    return normalizeBookingRecord(booking);
+  }
   booking = await releaseExpiredHolds(repository, booking, nowEpoch);
   if (!booking) throw new AppError(404, 'Booking not found.', 'BOOKING_NOT_FOUND');
   if (booking.status === 'EXPIRED' || booking.status === 'CANCELLED') {
@@ -883,6 +885,17 @@ export async function verifyBookingPayment(
   }
   assertHoldActive(booking, nowEpoch);
 
+  const invoiceId = booking.invoiceId || generateInvoiceId(bookingId, booking.createdAt || nowIso);
+  const confirmedEvent = createTimelineEvent({
+    type: 'BOOKING_CONFIRMED',
+    label: 'Booking confirmed',
+    description: `Razorpay payment ${paymentId} captured. Invoice ${invoiceId} issued.`,
+    actorType: 'GUEST',
+    actorId: userId,
+    timestamp: nowIso,
+    metadata: { razorpayPaymentId: paymentId, razorpayTransactionId: paymentId, razorpayOrderId: orderId },
+  });
+
   let result;
   try {
     result = await repository.confirmPendingBooking(bookingId, {
@@ -890,12 +903,15 @@ export async function verifyBookingPayment(
       paymentId,
       nowEpoch,
       capturedAt: nowIso,
+      invoiceId,
+      confirmationEmailStatus: booking.guest?.email ? 'PENDING' : 'SKIPPED',
+      timelineEvent: confirmedEvent,
     });
   } catch (error) {
     if (error.code !== 'BOOKING_CONFLICT') throw error;
     const latest = await repository.getBooking(bookingId);
     if (latest?.status === 'CONFIRMED' && latest.razorpayPaymentId === paymentId) {
-      return latest;
+      return normalizeBookingRecord(latest);
     }
     throw error;
   }
@@ -923,11 +939,12 @@ export async function verifyBookingPayment(
     }, durationMs);
   }
 
-  if (result.transitioned && result.booking.guest?.email) {
-    await notifySafely(emailSender, result.booking);
+  const normalized = normalizeBookingRecord(result.booking);
+  if (result.transitioned && normalized.guest?.email) {
+    await notifySafely(emailSender, normalized);
   }
 
-  return result.booking;
+  return normalized;
 }
 
 /**
@@ -1099,12 +1116,25 @@ export async function generateBookingInvoice(
   const booking = normalizeBookingRecord(raw);
   const invoiceId = booking.invoiceId || generateInvoiceId(booking.bookingId, booking.createdAt);
 
+  const transactionId =
+    booking.razorpayTransactionId || booking.razorpayPaymentId || booking.paymentId || null;
+
   return {
     invoiceId,
     bookingId: booking.bookingId,
-    issuedAt: booking.simulatedAt || booking.createdAt,
+    issuedAt: booking.paymentCapturedAt || booking.simulatedAt || booking.createdAt,
     status: booking.status,
     paymentStatus: booking.paymentStatus,
+    razorpayTransactionId: transactionId,
+    razorpayPaymentId: booking.razorpayPaymentId || null,
+    razorpayOrderId: booking.razorpayOrderId || null,
+    payment: {
+      status: booking.paymentStatus || null,
+      transactionId,
+      razorpayPaymentId: booking.razorpayPaymentId || null,
+      razorpayOrderId: booking.razorpayOrderId || null,
+      capturedAt: booking.paymentCapturedAt || booking.simulatedAt || null,
+    },
     simulatedPaymentDisclaimer:
       booking.paymentStatus === 'SIMULATED'
         ? 'Simulated demo payment record. No real funds were collected or transferred.'
@@ -1371,14 +1401,26 @@ export async function processRazorpayWebhook(
   if (payment.status === 'captured' && payment.captured === true) {
     let current = await releaseExpiredHolds(repository, booking, nowEpoch);
     if (current?.status === 'PENDING_PAYMENT' && current.holdExpiresAtEpoch > nowEpoch) {
+      const invoiceId = current.invoiceId || generateInvoiceId(current.bookingId, current.createdAt || nowIso);
+      const confirmedEvent = createTimelineEvent({
+        type: 'BOOKING_CONFIRMED',
+        label: 'Booking confirmed',
+        description: `Razorpay payment ${entity.id} captured via webhook. Invoice ${invoiceId} issued.`,
+        actorType: 'SYSTEM',
+        timestamp: nowIso,
+        metadata: { razorpayPaymentId: entity.id, razorpayTransactionId: entity.id, razorpayOrderId: entity.order_id },
+      });
       const result = await repository.confirmPendingBooking(current.bookingId, {
         orderId: entity.order_id,
         paymentId: entity.id,
         nowEpoch,
         capturedAt: nowIso,
+        invoiceId,
+        confirmationEmailStatus: current.guest?.email ? 'PENDING' : 'SKIPPED',
+        timelineEvent: confirmedEvent,
       });
       processed = true;
-      if (result.transitioned) await notifySafely(emailSender, result.booking);
+      if (result.transitioned) await notifySafely(emailSender, normalizeBookingRecord(result.booking));
     } else if (['EXPIRED', 'CANCELLED'].includes(current?.status)) {
       await repository.recordLatePaymentCapture(current.bookingId, {
         orderId: entity.order_id,

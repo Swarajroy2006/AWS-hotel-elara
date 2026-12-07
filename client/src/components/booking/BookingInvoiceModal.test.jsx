@@ -8,6 +8,12 @@ const sampleInvoice = {
   issuedAt: '2026-12-07T10:00:00.000Z',
   status: 'CONFIRMED',
   paymentStatus: 'CAPTURED',
+  payment: {
+    status: 'CAPTURED',
+    transactionId: 'pay_TestTxn123456',
+    razorpayPaymentId: 'pay_TestTxn123456',
+    razorpayOrderId: 'order_TestOrder123',
+  },
   hotel: {
     name: 'Hotel Elara',
     address: 'EM-4/1, Sector-V, Salt Lake, Kolkata-700091, West Bengal, India',
@@ -68,6 +74,7 @@ describe('BookingInvoiceModal', () => {
     expect(screen.getByText('Deluxe Botanical King (3 nights)')).toBeInTheDocument();
     expect(screen.getByText(/₹15,500 \/ night/)).toBeInTheDocument();
     expect(screen.getByText('₹57,195')).toBeInTheDocument();
+    expect(screen.getByText('pay_TestTxn123456')).toBeInTheDocument();
     expect(screen.getByText(/Free cancellation until 2026-12-19/)).toBeInTheDocument();
   });
 

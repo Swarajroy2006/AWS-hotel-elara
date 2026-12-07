@@ -11,6 +11,7 @@ import {
 } from '../src/services/hotel-service.js';
 import {
   createBooking,
+  generateBookingInvoice,
   retryBookingPayment,
   verifyBookingPayment,
 } from '../src/services/booking-payment-service.js';
@@ -225,7 +226,11 @@ test('payment verification confirms only a server-fetched captured payment and i
 
   assert.equal(confirmed.status, 'CONFIRMED');
   assert.equal(confirmed.paymentStatus, 'CAPTURED');
+  assert.equal(confirmed.razorpayTransactionId, 'pay_test_1');
   assert.equal(repeated.razorpayPaymentId, 'pay_test_1');
+  assert.equal((await repository.getBooking(booking.bookingId)).razorpayTransactionId, 'pay_test_1');
+  const invoice = await generateBookingInvoice(repository, booking.bookingId, 'guest-sub-1');
+  assert.equal(invoice.payment.transactionId, 'pay_test_1');
   assert.equal(confirmations.length, 1);
   assert.deepEqual(
     (await repository.getReservations(booking.roomId, booking.nights)).map((item) => item.status),

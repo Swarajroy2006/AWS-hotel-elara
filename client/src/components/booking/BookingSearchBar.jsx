@@ -634,6 +634,14 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
                   <dd className="text-right font-medium">{pendingBooking.invoiceId}</dd>
                 </>
               )}
+              {(pendingBooking.razorpayTransactionId || pendingBooking.razorpayPaymentId) && (
+                <>
+                  <dt>Transaction ID</dt>
+                  <dd className="break-all text-right font-mono text-xs font-medium">
+                    {pendingBooking.razorpayTransactionId || pendingBooking.razorpayPaymentId}
+                  </dd>
+                </>
+              )}
               <dt>Payment status</dt>
               <dd className="text-right font-medium">Successful</dd>
             </dl>
