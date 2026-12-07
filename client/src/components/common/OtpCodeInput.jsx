@@ -9,7 +9,6 @@ import { cn } from '../../utils/cn.js';
 export function OtpCodeInput({
   id,
   name = 'one-time-code',
-  label = 'Verification code',
   value = '',
   onChange,
   length = 6,

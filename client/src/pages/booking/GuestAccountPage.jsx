@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { EyeIcon, EyeSlashIcon } from '@phosphor-icons/react';
 import Button from '../../components/common/Button.jsx';
 import OtpCodeInput from '../../components/common/OtpCodeInput.jsx';
 import LoadingSkeleton from '../../components/admin/LoadingSkeleton.jsx';
@@ -20,11 +21,14 @@ import BookingModifyModal from '../../components/booking/BookingModifyModal.jsx'
 import BookingTimeline from '../../components/booking/BookingTimeline.jsx';
 import { openRazorpayCheckout } from '../../services/payments/razorpayCheckout.js';
 import {
+  changeCurrentPassword,
   requestEmailChange,
   requestPhoneChange,
+  resendRegistrationOtp,
   updateCurrentProfile,
   verifyEmailChange,
   verifyPhoneChange,
+  verifyRegistrationContact,
   uploadProfilePhoto,
   removeProfilePhoto,
 } from '../../services/api/authService.js';
@@ -61,6 +65,7 @@ const paymentStatusLabel = {
 
 function GuestAccountPage() {
   const { user, refreshUser } = useAuth();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const currentView = searchParams.get('view') === 'bookings' ? 'bookings' : 'profile';
   const [profile, setProfile] = useState({
@@ -74,11 +79,26 @@ function GuestAccountPage() {
   const [sendingContact, setSendingContact] = useState(false);
   const [verifyingContact, setVerifyingContact] = useState(false);
   const [pendingContact, setPendingContact] = useState('');
+  const [contactPasswordPrompt, setContactPasswordPrompt] = useState('');
+  const [pendingVerification, setPendingVerification] = useState('');
+  const [verifyExistingCode, setVerifyExistingCode] = useState('');
+  const [sendingVerification, setSendingVerification] = useState(false);
+  const [confirmingVerification, setConfirmingVerification] = useState(false);
   const [newEmail, setNewEmail] = useState('');
   const [newPhoneNumber, setNewPhoneNumber] = useState('');
   const [currentPassword, setCurrentPassword] = useState('');
   const [emailCode, setEmailCode] = useState('');
   const [phoneCode, setPhoneCode] = useState('');
+  const [passwordForm, setPasswordForm] = useState({
+    currentPassword: '',
+    newPassword: '',
+    confirmPassword: '',
+  });
+  const [showPasswords, setShowPasswords] = useState({
+    next: false,
+    confirm: false,
+  });
+  const [changingPassword, setChangingPassword] = useState(false);
   const [resendCountdown, setResendCountdown] = useState(0);
   const [activeBooking, setActiveBooking] = useState('');
   const [invoiceModal, setInvoiceModal] = useState(null);
@@ -207,6 +227,7 @@ function GuestAccountPage() {
         ? await requestEmailChange(newEmail.trim(), currentPassword)
         : await requestPhoneChange(newPhoneNumber.trim(), currentPassword);
       setPendingContact(type);
+      setContactPasswordPrompt('');
       setCurrentPassword('');
       setResendCountdown(result.resendAfterSeconds || 0);
       setNotice(result.message);
@@ -237,6 +258,90 @@ function GuestAccountPage() {
       setError(requestError.response?.data?.error?.message || 'The verification code could not be confirmed.');
     } finally {
       setVerifyingContact(false);
+    }
+  };
+
+  const sendVerifyExistingCode = async (type) => {
+    setError('');
+    setNotice('');
+    setSendingVerification(true);
+    try {
+      const result = await resendRegistrationOtp({
+        channel: type === 'email' ? 'email' : 'sms',
+        contact: type === 'email' ? user.email : user.phoneNumber,
+      });
+      setPendingVerification(type);
+      setVerifyExistingCode('');
+      setResendCountdown(result.resendAfterSeconds || 0);
+      setNotice(
+        type === 'email'
+          ? 'A verification code was sent to your email address.'
+          : 'A verification code was sent to your mobile number.'
+      );
+    } catch (requestError) {
+      setError(requestError.response?.data?.error?.message || 'A verification code could not be requested.');
+    } finally {
+      setSendingVerification(false);
+    }
+  };
+
+  const confirmVerifyExistingCode = async (event) => {
+    event.preventDefault();
+    if (!pendingVerification) return;
+    setError('');
+    setNotice('');
+    setConfirmingVerification(true);
+    try {
+      await verifyRegistrationContact({
+        channel: pendingVerification === 'email' ? 'email' : 'sms',
+        contact: pendingVerification === 'email' ? user.email : user.phoneNumber,
+        code: verifyExistingCode.trim(),
+      });
+      await refreshUser();
+      const verifiedType = pendingVerification;
+      setPendingVerification('');
+      setVerifyExistingCode('');
+      setResendCountdown(0);
+      setNotice(verifiedType === 'email' ? 'Email address verified.' : 'Mobile number verified.');
+    } catch (requestError) {
+      setError(requestError.response?.data?.error?.message || 'The verification code could not be confirmed.');
+    } finally {
+      setConfirmingVerification(false);
+    }
+  };
+
+  const handleChangePassword = async (event) => {
+    event.preventDefault();
+    setError('');
+    setNotice('');
+    if (!passwordForm.currentPassword) {
+      setError('Enter your current password.');
+      return;
+    }
+    if (!passwordForm.newPassword) {
+      setError('Enter a new password.');
+      return;
+    }
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      setError('New passwords do not match.');
+      return;
+    }
+    setChangingPassword(true);
+    try {
+      const result = await changeCurrentPassword({
+        currentPassword: passwordForm.currentPassword,
+        newPassword: passwordForm.newPassword,
+      });
+      setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      await refreshUser();
+      navigate(ROUTES.LOGIN, {
+        replace: true,
+        state: { message: result.message || 'Password updated. Sign in again to continue.' },
+      });
+    } catch (requestError) {
+      setError(requestError.response?.data?.error?.message || 'Password could not be updated.');
+    } finally {
+      setChangingPassword(false);
     }
   };
 
@@ -572,10 +677,27 @@ function GuestAccountPage() {
             </div>
             <p className="mt-4 font-display text-2xl text-elara-dark">{user.firstName} {user.lastName}</p>
             <p className="mt-1 break-words text-sm text-elara-muted">{user.email || 'Guest account'}</p>
-            <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-elara-ivory px-3 py-1 text-xs font-medium text-elara-forest">
-              <span className="h-2 w-2 rounded-full bg-elara-gold" />
-              {user.emailVerified ? 'Verified account' : 'Verification pending'}
-            </p>
+            {(() => {
+              const hasVerifiedContact = Boolean(user.emailVerified || user.phoneVerified);
+              const isAccountActive = user.accountStatus
+                ? user.accountStatus === 'ACTIVE'
+                : hasVerifiedContact;
+              return (
+                <>
+                  <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-elara-ivory px-3 py-1 text-xs font-medium text-elara-forest">
+                    <span className={`h-2 w-2 rounded-full ${isAccountActive ? 'bg-emerald-600' : 'bg-elara-gold'}`} />
+                    {isAccountActive ? 'Verified account' : 'Verification pending'}
+                  </p>
+                  {isAccountActive && ((user.email && !user.emailVerified) || (user.phoneNumber && !user.phoneVerified)) && (
+                    <p className="mt-2 text-xs text-elara-muted">
+                      {!user.emailVerified && user.email
+                        ? 'Email address not verified yet.'
+                        : 'Mobile number not verified yet.'}
+                    </p>
+                  )}
+                </>
+              );
+            })()}
             <div className="mt-6 flex flex-col gap-2">
               <input ref={photoInputRef} type="file" accept={photoTypes.join(',')} onChange={selectPhoto} className="sr-only" />
               <Button type="button" variant="outline" size="md" className="w-full" onClick={() => photoInputRef.current?.click()} disabled={photoBusy}>{user.profilePhotoUrl ? 'Change photo' : 'Add photo'}</Button>
@@ -623,38 +745,117 @@ function GuestAccountPage() {
             <div className="rounded-xl border elara-hairline bg-white p-6 shadow-card space-y-5">
               <div>
                 <h2 className="font-display text-2xl text-elara-dark">Contact &amp; security</h2>
-                <p className="mt-1 text-sm text-elara-muted">Enter your current password before requesting an email or mobile change.</p>
+                <p className="mt-1 text-sm text-elara-muted">Verify your contact details or update your email and mobile number.</p>
               </div>
 
-              <div>
-                <label htmlFor="profile-current-password" className="block font-ui text-xs font-medium text-elara-charcoal/80">
-                  Current password
-                </label>
-                <input
-                  id="profile-current-password"
-                  name="currentPassword"
-                  type="password"
-                  autoComplete="current-password"
-                  value={currentPassword}
-                  onChange={(event) => setCurrentPassword(event.target.value)}
-                  className="mt-1.5 w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/40 px-3 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none sm:max-w-sm"
-                />
-              </div>
-
-              <div className="grid gap-4 border-t elara-hairline pt-5 sm:grid-cols-2">
-                <div className="rounded-lg bg-elara-ivory/60 p-3.5 text-sm">
-                  <span className="font-ui text-xs text-elara-muted">Email address</span>
-                  <p className="mt-1 font-medium text-elara-dark">{maskEmail(user.email)}</p>
-                  <span className="mt-1 inline-block text-xs text-elara-forest">{user.emailVerified ? 'Verified' : 'Not verified'}</span>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="flex flex-col justify-between gap-2.5 rounded-lg bg-elara-ivory/60 p-3.5 text-sm">
+                  <div>
+                    <span className="font-ui text-xs text-elara-muted">Email address</span>
+                    <p className="mt-1 font-medium text-elara-dark">{maskEmail(user.email)}</p>
+                    <span
+                      className={`mt-1 inline-block text-xs font-medium ${
+                        user.emailVerified ? 'text-emerald-800' : 'text-amber-800'
+                      }`}
+                    >
+                      {user.emailVerified ? 'Verified' : user.email ? 'Not verified' : 'Not added'}
+                    </span>
+                  </div>
+                  {user.email && !user.emailVerified && (
+                    <div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={sendingVerification || confirmingVerification || resendCountdown > 0}
+                        onClick={() => sendVerifyExistingCode('email')}
+                      >
+                        {sendingVerification && pendingVerification !== 'phone' ? 'Sending…' : 'Verify email'}
+                      </Button>
+                    </div>
+                  )}
                 </div>
-                <div className="rounded-lg bg-elara-ivory/60 p-3.5 text-sm">
-                  <span className="font-ui text-xs text-elara-muted">Mobile number</span>
-                  <p className="mt-1 font-medium text-elara-dark">{maskPhone(user.phoneNumber)}</p>
-                  <span className="mt-1 inline-block text-xs text-elara-forest">{user.phoneVerified ? 'Verified' : 'Not verified'}</span>
+                <div className="flex flex-col justify-between gap-2.5 rounded-lg bg-elara-ivory/60 p-3.5 text-sm">
+                  <div>
+                    <span className="font-ui text-xs text-elara-muted">Mobile number</span>
+                    <p className="mt-1 font-medium text-elara-dark">{maskPhone(user.phoneNumber)}</p>
+                    <span
+                      className={`mt-1 inline-block text-xs font-medium ${
+                        user.phoneVerified ? 'text-emerald-800' : 'text-amber-800'
+                      }`}
+                    >
+                      {user.phoneVerified ? 'Verified' : user.phoneNumber ? 'Not verified' : 'Not added'}
+                    </span>
+                  </div>
+                  {user.phoneNumber && !user.phoneVerified && (
+                    <div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={sendingVerification || confirmingVerification || resendCountdown > 0}
+                        onClick={() => sendVerifyExistingCode('phone')}
+                      >
+                        {sendingVerification && pendingVerification === 'phone' ? 'Sending…' : 'Verify mobile'}
+                      </Button>
+                    </div>
+                  )}
                 </div>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+              {pendingVerification && (
+                <form
+                  onSubmit={confirmVerifyExistingCode}
+                  className="space-y-3 rounded-xl border elara-hairline bg-elara-ivory/50 p-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label
+                      htmlFor="profile-verify-existing-code"
+                      className="font-ui text-xs font-medium text-elara-dark"
+                    >
+                      {pendingVerification === 'email'
+                        ? `Enter the 6-digit code sent to ${maskEmail(user.email)}`
+                        : `Enter the 6-digit code sent to ${maskPhone(user.phoneNumber)}`}
+                    </label>
+                    <button
+                      type="button"
+                      className="text-xs text-elara-muted underline underline-offset-4 hover:text-elara-dark"
+                      onClick={() => {
+                        setPendingVerification('');
+                        setVerifyExistingCode('');
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+                    <OtpCodeInput
+                      id="profile-verify-existing-code"
+                      name="verifyExistingCode"
+                      value={verifyExistingCode}
+                      onChange={setVerifyExistingCode}
+                      disabled={confirmingVerification}
+                      required
+                      autoFocus
+                      boxClassName="h-11"
+                    />
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      size="sm"
+                      disabled={confirmingVerification || verifyExistingCode.trim().length < 6}
+                    >
+                      {confirmingVerification
+                        ? 'Verifying…'
+                        : pendingVerification === 'email'
+                          ? 'Confirm email verification'
+                          : 'Confirm mobile verification'}
+                    </Button>
+                  </div>
+                </form>
+              )}
+
+              <div className="grid gap-3 border-t elara-hairline pt-5 sm:grid-cols-[1fr_auto]">
                 <div>
                   <label htmlFor="profile-new-email" className="block font-ui text-xs font-medium text-elara-charcoal/80">
                     {user.email ? 'New email address' : 'Add email address'}
@@ -675,12 +876,54 @@ function GuestAccountPage() {
                   variant="outline"
                   size="sm"
                   className="self-end"
-                  disabled={!newEmail.trim() || !currentPassword || savingProfile || sendingContact || resendCountdown > 0}
-                  onClick={(event) => sendContactCode(event, 'email')}
+                  disabled={!newEmail.trim() || savingProfile || sendingContact || resendCountdown > 0}
+                  onClick={() => {
+                    setError('');
+                    setCurrentPassword('');
+                    setContactPasswordPrompt('email');
+                  }}
                 >
-                  {sendingContact ? 'Sending…' : user.email ? 'Change email' : 'Add email'}
+                  {user.email ? 'Change email' : 'Add email'}
                 </Button>
               </div>
+              {contactPasswordPrompt === 'email' && (
+                <form
+                  onSubmit={(event) => sendContactCode(event, 'email')}
+                  className="space-y-3 rounded-xl border elara-hairline bg-elara-ivory/50 p-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label htmlFor="profile-confirm-email-password" className="font-ui text-xs font-medium text-elara-dark">
+                      Enter your password to confirm email change
+                    </label>
+                    <button
+                      type="button"
+                      className="text-xs text-elara-muted underline underline-offset-4 hover:text-elara-dark"
+                      onClick={() => {
+                        setContactPasswordPrompt('');
+                        setCurrentPassword('');
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+                    <input
+                      id="profile-confirm-email-password"
+                      name="confirmEmailPassword"
+                      type="password"
+                      autoComplete="off"
+                      placeholder="Password"
+                      value={currentPassword}
+                      onChange={(event) => setCurrentPassword(event.target.value)}
+                      className="w-full rounded-lg border border-elara-forest/20 bg-white px-3 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:outline-none"
+                      required
+                    />
+                    <Button type="submit" variant="primary" size="sm" disabled={!currentPassword || sendingContact}>
+                      {sendingContact ? 'Sending…' : 'Send code'}
+                    </Button>
+                  </div>
+                </form>
+              )}
               {pendingContact === 'email' && (
                 <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
                   <div>
@@ -726,12 +969,54 @@ function GuestAccountPage() {
                   variant="outline"
                   size="sm"
                   className="self-end"
-                  disabled={!newPhoneNumber.trim() || !currentPassword || savingProfile || sendingContact || resendCountdown > 0}
-                  onClick={(event) => sendContactCode(event, 'phone')}
+                  disabled={!newPhoneNumber.trim() || savingProfile || sendingContact || resendCountdown > 0}
+                  onClick={() => {
+                    setError('');
+                    setCurrentPassword('');
+                    setContactPasswordPrompt('phone');
+                  }}
                 >
-                  {sendingContact ? 'Sending…' : user.phoneNumber ? 'Change mobile' : 'Add mobile'}
+                  {user.phoneNumber ? 'Change mobile' : 'Add mobile'}
                 </Button>
               </div>
+              {contactPasswordPrompt === 'phone' && (
+                <form
+                  onSubmit={(event) => sendContactCode(event, 'phone')}
+                  className="space-y-3 rounded-xl border elara-hairline bg-elara-ivory/50 p-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label htmlFor="profile-confirm-phone-password" className="font-ui text-xs font-medium text-elara-dark">
+                      Enter your password to confirm mobile change
+                    </label>
+                    <button
+                      type="button"
+                      className="text-xs text-elara-muted underline underline-offset-4 hover:text-elara-dark"
+                      onClick={() => {
+                        setContactPasswordPrompt('');
+                        setCurrentPassword('');
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+                    <input
+                      id="profile-confirm-phone-password"
+                      name="confirmPhonePassword"
+                      type="password"
+                      autoComplete="off"
+                      placeholder="Password"
+                      value={currentPassword}
+                      onChange={(event) => setCurrentPassword(event.target.value)}
+                      className="w-full rounded-lg border border-elara-forest/20 bg-white px-3 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:outline-none"
+                      required
+                    />
+                    <Button type="submit" variant="primary" size="sm" disabled={!currentPassword || sendingContact}>
+                      {sendingContact ? 'Sending…' : 'Send code'}
+                    </Button>
+                  </div>
+                </form>
+              )}
               {pendingContact === 'phone' && (
                 <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
                   <div>
@@ -762,6 +1047,87 @@ function GuestAccountPage() {
                 </p>
               )}
             </div>
+
+            <form onSubmit={handleChangePassword} className="rounded-xl border elara-hairline bg-white p-6 shadow-card space-y-5">
+              <div>
+                <h2 className="font-display text-2xl text-elara-dark">Change password</h2>
+                <p className="mt-1 text-sm text-elara-muted">
+                  Update your password. For security, changing your password signs out active sessions.
+                </p>
+              </div>
+              <div className="space-y-4">
+                <div className="sm:max-w-md">
+                  <label
+                    htmlFor="account-currentPassword"
+                    className="block font-ui text-xs font-medium text-elara-charcoal/80"
+                  >
+                    Current password
+                  </label>
+                  <input
+                    id="account-currentPassword"
+                    name="currentPassword"
+                    type="password"
+                    autoComplete="off"
+                    value={passwordForm.currentPassword}
+                    onChange={(event) =>
+                      setPasswordForm((prev) => ({ ...prev, currentPassword: event.target.value }))
+                    }
+                    className="mt-1.5 w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/40 px-3 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none"
+                    required
+                  />
+                </div>
+                {[
+                  ['newPassword', 'next', 'New password', 'new-password'],
+                  ['confirmPassword', 'confirm', 'Confirm new password', 'new-password'],
+                ].map(([field, toggleKey, label, autoComplete]) => (
+                  <div key={field} className="sm:max-w-md">
+                    <label
+                      htmlFor={`account-${field}`}
+                      className="block font-ui text-xs font-medium text-elara-charcoal/80"
+                    >
+                      {label}
+                    </label>
+                    <div className="relative mt-1.5">
+                      <input
+                        id={`account-${field}`}
+                        name={field}
+                        type={showPasswords[toggleKey] ? 'text' : 'password'}
+                        autoComplete={autoComplete}
+                        value={passwordForm[field]}
+                        onChange={(event) =>
+                          setPasswordForm((prev) => ({ ...prev, [field]: event.target.value }))
+                        }
+                        className="w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/40 px-3 py-2.5 pr-11 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none"
+                        required
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setShowPasswords((prev) => ({ ...prev, [toggleKey]: !prev[toggleKey] }))
+                        }
+                        aria-label={showPasswords[toggleKey] ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
+                        aria-pressed={showPasswords[toggleKey]}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-elara-muted hover:text-elara-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-elara-forest"
+                      >
+                        {showPasswords[toggleKey] ? (
+                          <EyeSlashIcon className="h-4 w-4" aria-hidden="true" />
+                        ) : (
+                          <EyeIcon className="h-4 w-4" aria-hidden="true" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+                <p className="text-xs text-elara-muted">
+                  Use up to 128 characters with at least three character types: lowercase, uppercase, number, or symbol.
+                </p>
+              </div>
+              <div className="flex justify-end">
+                <Button type="submit" variant="primary" size="md" disabled={changingPassword}>
+                  {changingPassword ? 'Updating…' : 'Update password'}
+                </Button>
+              </div>
+            </form>
           </div>
         </section>
       ) : (

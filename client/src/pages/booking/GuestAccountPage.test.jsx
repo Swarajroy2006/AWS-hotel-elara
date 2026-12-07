@@ -1,7 +1,9 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import GuestAccountPage from './GuestAccountPage.jsx';
+import * as authService from '../../services/api/authService.js';
 
 const futureCheckIn = new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10);
 const futureCheckOut = new Date(Date.now() + 12 * 86400000).toISOString().slice(0, 10);
@@ -70,7 +72,10 @@ const mockUser = {
   firstName: 'Elara',
   lastName: 'Guest',
   email: 'guest@example.com',
-  emailVerified: true,
+  phoneNumber: '+918697459659',
+  emailVerified: false,
+  phoneVerified: true,
+  accountStatus: 'ACTIVE',
 };
 const mockRefreshUser = vi.fn();
 
@@ -79,6 +84,19 @@ vi.mock('../../context/AuthContext.jsx', () => ({
     user: mockUser,
     refreshUser: mockRefreshUser,
   }),
+}));
+
+vi.mock('../../services/api/authService.js', () => ({
+  resendRegistrationOtp: vi.fn(async () => ({ message: 'Code sent', resendAfterSeconds: 0 })),
+  verifyRegistrationContact: vi.fn(async () => ({ message: 'Verified' })),
+  changeCurrentPassword: vi.fn(async () => ({ message: 'Password updated. Sign in again on your devices.' })),
+  requestEmailChange: vi.fn(),
+  requestPhoneChange: vi.fn(),
+  updateCurrentProfile: vi.fn(),
+  verifyEmailChange: vi.fn(),
+  verifyPhoneChange: vi.fn(),
+  uploadProfilePhoto: vi.fn(),
+  removeProfilePhoto: vi.fn(),
 }));
 
 vi.mock('../../services/api/bookingsService.js', () => ({
@@ -154,5 +172,54 @@ describe('GuestAccountPage booking management', () => {
     });
     expect(screen.queryByText(/No real funds were collected/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Demo Receipt/i)).not.toBeInTheDocument();
+  });
+
+  it('shows verified account when mobile is verified, lets user verify unverified email, and supports password change', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={['/account']}>
+        <GuestAccountPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText('Verified account')).toBeInTheDocument();
+    expect(screen.getByText('Email address not verified yet.')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Verify email' }));
+    expect(authService.resendRegistrationOtp).toHaveBeenCalledWith({
+      channel: 'email',
+      contact: 'guest@example.com',
+    });
+
+    const otpFirstBox = await screen.findByLabelText(/Enter the 6-digit code sent to/i);
+    await user.type(otpFirstBox, '569919');
+    await user.click(screen.getByRole('button', { name: 'Confirm email verification' }));
+    await waitFor(() => {
+      expect(authService.verifyRegistrationContact).toHaveBeenCalledWith({
+        channel: 'email',
+        contact: 'guest@example.com',
+        code: '569919',
+      });
+    });
+    expect(mockRefreshUser).toHaveBeenCalled();
+
+    const changePasswordHeading = screen.getByRole('heading', { name: 'Change password' });
+    const changePasswordForm = changePasswordHeading.closest('form');
+    const scoped = within(changePasswordForm);
+
+    expect(scoped.queryByRole('button', { name: /show current password/i })).not.toBeInTheDocument();
+    expect(screen.getAllByLabelText('Current password')).toHaveLength(1);
+
+    await user.type(scoped.getByLabelText('Current password'), 'OldPass123!');
+    await user.type(scoped.getByLabelText('New password'), 'NewPass123!@#');
+    await user.type(scoped.getByLabelText('Confirm new password'), 'NewPass123!@#');
+    await user.click(scoped.getByRole('button', { name: 'Update password' }));
+
+    await waitFor(() => {
+      expect(authService.changeCurrentPassword).toHaveBeenCalledWith({
+        currentPassword: 'OldPass123!',
+        newPassword: 'NewPass123!@#',
+      });
+    });
   });
 });

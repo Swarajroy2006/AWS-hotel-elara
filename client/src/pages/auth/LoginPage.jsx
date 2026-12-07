@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   CheckCircleIcon,
   DeviceMobileIcon,
@@ -44,7 +44,9 @@ function getLoginDestination({ adminMode, isAdmin, requestedPath }) {
  */
 function LoginPage({ adminMode = false }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
+  const routeNotice = location.state?.message || '';
   const { user, loading, isAdmin, signIn, refreshUser } = useAuth();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -652,6 +654,12 @@ function LoginPage({ adminMode = false }) {
           {verificationMessage && <p role="status" className="text-sm text-elara-muted">{verificationMessage}</p>}
           {verificationError && <p role="alert" className="text-sm text-red-700">{verificationError}</p>}
         </form>
+      )}
+
+      {!serverError && !verificationMessage && routeNotice && (
+        <p role="status" className="mt-4 rounded-xl border border-green-200 bg-green-50 p-3.5 text-sm text-green-900">
+          {routeNotice}
+        </p>
       )}
 
       {verificationMessage && !verificationRequired && (
