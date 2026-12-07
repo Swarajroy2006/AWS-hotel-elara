@@ -27,7 +27,7 @@ export async function recognizeText({ sessionId, text, isAuthenticated = false, 
     throw new AppError(503, 'The Hotel Elara chat service is not configured.', 'LEX_NOT_CONFIGURED');
   }
 
-  const hostname = \`runtime-v2-lex.\${region}.amazonaws.com\`;
+  const hostname = `runtime-v2-lex.${region}.amazonaws.com`;
   const path = [
     '/bots', encodeURIComponent(botId),
     '/botAliases', encodeURIComponent(botAliasId),
@@ -66,7 +66,7 @@ export async function recognizeText({ sessionId, text, isAuthenticated = false, 
     const headers = Object.fromEntries(
       Object.entries(signed.headers).filter(([name]) => name.toLowerCase() !== 'host')
     );
-    const response = await fetch(\`https://\${hostname}\${path}\`, {
+    const response = await fetch(`https://${hostname}${path}`, {
       method: 'POST',
       headers,
       body,
