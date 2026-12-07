@@ -9,7 +9,7 @@
 | AWS Region / locale | `us-east-1` / `en_US` |
 | Test alias | `Elaryn2Test` (`FIVJNMT9RP`) |
 | Alias status | `Available` |
-| Alias target version | `6` |
+| Alias target version | `8` |
 | Lambda function | `HotelElara-Elaryn2-Fulfillment` |
 | Lambda runtime | Python 3.12 |
 | Lambda region | `us-east-1` |
@@ -40,7 +40,7 @@ Lambda → Lex response/session attributes → Express → React widget
 
 **Fulfillment runs in AWS Lambda, not Express.** Express is the same-origin security and runtime gateway: it validates the request, forwards an authentication boolean and turn ID to Lex, then returns Lex/Lambda's response to the widget. The browser never calls Lex or Lambda directly.
 
-Lex handles natural-language intent recognition and slot collection. The Lambda function `HotelElara-Elaryn2-Fulfillment` handles the hotel-specific fulfillment. All 11 custom intents in published bot version 6 have fulfillment code hooks enabled.
+Lex handles natural-language intent recognition and slot collection. The Lambda function `HotelElara-Elaryn2-Fulfillment` handles the hotel-specific fulfillment. All 11 custom intents in published bot version 8 have active fulfillment code hooks. Optional/no-slot intents proceed from their initial dialog hook to `FulfillIntent`; required-slot intents retain the prompted multi-turn sequence and invoke fulfillment after the final required slot.
 
 ## Lambda data and behavior
 
@@ -111,28 +111,28 @@ Do not put AWS credentials, Razorpay secrets, guest cookies or other server secr
 ## Verification and release status
 
 Verified in AWS:
-1. Bot `Elaryn-2-0` is `Available`; alias `Elaryn2Test` is `Available` and points to bot version 6.
+1. Bot `Elaryn-2-0` is `Available`; alias `Elaryn2Test` is `Available` and points to bot version 8. Versions 6 and 7 remain published and available as rollback targets.
 2. The alias locale setting points to the `HotelElara-Elaryn2-Fulfillment` Lambda ARN.
-3. All 11 custom intents in bot version 6 have active fulfillment code hooks.
+3. All 11 custom intents in bot version 8 have active fulfillment code hooks; Lambda invocation is restricted to the test alias.
 4. The Lambda function is active with successful configuration update status; the Lex service has scoped invoke permission.
-5. A direct Lex `RecognizeText` greeting test returned the Lambda-generated greeting and suggestions.
-6. Earlier room/facility invocations exposed a DynamoDB `Decimal` JSON-serialization error. A serialization fix was committed and deployed; subsequent Lambda log events no longer showed that exception.
+5. Direct Lex `RecognizeText` smoke tests on the v8 test alias completed Lambda fulfillment for greeting, room discovery, hotel information, facilities intent, and payment help. The facilities response correctly reports that no published facility entry is currently available.
+6. Multi-turn room availability passed: Lex collected check-in, check-out and guest count, then Lambda returned date-specific room-night availability results. Multi-turn reservation passed: Lex collected check-in, check-out, guest count and room category, then Lambda returned matching rooms and directed the guest to complete booking on the authenticated website.
+7. Optional/no-slot intents now use `FulfillIntent` after the initial dialog hook; the final required slots in `RoomAvailabilityIntent` (`NumberOfGuests`) and `ReservationIntent` (`RoomCategory`) now use `FulfillIntent` after capture. The prior v6/v7 versions remain available for rollback.
+8. Earlier room/facility invocations exposed a DynamoDB `Decimal` JSON-serialization error. The deployed Lambda includes a `Decimal` serializer; post-update logs show no repeat of that exception.
 
-**Not yet fully verified:** recent direct smoke requests for some non-greeting intents returned `ReadyForFulfillment` without a visible Lambda response payload, even though the hooks are enabled and Lambda invocations are present. Validate each non-greeting fulfillment path before considering the bot functionally complete.
-
-GitHub Actions run #34 (run ID `47890790520`) on the pre-fix PR head:
+GitHub Actions run #39 (run ID `47896075545`) on branch commit `e540f15`:
 - `npm ci`: passed.
 - Client production build: passed.
+- Client/server ESLint: passed.
 - Python Lambda `py_compile`: passed.
-- Tests: failed at module loading because the Lex runtime JavaScript file contained incorrectly escaped template-literal characters.
-- Server lint: failed because the ESLint script passed the Python `lambda` directory as a lint target.
+- Tests: 171 passed, 6 failed. The six remaining failures are in existing OTP/authentication, editorial image upload, and observability tests; the chatbot API tests pass.
 
-Both CI issues have since been corrected on `feature/elaryn-2-chatbot`: the Lex runtime template literals were fixed and the ESLint command no longer includes the Python directory. A fresh CI run for those commits is still required.
+The current test alias has been exercised directly through Lex Runtime. That is not a website end-to-end test; the Express hosting runtime identity still blocks website activation.
 
 ## Remaining before merge / website activation
 
-1. Verify room discovery, availability, prices, facilities, booking guidance and multi-turn slot fulfillment through the Lex alias and confirm Lambda response payloads for each.
-2. Run fresh full CI after the two JavaScript/lint fixes; resolve any remaining test failures without skipping or weakening tests.
-3. Identify the real Express hosting runtime principal and grant only the scoped `lex:RecognizeText` permission (or configure verified OIDC → STS).
-4. Configure the server-only Lex environment values and test the chatbot through the deployed website.
+1. Resolve the six remaining existing CI test failures without skipping tests or weakening assertions.
+2. Identify the actual Express hosting runtime principal and grant only the scoped `lex:RecognizeText` permission (or configure verified OIDC → STS).
+3. Configure the server-only Lex environment variables on the actual host and test the React widget through the deployed website.
+4. Publish facility CMS records if the facilities intent is expected to return a detailed facilities list; it currently responds safely that no published entry is available.
 5. Keep PR #31 in draft until the above checks pass. Do not modify or replace the original `Elaryn` bot.
