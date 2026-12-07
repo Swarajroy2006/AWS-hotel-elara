@@ -75,6 +75,7 @@ export function ContentImageUploader({
         </label>
         <input
           type="file"
+          aria-label={label}
           accept={ALLOWED_TYPES.join(',')}
           disabled={disabled || busy}
           onChange={handleFileChange}

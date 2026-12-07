@@ -101,8 +101,11 @@ describe('Public editorial pages', () => {
     hotelService.getDiningOverview.mockRejectedValueOnce({ response: { status: 404 } });
     renderWithProviders(<DiningPage />);
     await waitFor(() => {
-      expect(screen.getByText('Veranda at Hotel Elara')).toBeInTheDocument();
+      expect(
+        screen.getByText('Dining information is not available yet. Please try again later.')
+      ).toBeInTheDocument();
     });
+    expect(screen.queryByText('Veranda at Hotel Elara')).not.toBeInTheDocument();
   });
 
   it('renders available HomePage editorial sections when optional CMS items return 404', async () => {

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../../test/test-utils.jsx';
 import AppRouter from '../../routes/AppRouter.jsx';
 import AdminContentPage from './AdminContentPage.jsx';
+import ContentForm from '../../components/admin/content/ContentForm.jsx';
 import ContentImageUploader from '../../components/admin/content/ContentImageUploader.jsx';
 import * as adminService from '../../services/api/adminService.js';
 
@@ -217,6 +218,106 @@ describe('AdminContentPage', () => {
     expect(screen.getByAltText('Pending upload preview')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Remove pending upload' }));
     expect(screen.queryByAltText('Pending upload preview')).not.toBeInTheDocument();
+
+    URL.createObjectURL = origCreateObjectUrl;
+    URL.revokeObjectURL = origRevokeObjectUrl;
+  });
+
+  it('routes venue hero and gallery uploads to their separate image fields', async () => {
+    const user = userEvent.setup();
+    const origCreateObjectUrl = URL.createObjectURL;
+    const origRevokeObjectUrl = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => 'blob:preview-url');
+    URL.revokeObjectURL = vi.fn();
+    const item = {
+      id: 'veranda',
+      slug: 'veranda',
+      restaurantName: 'Veranda at Hotel Elara',
+      cuisine: 'Coastal Hearth',
+      chefNote: 'Fresh seasonal harvest from local farms.',
+      openingHours: [{ service: 'Dinner', hours: '6:00 PM – 10:00 PM' }],
+      categories: ['All', 'Dinner'],
+      status: 'DRAFT',
+      version: 1,
+      updatedAt: '2026-12-01T10:00:00.000Z',
+    };
+    const onUploadAsset = vi.fn().mockResolvedValue({});
+    renderWithProviders(
+      <ContentForm
+        contentType="DINING_OVERVIEW"
+        item={item}
+        onSave={vi.fn()}
+        onCancel={vi.fn()}
+        onUploadAsset={onUploadAsset}
+        onDeleteAsset={vi.fn()}
+      />
+    );
+
+    const heroInput = screen.getByLabelText('Upload restaurant hero photo');
+    const galleryInput = screen.getByLabelText('Add restaurant gallery photo');
+    const file = new File(['pngbytes'], 'dining.png', { type: 'image/png' });
+    await user.upload(heroInput, file);
+    await user.click(screen.getAllByRole('button', { name: 'Upload' })[0]);
+
+    await user.upload(galleryInput, file);
+    await user.click(screen.getAllByRole('button', { name: 'Upload' })[1]);
+
+    await waitFor(() => {
+      expect(onUploadAsset).toHaveBeenNthCalledWith(1, item, file, {
+        altText: '',
+        field: 'heroImage',
+      });
+      expect(onUploadAsset).toHaveBeenNthCalledWith(2, item, file, {
+        altText: '',
+        field: 'secondaryImage',
+      });
+    });
+
+    URL.createObjectURL = origCreateObjectUrl;
+    URL.revokeObjectURL = origRevokeObjectUrl;
+  });
+
+  it('labels menu-item uploads as menu photos and stores them in the image field', async () => {
+    const user = userEvent.setup();
+    const origCreateObjectUrl = URL.createObjectURL;
+    const origRevokeObjectUrl = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => 'blob:preview-url');
+    URL.revokeObjectURL = vi.fn();
+    const item = {
+      id: 'sea-bass',
+      slug: 'sea-bass',
+      diningId: 'veranda',
+      category: 'Dinner',
+      name: 'Roasted Sea Bass',
+      description: 'Saffron fennel broth.',
+      price: 3200,
+      currency: 'INR',
+      status: 'DRAFT',
+      version: 1,
+      updatedAt: '2026-12-01T10:00:00.000Z',
+    };
+    const onUploadAsset = vi.fn().mockResolvedValue({});
+    renderWithProviders(
+      <ContentForm
+        contentType="DINING_ITEM"
+        item={item}
+        onSave={vi.fn()}
+        onCancel={vi.fn()}
+        onUploadAsset={onUploadAsset}
+        onDeleteAsset={vi.fn()}
+      />
+    );
+
+    const file = new File(['pngbytes'], 'sea-bass.png', { type: 'image/png' });
+    await user.upload(screen.getByLabelText('Upload menu photo'), file);
+    await user.click(screen.getByRole('button', { name: 'Upload' }));
+
+    await waitFor(() => {
+      expect(onUploadAsset).toHaveBeenCalledWith(item, file, {
+        altText: '',
+        field: 'image',
+      });
+    });
 
     URL.createObjectURL = origCreateObjectUrl;
     URL.revokeObjectURL = origRevokeObjectUrl;

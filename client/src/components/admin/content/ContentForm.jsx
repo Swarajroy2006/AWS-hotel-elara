@@ -901,11 +901,27 @@ export function ContentForm({
             onDeleteAsset={(assetId) => onDeleteAsset(item, assetId)}
           />
           <ContentImageUploader
-            label={contentType === 'SETTINGS' ? 'Upload Hero Image' : 'Upload Image'}
+            label={
+              contentType === 'DINING_OVERVIEW'
+                ? 'Upload restaurant hero photo'
+                : contentType === 'DINING_ITEM'
+                  ? 'Upload menu photo'
+                  : contentType === 'SETTINGS'
+                    ? 'Upload hero image'
+                    : 'Upload image'
+            }
             field={contentType === 'DINING_OVERVIEW' || contentType === 'SETTINGS' ? 'heroImage' : 'image'}
             busy={actionBusy}
             onUpload={(file, opts) => onUploadAsset(item, file, opts)}
           />
+          {contentType === 'DINING_OVERVIEW' && (
+            <ContentImageUploader
+              label="Add restaurant gallery photo"
+              field="secondaryImage"
+              busy={actionBusy}
+              onUpload={(file, opts) => onUploadAsset(item, file, opts)}
+            />
+          )}
         </div>
       )}
     </div>

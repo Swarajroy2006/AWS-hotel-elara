@@ -1,7 +1,5 @@
 import { useEffect, useState } from 'react';
 import { ClockIcon, ForkKnifeIcon } from '@phosphor-icons/react';
-import { MEDIA_ASSETS } from '../../constants/media.js';
-import { DINING_FIXTURE } from '../../constants/temporaryFixtures.js';
 import { ROUTES } from '../../constants/routes.js';
 import { getDiningOverview } from '../../services/api/hotelService.js';
 import { formatCurrency } from '../../utils/formatters.js';
@@ -23,12 +21,18 @@ function DiningPage() {
   const loadDining = () => {
     setError('');
     getDiningOverview()
-      .then((res) => {
-        setDining(res?.dining || DINING_FIXTURE);
+      .then((response) => {
+        if (!response?.dining) {
+          setDining(null);
+          setError('Dining information is not available yet. Please try again later.');
+          return;
+        }
+        setDining(response.dining);
       })
       .catch((requestError) => {
         if (requestError?.response?.status === 404) {
-          setDining(DINING_FIXTURE);
+          setDining(null);
+          setError('Dining information is not available yet. Please try again later.');
           return;
         }
         setError('Dining information could not be loaded. Please try again.');
@@ -53,8 +57,8 @@ function DiningPage() {
 
   const visibleItems =
     selectedCategory === 'All'
-      ? dining.menuItems
-      : dining.menuItems.filter((item) => item.category === selectedCategory);
+    ? dining.menuItems || []
+    : (dining.menuItems || []).filter((item) => item.category === selectedCategory);
 
   return (
     <div className="pt-28 pb-20 sm:pt-32">
@@ -85,28 +89,49 @@ function DiningPage() {
 
           <div className="lg:col-span-6 grid grid-cols-12 gap-4">
             <div className="col-span-7 overflow-hidden rounded-xl border elara-hairline aspect-[4/5] bg-elara-cream shadow-card">
-              <AssetImage
-                src={dining.heroImage || MEDIA_ASSETS.dining.interior}
-                alt={dining.heroImageAsset?.altText || `Sunlit dining salon at ${dining.restaurantName}`}
-                loading="eager"
-                fetchPriority="high"
-                className="h-full w-full object-cover"
-              />
+              {dining.heroImage ? (
+                <AssetImage
+                  src={dining.heroImage}
+                  alt={dining.heroImageAsset?.altText || `Dining room at ${dining.restaurantName}`}
+                  fallbackSrc={null}
+                  loading="eager"
+                  fetchPriority="high"
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <p className="flex h-full items-center justify-center px-4 text-center text-sm text-elara-muted">
+                  Restaurant photo not added
+                </p>
+              )}
             </div>
             <div className="col-span-5 flex flex-col gap-4">
               <div className="overflow-hidden rounded-xl border elara-hairline aspect-square bg-elara-cream shadow-card">
-                <AssetImage
-                  src={dining.secondaryImages?.[0] || MEDIA_ASSETS.dining.dishOne}
-                  alt={dining.secondaryImageAssets?.[0]?.altText || `Artisanal plated course at ${dining.restaurantName}`}
-                  className="h-full w-full object-cover"
-                />
+                {dining.secondaryImages?.[0] ? (
+                  <AssetImage
+                    src={dining.secondaryImages[0]}
+                    alt={dining.secondaryImageAssets?.[0]?.altText || `Dining at ${dining.restaurantName}`}
+                    fallbackSrc={null}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <p className="flex h-full items-center justify-center px-3 text-center text-xs text-elara-muted">
+                    Gallery photo not added
+                  </p>
+                )}
               </div>
               <div className="overflow-hidden rounded-xl border elara-hairline aspect-square bg-elara-cream shadow-card">
-                <AssetImage
-                  src={dining.secondaryImages?.[1] || MEDIA_ASSETS.dining.cocktail}
-                  alt={dining.secondaryImageAssets?.[1]?.altText || 'Conservatory botanical cocktail'}
-                  className="h-full w-full object-cover"
-                />
+                {dining.secondaryImages?.[1] ? (
+                  <AssetImage
+                    src={dining.secondaryImages[1]}
+                    alt={dining.secondaryImageAssets?.[1]?.altText || `Dining at ${dining.restaurantName}`}
+                    fallbackSrc={null}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <p className="flex h-full items-center justify-center px-3 text-center text-xs text-elara-muted">
+                    Gallery photo not added
+                  </p>
+                )}
               </div>
             </div>
           </div>
@@ -175,12 +200,19 @@ function DiningPage() {
                 className="flex flex-col sm:flex-row overflow-hidden rounded-xl border elara-hairline bg-white shadow-card"
               >
                 <div className="sm:w-44 shrink-0 aspect-[16/10] sm:aspect-auto bg-elara-cream">
-                  <AssetImage
-                    src={item.image}
-                    alt={item.name}
-                    loading="lazy"
-                    className="h-full w-full object-cover"
-                  />
+                  {item.image ? (
+                    <AssetImage
+                      src={item.image}
+                      alt={item.imageAsset?.altText || item.name}
+                      fallbackSrc={null}
+                      loading="lazy"
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <p className="flex h-full items-center justify-center px-4 text-center text-xs text-elara-muted">
+                      Menu photo not added
+                    </p>
+                  )}
                 </div>
                 <div className="flex flex-1 flex-col justify-between p-5 sm:p-6">
                   <div>
