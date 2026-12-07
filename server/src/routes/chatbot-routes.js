@@ -1,10 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import { optionalAuth } from '../middleware/auth.js';
-import { fulfillChatIntent } from '../chatbot/handlers/chatbot-handler.js';
 import { createRateLimiter } from '../utils/rate-limit.js';
 import { asyncHandler } from '../utils/async-handler.js';
-import { environment } from '../config/environment.js';
 
 const router = Router();
 const chatbotLimiter = createRateLimiter({
@@ -19,22 +18,53 @@ const messageSchema = z.object({
   message: z.string().trim().min(1).max(1024),
 }).strict();
 
+function lexMessage(lexResponse) {
+  return (lexResponse.messages || [])
+    .map((item) => item.content)
+    .filter(Boolean)
+    .join('\n');
+}
+
+function fulfillmentPayload(lexResponse, turnId) {
+  const intentState = lexResponse.sessionState?.intent?.state;
+  if (!['Fulfilled', 'Failed'].includes(intentState)) return null;
+
+  const raw = lexResponse.sessionState?.sessionAttributes?.elarynResponse;
+  if (typeof raw !== 'string') return null;
+
+  try {
+    const payload = JSON.parse(raw);
+    return payload?.turnId === turnId ? payload : null;
+  } catch {
+    return null;
+  }
+}
+
 router.post(
   '/messages',
   chatbotLimiter,
   optionalAuth,
   asyncHandler(async (request, response) => {
     const input = messageSchema.parse(request.body);
+    const turnId = randomUUID();
+    const isAuthenticated = Boolean(request.user);
     const lexResponse = await request.app.locals.chatbotService({
       sessionId: input.sessionId,
       text: input.message,
+      isAuthenticated,
+      turnId,
     });
-    const result = await fulfillChatIntent({
-      repository: request.app.locals.repository,
-      user: request.user || null,
-      lexResponse,
-      paymentMode: environment.payment.mode,
-    });
+    const payload = fulfillmentPayload(lexResponse, turnId);
+    const result = {
+      message: payload?.message || lexMessage(lexResponse) || 'I could not complete that request.',
+      intent: lexResponse.sessionState?.intent?.name || 'FallbackIntent',
+      authenticated: isAuthenticated,
+    };
+
+    for (const key of ['rooms', 'facilities', 'suggestions', 'requiresLogin', 'bookingAction']) {
+      if (payload && payload[key] !== undefined) result[key] = payload[key];
+    }
+
     response.json({ success: true, ...result });
   })
 );
