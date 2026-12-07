@@ -45,3 +45,7 @@ jobs:
       - name: Validate Lex Lambda Python handler
         if: always() && steps.install.outcome == 'success'
         run: python -m py_compile server/lambda/chatbot-fulfillment/index.py
+
+      - name: Test Lex Lambda date and availability follow-up flow
+        if: always() && steps.install.outcome == 'success'
+        run: python -m unittest discover -s server/lambda/chatbot-fulfillment -p 'test_*.py'
