@@ -12,9 +12,12 @@ const QUICK_PROMPTS = [
 function createSessionId() {
   if (typeof window === 'undefined') return 'server-session';
   if (window.crypto?.randomUUID) return window.crypto.randomUUID();
-  const values = new Uint32Array(4);
-  window.crypto?.getRandomValues?.(values);
-  return Array.from(values, (value) => value.toString(36)).join('-') || `elara-${Date.now()}`;
+  if (window.crypto?.getRandomValues) {
+    const values = new Uint32Array(4);
+    window.crypto.getRandomValues(values);
+    return `elara-${Date.now().toString(36)}-${Array.from(values, (value) => value.toString(36)).join('-')}`;
+  }
+  return `elara-${Date.now().toString(36)}`;
 }
 
 function initialSessionId() {
@@ -30,7 +33,7 @@ function initialSessionId() {
   }
 }
 
-function MessageExtras({ message }) {
+function MessageExtras({ message, onSuggestionClick }) {
   return (
     <>
       {Array.isArray(message.rooms) && message.rooms.length > 0 && (
@@ -88,9 +91,14 @@ function MessageExtras({ message }) {
       {Array.isArray(message.suggestions) && message.suggestions.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-2">
           {message.suggestions.map((suggestion) => (
-            <span key={suggestion} className="rounded-full border border-[#d8cfbf] px-2.5 py-1 text-[11px] text-[#365347]">
+            <button
+              key={suggestion}
+              type="button"
+              onClick={() => onSuggestionClick(suggestion)}
+              className="rounded-full border border-[#d8cfbf] px-2.5 py-1 text-[11px] text-[#365347] transition hover:bg-[#eee9df] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9a7840]"
+            >
               {suggestion}
-            </span>
+            </button>
           ))}
         </div>
       )}
@@ -98,7 +106,7 @@ function MessageExtras({ message }) {
   );
 }
 
-function MessageBubble({ item }) {
+function MessageBubble({ item, onSuggestionClick }) {
   const isUser = item.role === 'user';
   return (
     <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
@@ -110,7 +118,7 @@ function MessageBubble({ item }) {
         }`}
       >
         <p className="whitespace-pre-line">{item.text}</p>
-        {!isUser && <MessageExtras message={item} />}
+        {!isUser && <MessageExtras message={item} onSuggestionClick={onSuggestionClick} />}
       </div>
     </div>
   );
@@ -208,7 +216,7 @@ export default function ElarynChatWidget() {
           </header>
 
           <div ref={listRef} role="log" aria-live="polite" aria-relevant="additions" className="flex-1 space-y-3 overflow-y-auto bg-[#f6f3ec] p-3.5">
-            {messages.map((item) => <MessageBubble key={item.id} item={item} />)}
+            {messages.map((item) => <MessageBubble key={item.id} item={item} onSuggestionClick={sendMessage} />)}
             {sending && (
               <p className="text-xs text-[#77796f]" role="status">Elaryn is typing…</p>
             )}
