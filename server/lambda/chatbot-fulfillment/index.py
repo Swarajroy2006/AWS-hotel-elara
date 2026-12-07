@@ -8,6 +8,7 @@ facility content. Booking mutations and payment actions remain on the website.
 from __future__ import annotations
 
 import datetime as dt
+from decimal import Decimal
 import json
 import os
 import traceback
@@ -36,6 +37,12 @@ RATE_NOTICE = (
     "not a confirmed booking quote. The website recalculates the full price and "
     "availability before a reservation is placed."
 )
+
+def _json_default(value: Any) -> Any:
+    if isinstance(value, Decimal):
+        return int(value) if value == value.to_integral_value() else float(value)
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
+
 
 _dynamodb = boto3.resource("dynamodb", region_name=DYNAMODB_REGION)
 _table = _dynamodb.Table(DYNAMODB_TABLE_NAME)
@@ -473,6 +480,7 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
             payload,
             ensure_ascii=False,
             separators=(",", ":"),
+            default=_json_default,
         )
         state = "Fulfilled"
     except ValueError as error:
