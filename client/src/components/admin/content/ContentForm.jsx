@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { EyeIcon, FloppyDiskIcon, XIcon } from '@phosphor-icons/react';
 import ContentStatusBadge from './ContentStatusBadge.jsx';
 import ContentImageGallery from './ContentImageGallery.jsx';
 import ContentImageUploader from './ContentImageUploader.jsx';
@@ -316,11 +317,11 @@ export function ContentForm({
   }
 
   return (
-    <div className="space-y-6 rounded-sm border elara-hairline bg-white p-6">
+    <div className="space-y-6 bg-white p-6">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b elara-hairline pb-4">
         <div>
           <div className="flex items-center gap-3">
-            <h2 className="font-display text-2xl text-elara-dark">
+            <h2 id="content-editor-modal-title" className="font-display text-2xl text-elara-dark">
               {item ? 'Edit content' : 'Create draft'}
             </h2>
             {item && <ContentStatusBadge status={item.status} />}
@@ -336,9 +337,10 @@ export function ContentForm({
           <button
             type="button"
             onClick={() => setPreviewOpen((prev) => !prev)}
-            className="rounded-sm border elara-hairline px-3 py-1.5 font-ui text-xs uppercase tracking-[0.1em] text-elara-charcoal hover:bg-elara-cream"
+            className="inline-flex items-center gap-1.5 rounded-lg border elara-hairline px-3 py-1.5 font-ui text-xs font-medium text-elara-charcoal transition-colors hover:bg-elara-cream"
           >
-            {previewOpen ? 'Hide preview' : 'Preview'}
+            <EyeIcon className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{previewOpen ? 'Hide preview' : 'Preview'}</span>
           </button>
           {item && (
             <>
@@ -356,6 +358,16 @@ export function ContentForm({
                 onRestore={() => onRestore(item)}
               />
             </>
+          )}
+          {onCancel && (
+            <button
+              type="button"
+              onClick={onCancel}
+              aria-label="Close content editor"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border elara-hairline text-elara-muted transition-colors hover:bg-elara-ivory hover:text-elara-dark"
+            >
+              <XIcon className="h-4 w-4" aria-hidden="true" />
+            </button>
           )}
         </div>
       </div>
@@ -861,17 +873,19 @@ export function ContentForm({
             <button
               type="button"
               onClick={onCancel}
-              className="rounded-sm border elara-hairline px-4 py-2 font-ui text-xs uppercase tracking-[0.12em] text-elara-charcoal hover:bg-elara-cream"
+              className="inline-flex items-center gap-1.5 rounded-lg border elara-hairline px-4 py-2 font-ui text-xs font-medium text-elara-charcoal transition-colors hover:bg-elara-cream"
             >
-              Cancel
+              <XIcon className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Cancel</span>
             </button>
           )}
           <button
             type="submit"
             disabled={saving}
-            className="rounded-sm bg-elara-forest px-5 py-2 font-ui text-xs uppercase tracking-[0.12em] text-elara-ivory hover:bg-elara-dark disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-elara-forest px-5 py-2 font-ui text-xs font-medium text-elara-ivory transition-colors hover:bg-elara-dark disabled:opacity-50"
           >
-            {saving ? 'Saving…' : item ? 'Save changes' : 'Create draft'}
+            <FloppyDiskIcon className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{saving ? 'Saving…' : item ? 'Save changes' : 'Create draft'}</span>
           </button>
         </div>
       </form>

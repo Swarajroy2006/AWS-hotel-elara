@@ -37,6 +37,7 @@ export function ArchiveButton({ status, itemLabel, busy, onArchive, onRestore })
         confirmLabel="Archive"
         confirmVariant="danger"
         loading={busy}
+        backdropClassName="z-[60]"
         onClose={() => setConfirmOpen(false)}
         onConfirm={async () => {
           await onArchive();

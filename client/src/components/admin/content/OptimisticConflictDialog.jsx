@@ -6,7 +6,8 @@ export function OptimisticConflictDialog({ open, message, onReload, onClose }) {
       open={open}
       labelledBy="conflict-dialog-title"
       onClose={onClose}
-      className="max-w-md p-6"
+      backdropClassName="z-[60]"
+      className="max-w-md rounded-2xl border elara-hairline p-6"
     >
       <div className="space-y-4">
         <h2 id="conflict-dialog-title" className="font-display text-2xl text-elara-dark">

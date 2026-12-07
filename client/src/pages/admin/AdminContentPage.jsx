@@ -14,6 +14,7 @@ import {
   uploadAdminContentAsset,
 } from '../../services/api/adminService.js';
 import LoadingSkeleton from '../../components/admin/LoadingSkeleton.jsx';
+import ModalDialog from '../../components/common/ModalDialog.jsx';
 import ContentTypeTabs from '../../components/admin/content/ContentTypeTabs.jsx';
 import ContentStatusFilter from '../../components/admin/content/ContentStatusFilter.jsx';
 import ContentTable from '../../components/admin/content/ContentTable.jsx';
@@ -240,34 +241,47 @@ export function AdminContentPage({ section = 'facilities' }) {
 
       <AdminContentErrorState message={error} onRetry={loadContent} />
 
-      {editorMode && (
-        <ContentForm
-          contentType={editorMode.contentType}
-          item={editorMode.item}
-          saving={saving}
-          actionBusy={Boolean(actionBusyId)}
-          serverError={formError}
-          onSave={handleSave}
-          onCancel={() => {
-            setEditorMode(null);
-            setFormError('');
-          }}
-          onPublish={(item) =>
-            runTransition(editorMode.contentType, item, publishAdminContentItem, 'Content published.')
-          }
-          onUnpublish={(item) =>
-            runTransition(editorMode.contentType, item, unpublishAdminContentItem, 'Content unpublished to draft.')
-          }
-          onArchive={(item) =>
-            runTransition(editorMode.contentType, item, archiveAdminContentItem, 'Content archived.')
-          }
-          onRestore={(item) =>
-            runTransition(editorMode.contentType, item, restoreAdminContentItem, 'Content restored to draft.')
-          }
-          onUploadAsset={(item, file, opts) => handleUploadAsset(editorMode.contentType, item, file, opts)}
-          onDeleteAsset={(item, assetId) => handleDeleteAsset(editorMode.contentType, item, assetId)}
-        />
-      )}
+      <ModalDialog
+        open={Boolean(editorMode)}
+        onClose={() => {
+          if (saving || actionBusyId) return;
+          setEditorMode(null);
+          setFormError('');
+        }}
+        canClose={!saving && !actionBusyId && !conflictState.open}
+        closeOnBackdrop={!saving && !actionBusyId && !conflictState.open}
+        labelledBy="content-editor-modal-title"
+        className="max-w-4xl rounded-2xl border elara-hairline bg-white p-0 shadow-2xl"
+      >
+        {editorMode && (
+          <ContentForm
+            contentType={editorMode.contentType}
+            item={editorMode.item}
+            saving={saving}
+            actionBusy={Boolean(actionBusyId)}
+            serverError={formError}
+            onSave={handleSave}
+            onCancel={() => {
+              setEditorMode(null);
+              setFormError('');
+            }}
+            onPublish={(item) =>
+              runTransition(editorMode.contentType, item, publishAdminContentItem, 'Content published.')
+            }
+            onUnpublish={(item) =>
+              runTransition(editorMode.contentType, item, unpublishAdminContentItem, 'Content unpublished to draft.')
+            }
+            onArchive={(item) =>
+              runTransition(editorMode.contentType, item, archiveAdminContentItem, 'Content archived.')
+            }
+            onRestore={(item) =>
+              runTransition(editorMode.contentType, item, restoreAdminContentItem, 'Content restored to draft.')
+            }
+            onUploadAsset={(item, file, opts) => handleUploadAsset(editorMode.contentType, item, file, opts)}
+            onDeleteAsset={(item, assetId) => handleDeleteAsset(editorMode.contentType, item, assetId)}
+          />
+        )}
+      </ModalDialog>
 
       {loading ? (
         <LoadingSkeleton rows={4} label="Loading editorial content…" />

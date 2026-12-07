@@ -10,7 +10,9 @@ import {
   XIcon,
 } from '@phosphor-icons/react';
 import Button from '../../components/common/Button.jsx';
+import ModalDialog from '../../components/common/ModalDialog.jsx';
 import StatusBadge from '../../components/admin/StatusBadge.jsx';
+import { ALL_ROOM_AMENITIES } from '../../constants/roomCatalog.js';
 import ConfirmActionDialog from '../../components/admin/ConfirmActionDialog.jsx';
 import AssetImage from '../../components/common/AssetImage.jsx';
 import {
@@ -35,7 +37,8 @@ const EMPTY_ROOM = {
   roomSizeLabel: '',
   floor: '',
   view: '',
-  amenities: '',
+  selectedAmenities: [],
+  customAmenities: '',
   features: '',
   featured: false,
 };
@@ -82,15 +85,32 @@ function AdminRoomsPage() {
   };
 
   const openEditRoom = (room) => {
+    const roomAmenities = Array.isArray(room.amenities) ? room.amenities : [];
+    const selectedAmenities = roomAmenities.filter((item) => ALL_ROOM_AMENITIES.includes(item));
+    const customAmenities = roomAmenities.filter((item) => !ALL_ROOM_AMENITIES.includes(item)).join(', ');
+
     setEditingRoom(room);
     setRoomFormOpen(true);
     setRoomForm({
       ...EMPTY_ROOM,
       ...room,
-      amenities: room.amenities.join(', '),
-      features: room.features.join('\n'),
+      selectedAmenities,
+      customAmenities,
+      features: (room.features || []).join('\n'),
     });
     setError('');
+  };
+
+  const toggleAmenity = (amenity) => {
+    setRoomForm((current) => {
+      const exists = current.selectedAmenities.includes(amenity);
+      return {
+        ...current,
+        selectedAmenities: exists
+          ? current.selectedAmenities.filter((item) => item !== amenity)
+          : [...current.selectedAmenities, amenity],
+      };
+    });
   };
 
   const saveRoom = async (event) => {
@@ -98,6 +118,11 @@ function AdminRoomsPage() {
     setSaving(true);
     setError('');
     setNotice('');
+    const customList = roomForm.customAmenities
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+    const amenities = [...new Set([...roomForm.selectedAmenities, ...customList])];
     const payload = {
       name: roomForm.name,
       category: roomForm.category,
@@ -111,7 +136,7 @@ function AdminRoomsPage() {
       roomSizeLabel: roomForm.roomSizeLabel,
       floor: roomForm.floor,
       view: roomForm.view,
-      amenities: roomForm.amenities.split(',').map((item) => item.trim()).filter(Boolean),
+      amenities,
       features: roomForm.features.split('\n').map((item) => item.trim()).filter(Boolean),
       featured: Boolean(roomForm.featured),
     };
@@ -187,6 +212,14 @@ function AdminRoomsPage() {
     });
   };
 
+  const closeRoomModal = () => {
+    if (saving || uploadingImage) return;
+    setEditingRoom(null);
+    setRoomForm(EMPTY_ROOM);
+    setRoomFormOpen(false);
+    setError('');
+  };
+
   const visibleRooms = rooms.filter((room) =>
     `${room.name} ${room.category} ${room.roomId}`.toLowerCase().includes(roomSearch.toLowerCase())
   );
@@ -205,7 +238,7 @@ function AdminRoomsPage() {
         </Button>
       </header>
 
-      {error && (
+      {!roomFormOpen && error && (
         <div role="alert" className="flex items-start justify-between gap-4 rounded-sm border border-red-300 bg-red-50 p-4 text-sm text-red-900">
           <span>{error}</span>
           <button type="button" onClick={() => setError('')} aria-label="Dismiss error" className="font-medium underline">Dismiss</button>
@@ -221,106 +254,6 @@ function AdminRoomsPage() {
         <p role="status" className="py-16 text-center text-sm text-elara-muted">Loading live room inventory…</p>
       ) : (
         <section className="space-y-6">
-          {roomFormOpen ? (
-            <form onSubmit={saveRoom} className="grid gap-4 rounded-xl border elara-hairline bg-white p-6 shadow-card md:grid-cols-2">
-              <h3 className="font-display text-2xl text-elara-dark md:col-span-2">
-                {editingRoom ? `Edit ${editingRoom.name}` : 'Add a room'}
-              </h3>
-              {[
-                ['name', 'Room name'],
-                ['category', 'Category'],
-                ['tagline', 'Short description'],
-                ['bedType', 'Bed configuration'],
-                ['pricePerNight', 'Price per night (INR)', 'number'],
-                ['maxOccupancy', 'Guest capacity', 'number'],
-                ['numberOfBeds', 'Number of beds', 'number'],
-                ['roomSizeSqFt', 'Room size (sq ft)', 'number'],
-                ['roomSizeLabel', 'Room size label'],
-                ['floor', 'Floor or wing'],
-                ['view', 'Room view'],
-              ].map(([field, label, type = 'text']) => (
-                <label key={field} className="text-sm text-elara-muted">
-                  {label}
-                  <input
-                    type={type}
-                    min={type === 'number' ? '1' : undefined}
-                    step={field === 'pricePerNight' || field === 'roomSizeSqFt' ? '0.01' : undefined}
-                    value={roomForm[field]}
-                    onChange={(event) => setRoomForm({ ...roomForm, [field]: event.target.value })}
-                    className="mt-1.5 w-full rounded-sm border border-elara-forest/20 px-3 py-2.5 text-elara-dark"
-                    required={!['tagline', 'roomSizeLabel', 'floor', 'view'].includes(field)}
-                  />
-                </label>
-              ))}
-              <label className="text-sm text-elara-muted md:col-span-2">
-                Full description
-                <textarea
-                  value={roomForm.description}
-                  onChange={(event) => setRoomForm({ ...roomForm, description: event.target.value })}
-                  rows={3}
-                  required
-                  className="mt-1.5 w-full rounded-sm border border-elara-forest/20 px-3 py-2.5 text-elara-dark"
-                />
-              </label>
-              <label className="text-sm text-elara-muted">
-                Amenities (comma-separated)
-                <input
-                  value={roomForm.amenities}
-                  onChange={(event) => setRoomForm({ ...roomForm, amenities: event.target.value })}
-                  className="mt-1.5 w-full rounded-sm border border-elara-forest/20 px-3 py-2.5 text-elara-dark"
-                />
-              </label>
-              <label className="text-sm text-elara-muted">
-                Room features (one per line)
-                <textarea
-                  value={roomForm.features}
-                  onChange={(event) => setRoomForm({ ...roomForm, features: event.target.value })}
-                  rows={3}
-                  className="mt-1.5 w-full rounded-sm border border-elara-forest/20 px-3 py-2.5 text-elara-dark"
-                />
-              </label>
-              <div className="text-sm text-elara-muted md:col-span-2">
-                <label htmlFor="room-image-upload">Upload room image</label>
-                <input
-                  id="room-image-upload"
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,image/avif"
-                  disabled={!editingRoom || uploadingImage}
-                  onChange={(event) => {
-                    uploadImage(editingRoom?.roomId, event.target.files?.[0]);
-                    event.target.value = '';
-                  }}
-                  className="mt-1.5 block w-full rounded-sm border border-elara-forest/20 px-3 py-2.5 text-elara-dark file:mr-3 file:rounded-sm file:border-0 file:bg-elara-ivory file:px-3 file:py-1.5 file:text-elara-forest"
-                />
-                <p className="mt-1 text-xs text-elara-muted">
-                  {uploadingImage
-                    ? 'Uploading image…'
-                    : editingRoom
-                      ? 'JPEG, PNG, WebP, or AVIF; maximum 5 MB. Images are stored in Cloudinary.'
-                      : 'Save the room before uploading an image.'}
-                </p>
-              </div>
-              <label className="flex items-center gap-2 text-sm text-elara-dark">
-                <input
-                  type="checkbox"
-                  checked={Boolean(roomForm.featured)}
-                  onChange={(event) => setRoomForm({ ...roomForm, featured: event.target.checked })}
-                />
-                Feature this room
-              </label>
-              <div className="flex flex-wrap gap-3 md:col-span-2">
-                <Button type="submit" variant="primary" size="md" disabled={saving || uploadingImage}>
-                  <FloppyDiskIcon className="h-4 w-4" aria-hidden="true" />
-                  {saving ? 'Saving…' : 'Save room'}
-                </Button>
-                <Button type="button" onClick={() => { setEditingRoom(null); setRoomForm(EMPTY_ROOM); setRoomFormOpen(false); }} variant="outline" size="md">
-                  <XIcon className="h-4 w-4" aria-hidden="true" />
-                  Close
-                </Button>
-              </div>
-            </form>
-          ) : null}
-
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <label htmlFor="room-search" className="sr-only">Search rooms</label>
             <div className="relative w-full sm:max-w-sm">
@@ -396,11 +329,171 @@ function AdminRoomsPage() {
             </table>
             {visibleRooms.length === 0 && <p className="p-8 text-center text-sm text-elara-muted">No rooms match this search.</p>}
           </div>
+        </section>
+      )}
+
+      <ModalDialog
+        open={roomFormOpen}
+        onClose={closeRoomModal}
+        canClose={!saving && !uploadingImage && !pendingConfirm}
+        closeOnBackdrop={!saving && !uploadingImage && !pendingConfirm}
+        labelledBy="room-editor-modal-title"
+        className="max-w-3xl rounded-2xl border elara-hairline bg-white p-0 shadow-2xl"
+      >
+        <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b elara-hairline bg-white px-6 py-5">
+          <div>
+            <p className="font-ui text-xs font-medium text-elara-gold">
+              {editingRoom ? 'Room details' : 'New room'}
+            </p>
+            <h3 id="room-editor-modal-title" className="mt-0.5 font-display text-2xl text-elara-dark">
+              {editingRoom ? `Edit ${editingRoom.name}` : 'Add a room'}
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={closeRoomModal}
+            disabled={saving || uploadingImage}
+            aria-label="Close room editor"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border elara-hairline text-elara-muted transition-colors hover:bg-elara-ivory hover:text-elara-dark disabled:opacity-50"
+          >
+            <XIcon className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="space-y-6 p-6">
+          {error && (
+            <div role="alert" className="flex items-start justify-between gap-4 rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-900">
+              <span>{error}</span>
+              <button type="button" onClick={() => setError('')} aria-label="Dismiss error" className="font-medium underline">Dismiss</button>
+            </div>
+          )}
+
+          <form onSubmit={saveRoom} className="grid gap-4 md:grid-cols-2">
+            {[
+              ['name', 'Room name'],
+              ['category', 'Category'],
+              ['tagline', 'Short description'],
+              ['bedType', 'Bed configuration'],
+              ['pricePerNight', 'Price per night (INR)', 'number'],
+              ['maxOccupancy', 'Guest capacity', 'number'],
+              ['numberOfBeds', 'Number of beds', 'number'],
+              ['roomSizeSqFt', 'Room size (sq ft)', 'number'],
+              ['roomSizeLabel', 'Room size label'],
+              ['floor', 'Floor or wing'],
+              ['view', 'Room view'],
+            ].map(([field, label, type = 'text']) => (
+              <label key={field} className="text-sm text-elara-muted">
+                {label}
+                <input
+                  type={type}
+                  min={type === 'number' ? '1' : undefined}
+                  step={field === 'pricePerNight' || field === 'roomSizeSqFt' ? '0.01' : undefined}
+                  value={roomForm[field]}
+                  onChange={(event) => setRoomForm({ ...roomForm, [field]: event.target.value })}
+                  className="mt-1.5 w-full rounded-lg border border-elara-forest/20 px-3 py-2.5 text-elara-dark transition-colors focus:border-elara-forest focus:outline-none"
+                  required={!['tagline', 'roomSizeLabel', 'floor', 'view'].includes(field)}
+                />
+              </label>
+            ))}
+            <label className="text-sm text-elara-muted md:col-span-2">
+              Full description
+              <textarea
+                value={roomForm.description}
+                onChange={(event) => setRoomForm({ ...roomForm, description: event.target.value })}
+                rows={3}
+                required
+                className="mt-1.5 w-full rounded-lg border border-elara-forest/20 px-3 py-2.5 text-elara-dark transition-colors focus:border-elara-forest focus:outline-none"
+              />
+            </label>
+            <fieldset className="rounded-xl border elara-hairline bg-elara-ivory/35 p-4 md:col-span-2">
+              <legend className="px-1 text-sm font-medium text-elara-dark">Amenities</legend>
+              <div className="mt-2 grid gap-2.5 sm:grid-cols-2 md:grid-cols-4">
+                {ALL_ROOM_AMENITIES.map((amenity) => {
+                  const checked = roomForm.selectedAmenities.includes(amenity);
+                  return (
+                    <label
+                      key={amenity}
+                      className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors ${
+                        checked
+                          ? 'border-elara-forest bg-elara-forest/5 font-medium text-elara-dark'
+                          : 'border-elara-forest/15 bg-white text-elara-charcoal hover:border-elara-forest/35'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleAmenity(amenity)}
+                        className="h-4 w-4 rounded border-elara-forest/30 accent-elara-forest"
+                      />
+                      <span>{amenity}</span>
+                    </label>
+                  );
+                })}
+              </div>
+              <label className="mt-4 block text-sm text-elara-muted">
+                Additional amenities (comma-separated, optional)
+                <input
+                  value={roomForm.customAmenities}
+                  onChange={(event) => setRoomForm({ ...roomForm, customAmenities: event.target.value })}
+                  placeholder="e.g. Private Balcony, Garden View"
+                  className="mt-1.5 w-full rounded-lg border border-elara-forest/20 bg-white px-3 py-2.5 text-elara-dark transition-colors focus:border-elara-forest focus:outline-none"
+                />
+              </label>
+            </fieldset>
+            <label className="text-sm text-elara-muted md:col-span-2">
+              Room features (one per line)
+              <textarea
+                value={roomForm.features}
+                onChange={(event) => setRoomForm({ ...roomForm, features: event.target.value })}
+                rows={3}
+                className="mt-1.5 w-full rounded-lg border border-elara-forest/20 px-3 py-2.5 text-elara-dark transition-colors focus:border-elara-forest focus:outline-none"
+              />
+            </label>
+            <div className="text-sm text-elara-muted md:col-span-2">
+              <label htmlFor="room-image-upload">Upload room image</label>
+              <input
+                id="room-image-upload"
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/avif"
+                disabled={!editingRoom || uploadingImage}
+                onChange={(event) => {
+                  uploadImage(editingRoom?.roomId, event.target.files?.[0]);
+                  event.target.value = '';
+                }}
+                className="mt-1.5 block w-full rounded-lg border border-elara-forest/20 px-3 py-2.5 text-elara-dark file:mr-3 file:rounded-md file:border-0 file:bg-elara-ivory file:px-3 file:py-1.5 file:text-elara-forest"
+              />
+              <p className="mt-1 text-xs text-elara-muted">
+                {uploadingImage
+                  ? 'Uploading image…'
+                  : editingRoom
+                    ? 'JPEG, PNG, WebP, or AVIF; maximum 5 MB. Images are stored in Cloudinary.'
+                    : 'Save the room before uploading an image.'}
+              </p>
+            </div>
+            <label className="flex items-center gap-2 text-sm text-elara-dark md:col-span-2">
+              <input
+                type="checkbox"
+                checked={Boolean(roomForm.featured)}
+                onChange={(event) => setRoomForm({ ...roomForm, featured: event.target.checked })}
+              />
+              Feature this room
+            </label>
+            <div className="flex flex-wrap justify-end gap-3 border-t elara-hairline pt-4 md:col-span-2">
+              <Button type="button" onClick={closeRoomModal} variant="outline" size="md" disabled={saving || uploadingImage}>
+                <XIcon className="h-4 w-4" aria-hidden="true" />
+                Close
+              </Button>
+              <Button type="submit" variant="primary" size="md" disabled={saving || uploadingImage}>
+                <FloppyDiskIcon className="h-4 w-4" aria-hidden="true" />
+                {saving ? 'Saving…' : 'Save room'}
+              </Button>
+            </div>
+          </form>
 
           {editingRoom && editingRoom.status === 'ACTIVE' && (
-            <section className="rounded-xl border elara-hairline bg-white p-6 shadow-card">
-              <h3 className="font-display text-xl text-elara-dark">Room photographs</h3>
-              <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <section className="border-t elara-hairline pt-6">
+              <h4 className="font-display text-xl text-elara-dark">Room photographs</h4>
+              <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {(editingRoom.images || []).map((image) => (
                   <figure key={image.key} className="relative overflow-hidden rounded-lg border elara-hairline bg-elara-ivory/30 p-2">
                     <AssetImage src={image.url} alt={`${editingRoom.name} room`} loading="lazy" className="aspect-[4/3] w-full rounded-md object-cover" />
@@ -420,8 +513,8 @@ function AdminRoomsPage() {
               </div>
             </section>
           )}
-        </section>
-      )}
+        </div>
+      </ModalDialog>
 
       <ConfirmActionDialog
         open={Boolean(pendingConfirm)}
@@ -429,6 +522,7 @@ function AdminRoomsPage() {
         description={pendingConfirm?.description}
         confirmLabel={pendingConfirm?.confirmLabel || 'Confirm'}
         busy={confirmBusy}
+        backdropClassName="z-[60]"
         onCancel={() => setPendingConfirm(null)}
         onConfirm={async () => {
           if (!pendingConfirm?.onConfirm) return;

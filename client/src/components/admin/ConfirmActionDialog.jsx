@@ -10,6 +10,7 @@ function ConfirmActionDialog({
   cancelLabel = 'Cancel',
   variant = 'primary',
   busy = false,
+  backdropClassName = '',
   onConfirm,
   onCancel,
   children,
@@ -25,7 +26,8 @@ function ConfirmActionDialog({
       closeOnBackdrop={!busy}
       labelledBy={titleId}
       describedBy={description ? descriptionId : undefined}
-      className="max-w-md border elara-hairline bg-white p-6 shadow-xl"
+      backdropClassName={backdropClassName}
+      className="max-w-md rounded-2xl border elara-hairline bg-white p-6 shadow-xl"
     >
       <h3 id={titleId} className="font-display text-2xl text-elara-dark">
         {title}
