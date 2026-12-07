@@ -8,7 +8,7 @@
 | Bot ID | `5WTVMGPODH` |
 | AWS Region | `us-east-1` |
 | Locale | `en_US` |
-| Published version | `1` |
+| Published version | `3` |
 | Test alias | `Elaryn2Test` |
 | Test alias ID | `FIVJNMT9RP` |
 | Session idle timeout | 600 seconds |
@@ -45,9 +45,9 @@ Keep `AWS_REGION` at the configured region for the existing DynamoDB/S3 resource
 | GreetingIntent | Start concierge conversation | — |
 | RoomDiscoveryIntent | Search current active rooms by category, bed type, guest count, and nightly budget | RoomCategory, BedType, NumberOfGuests, MaxBudget |
 | RoomAvailabilityIntent | Check date-specific room availability | CheckInDate, CheckOutDate, NumberOfGuests, RoomCategory |
-| RoomPriceIntent | Show current room nightly rates | RoomCategory |
+| RoomPriceIntent | Show current room nightly rates or stay quotes | RoomCategory, CheckInDate, CheckOutDate, NumberOfGuests |
 | ReservationIntent | Find matching rooms and hand off to the authenticated website reservation flow | CheckInDate, CheckOutDate, NumberOfGuests, RoomCategory |
-| BookingManagementIntent | List a signed-in guest's own bookings | — |
+| BookingManagementIntent | List a signed-in guest's own bookings and identify requested operation | BookingAction |
 | BookingCancellationIntent | Explain and route to the authenticated cancellation page | — |
 | HotelFacilitiesIntent | Answer from published CMS facilities only | FacilityTopic |
 | HotelInformationIntent | Address, contact, check-in/out, front desk | HotelTopic |
@@ -55,7 +55,7 @@ Keep `AWS_REGION` at the configured region for the existing DynamoDB/S3 resource
 | SupportContactIntent | Concierge contact hand-off | — |
 | FallbackIntent | Recover unsupported requests | — |
 
-Custom slot types: `RoomCategory`, `BedType`, `BookingAction`, `HotelTopic`, `FacilityTopic`.
+Custom slot types: `RoomCategory`, `BedType`, `BookingAction`, `HotelTopic`, `FacilityTopic`. Room-category values cover the current inventory categories, including `King` and `Queen`.
 
 ## Backend contract
 
@@ -63,7 +63,7 @@ Custom slot types: `RoomCategory`, `BedType`, `BookingAction`, `HotelTopic`, `Fa
 - Lex session IDs are random browser-session identifiers. They are not identity credentials.
 - The route is rate-limited and uses the same trusted-origin handling as other write endpoints.
 - `optionalAuth` allows public questions, while a valid existing guest session is required before returning booking details.
-- Room results come from the existing active-room service. Date filters call the existing date and availability validation. The chatbot labels rates as nightly rates and does not invent final totals.
+- Room candidates come from the existing active-room service. Date-based availability and stay prices are re-evaluated with the existing booking quote service, which checks confirmed reservations and non-expired room-night holds and calculates the server-side tax/fee/cancellation breakdown.
 - Full server-calculated quotes and reservation creation remain in the booking flow. The current guest quote and booking endpoints are protected by authentication and CSRF.
 - Cancellation, modifications, invoices, payment retries, and checkout continue through Guest Account and existing owner-verified APIs.
 - Facilities answers use published editorial CMS entries. Seed/development-only facility hours are not exposed as live operating hours.
@@ -115,4 +115,4 @@ It is intentionally **not attached yet**. The application host's actual runtime 
 
 ## Release status
 
-The Lex bot locale was built, version 1 was published, the test alias became available, and an AWS `RecognizeText` greeting smoke test returned `GreetingIntent`. The branch implementation and IAM runtime policy are prepared. End-to-end website execution is not complete until the runtime policy is attached to the deployed application identity and the app build/test suite passes.
+The Lex bot locale is built and bot version `3` is `Available`; the `Elaryn2Test` alias points to version `3`. Live `RecognizeText` smoke tests passed for greeting, room discovery, hotel information, availability, reservation, cancellation, payment help, facilities, and support. A multi-turn availability test collected check-in, check-out, and guest count in sequence. The branch implementation and IAM runtime policy are prepared. End-to-end website execution is not complete until the runtime policy is attached to the deployed application identity and the app build/test suite passes.
