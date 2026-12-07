@@ -139,7 +139,8 @@ describe('Public editorial pages', () => {
     renderWithProviders(<ContactPage />);
 
     await waitFor(() => {
-      expect(screen.getByText('Hotel Elara')).toBeInTheDocument();
+      expect(screen.getByText('EM-4/1, Sector-V')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /Instagram/i })).toBeInTheDocument();
     });
     expect(
       screen.queryByText('Property contact details could not be loaded from the server.')

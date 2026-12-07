@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { ChevronRight, Menu, User, X } from 'lucide-react';
+import { CaretRightIcon, ListIcon, UserIcon, XIcon } from '@phosphor-icons/react';
 import { PUBLIC_NAV_LINKS, ROUTES } from '../../constants/routes.js';
 import { HOTEL_INFO } from '../../constants/hotelInfo.js';
 import { cn } from '../../utils/cn.js';
@@ -158,7 +158,7 @@ export function Navbar() {
               <img src={user.profilePhotoUrl} alt="" width={28} height={28} className="h-7 w-7 rounded-full object-cover" />
             ) : user ? (
               <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-elara-forest text-[10px] font-semibold text-elara-ivory">{initials(user)}</span>
-            ) : <User className="h-3.5 w-3.5" aria-hidden="true" />}
+            ) : <UserIcon className="h-3.5 w-3.5" aria-hidden="true" />}
             {user ? 'Account' : 'Sign In'}
           </Link>
           <Link
@@ -195,7 +195,7 @@ export function Navbar() {
               : 'border-elara-forest/20 text-elara-dark hover:bg-elara-cream'
           )}
         >
-          {mobileMenuOpen ? <X className="h-5 w-5" aria-hidden="true" /> : <Menu className="h-5 w-5" aria-hidden="true" />}
+          {mobileMenuOpen ? <XIcon className="h-5 w-5" aria-hidden="true" /> : <ListIcon className="h-5 w-5" aria-hidden="true" />}
         </button>
       </div>
 
@@ -246,7 +246,7 @@ export function Navbar() {
             aria-label="Close navigation menu"
             className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-elara-cream/70 text-elara-dark transition-colors hover:bg-elara-cream focus-visible:outline focus-visible:outline-2 focus-visible:outline-elara-gold"
           >
-            <X className="h-5 w-5" aria-hidden="true" />
+            <XIcon className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
@@ -292,7 +292,7 @@ export function Navbar() {
                 }
               >
                 {item.label}
-                <ChevronRight className="h-4 w-4 text-elara-muted" aria-hidden="true" />
+                <CaretRightIcon className="h-4 w-4 text-elara-muted" aria-hidden="true" />
               </NavLink>
             ))}
           </div>

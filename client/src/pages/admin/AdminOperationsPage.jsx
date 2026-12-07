@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  Activity,
-  AlertTriangle,
-  BookOpen,
-  ChevronDown,
-  ChevronUp,
-  Database,
-  Mail,
-  RefreshCw,
-  ShieldAlert,
-  Smartphone,
-} from 'lucide-react';
+  ArrowsClockwiseIcon,
+  BookOpenIcon,
+  CaretDownIcon,
+  CaretUpIcon,
+  DatabaseIcon,
+  DeviceMobileIcon,
+  EnvelopeIcon,
+  PulseIcon,
+  ShieldWarningIcon,
+  WarningIcon,
+} from '@phosphor-icons/react';
 import EmptyState from '../../components/admin/EmptyState.jsx';
 import ErrorState from '../../components/admin/ErrorState.jsx';
 import LoadingSkeleton from '../../components/admin/LoadingSkeleton.jsx';
@@ -149,7 +149,7 @@ function AdminOperationsPage() {
             aria-label={`Overall system status: ${health?.status || 'unknown'}`}
             className={`inline-flex items-center gap-2 rounded-sm border px-3 py-1.5 font-ui text-xs uppercase tracking-[0.12em] ${statusTone(health?.status)}`}
           >
-            <Activity className="h-3.5 w-3.5" aria-hidden="true" />
+            <PulseIcon className="h-3.5 w-3.5" aria-hidden="true" />
             <span>System: {health?.status || 'unknown'}</span>
           </span>
 
@@ -169,7 +169,7 @@ function AdminOperationsPage() {
             disabled={refreshing}
             className="inline-flex items-center gap-2 rounded-sm border border-elara-forest/30 bg-white px-3.5 py-2 font-ui text-xs uppercase tracking-[0.12em] text-elara-forest hover:bg-elara-ivory disabled:opacity-60"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
+            <ArrowsClockwiseIcon className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
             <span>{refreshing ? 'Refreshing…' : 'Refresh'}</span>
           </button>
         </div>
@@ -188,7 +188,7 @@ function AdminOperationsPage() {
           className="rounded-sm border border-amber-400 bg-amber-50 p-4 text-sm text-amber-950"
         >
           <div className="flex items-start gap-3">
-            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
+            <WarningIcon className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
             <div className="space-y-1">
               <p className="font-medium">
                 Active degraded-state indicators ({alerts.activeAlertCount || 0} recent alerts)
@@ -264,7 +264,7 @@ function AdminOperationsPage() {
           <article className="rounded-sm border elara-hairline bg-white p-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Database className="h-4 w-4 text-elara-forest" aria-hidden="true" />
+                <DatabaseIcon className="h-4 w-4 text-elara-forest" aria-hidden="true" />
                 <h3 className="font-ui text-xs uppercase tracking-[0.12em] text-elara-dark">
                   Data Store ({health?.dataStore?.type || 'memory'})
                 </h3>
@@ -298,7 +298,7 @@ function AdminOperationsPage() {
           <article className="rounded-sm border elara-hairline bg-white p-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Mail className="h-4 w-4 text-elara-forest" aria-hidden="true" />
+                <EnvelopeIcon className="h-4 w-4 text-elara-forest" aria-hidden="true" />
                 <h3 className="font-ui text-xs uppercase tracking-[0.12em] text-elara-dark">
                   Email ({providers.email?.provider || 'ses'})
                 </h3>
@@ -330,7 +330,7 @@ function AdminOperationsPage() {
           <article className="rounded-sm border elara-hairline bg-white p-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Smartphone className="h-4 w-4 text-elara-forest" aria-hidden="true" />
+                <DeviceMobileIcon className="h-4 w-4 text-elara-forest" aria-hidden="true" />
                 <h3 className="font-ui text-xs uppercase tracking-[0.12em] text-elara-dark">
                   SMS (IndiaHost)
                 </h3>
@@ -515,7 +515,7 @@ function AdminOperationsPage() {
       <section aria-labelledby="grouped-errors-heading" className="space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <ShieldAlert className="h-5 w-5 text-elara-forest" aria-hidden="true" />
+            <ShieldWarningIcon className="h-5 w-5 text-elara-forest" aria-hidden="true" />
             <h2 id="grouped-errors-heading" className="font-display text-xl text-elara-dark">
               Recent Grouped Errors
             </h2>
@@ -587,15 +587,15 @@ function AdminOperationsPage() {
           className="flex w-full items-center justify-between px-5 py-4 text-left"
         >
           <div className="flex items-center gap-2.5">
-            <BookOpen className="h-4 w-4 text-elara-forest" aria-hidden="true" />
+            <BookOpenIcon className="h-4 w-4 text-elara-forest" aria-hidden="true" />
             <h2 id="runbook-heading" className="font-display text-lg text-elara-dark">
               Operational Runbook Quick Reference
             </h2>
           </div>
           {runbookOpen ? (
-            <ChevronUp className="h-4 w-4 text-elara-muted" aria-hidden="true" />
+            <CaretUpIcon className="h-4 w-4 text-elara-muted" aria-hidden="true" />
           ) : (
-            <ChevronDown className="h-4 w-4 text-elara-muted" aria-hidden="true" />
+            <CaretDownIcon className="h-4 w-4 text-elara-muted" aria-hidden="true" />
           )}
         </button>
         {runbookOpen && (

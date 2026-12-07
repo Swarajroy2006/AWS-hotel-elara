@@ -1,4 +1,4 @@
-import { Trash2 } from 'lucide-react';
+import { TrashIcon } from '@phosphor-icons/react';
 import AssetImage from '../../common/AssetImage.jsx';
 
 export function ContentImageGallery({ assets = [], busy = false, onDeleteAsset }) {
@@ -41,7 +41,7 @@ export function ContentImageGallery({ assets = [], busy = false, onDeleteAsset }
               aria-label={`Remove image ${asset.assetId}`}
               className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-sm border border-red-200 text-red-800 hover:bg-red-50 disabled:opacity-50"
             >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <TrashIcon className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           )}
         </div>

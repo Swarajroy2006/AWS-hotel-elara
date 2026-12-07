@@ -1,24 +1,24 @@
 import { useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
-  Activity,
-  BarChart3,
-  BedDouble,
-  CalendarCheck,
-  CalendarDays,
-  CircleDollarSign,
-  FileClock,
-  FileText,
-  Globe,
-  LayoutDashboard,
-  LogOut,
-  Mail,
-  Menu,
-  Smartphone,
-  UserRound,
-  Users,
-  X,
-} from 'lucide-react';
+  BedIcon,
+  CalendarCheckIcon,
+  CalendarDotsIcon,
+  ChartBarIcon,
+  ClockCounterClockwiseIcon,
+  CurrencyCircleDollarIcon,
+  DeviceMobileIcon,
+  EnvelopeIcon,
+  FileTextIcon,
+  GlobeIcon,
+  ListIcon,
+  PulseIcon,
+  SignOutIcon,
+  SquaresFourIcon,
+  UserIcon,
+  UsersIcon,
+  XIcon,
+} from '@phosphor-icons/react';
 import { HOTEL_INFO } from '../constants/hotelInfo.js';
 import { ROUTES } from '../constants/routes.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -26,16 +26,16 @@ import { cn } from '../utils/cn.js';
 import { useDialog } from '../hooks/useDialog.js';
 
 const ADMIN_NAV_ITEMS = [
-  { label: 'Overview', icon: LayoutDashboard, to: ROUTES.ADMIN_DASHBOARD },
-  { label: 'Rooms & suites', icon: BedDouble, to: ROUTES.ADMIN_ROOMS },
-  { label: 'Editorial CMS', icon: FileText, to: ROUTES.ADMIN_CONTENT },
-  { label: 'Bookings', icon: CalendarCheck, to: ROUTES.ADMIN_BOOKINGS },
-  { label: 'Availability', icon: CalendarDays, to: ROUTES.ADMIN_AVAILABILITY },
-  { label: 'Reports', icon: BarChart3, to: ROUTES.ADMIN_REPORTS },
-  { label: 'Guests', icon: Users, to: ROUTES.ADMIN_GUESTS },
-  { label: 'Audit logs', icon: FileClock, to: ROUTES.ADMIN_AUDIT_LOGS },
-  { label: 'Operations', icon: Activity, to: ROUTES.ADMIN_OPERATIONS },
-  { label: 'Test payments', icon: CircleDollarSign, to: ROUTES.ADMIN_PAYMENTS },
+  { label: 'Overview', icon: SquaresFourIcon, to: ROUTES.ADMIN_DASHBOARD },
+  { label: 'Rooms & suites', icon: BedIcon, to: ROUTES.ADMIN_ROOMS },
+  { label: 'Editorial CMS', icon: FileTextIcon, to: ROUTES.ADMIN_CONTENT },
+  { label: 'Bookings', icon: CalendarCheckIcon, to: ROUTES.ADMIN_BOOKINGS },
+  { label: 'Availability', icon: CalendarDotsIcon, to: ROUTES.ADMIN_AVAILABILITY },
+  { label: 'Reports', icon: ChartBarIcon, to: ROUTES.ADMIN_REPORTS },
+  { label: 'Guests', icon: UsersIcon, to: ROUTES.ADMIN_GUESTS },
+  { label: 'Audit logs', icon: ClockCounterClockwiseIcon, to: ROUTES.ADMIN_AUDIT_LOGS },
+  { label: 'Operations', icon: PulseIcon, to: ROUTES.ADMIN_OPERATIONS },
+  { label: 'Test payments', icon: CurrencyCircleDollarIcon, to: ROUTES.ADMIN_PAYMENTS },
 ];
 
 function AdminLayout({ children }) {
@@ -85,7 +85,7 @@ function AdminLayout({ children }) {
             aria-label="Close admin sidebar"
             className="inline-flex h-11 w-11 items-center justify-center rounded-sm p-1.5 text-elara-ivory/80 hover:bg-elara-ivory/10 lg:hidden"
           >
-            <X className="h-5 w-5" aria-hidden="true" />
+            <XIcon className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
@@ -124,7 +124,7 @@ function AdminLayout({ children }) {
                   : 'text-elara-ivory/75 hover:bg-elara-ivory/10 hover:text-elara-ivory'
               )}
             >
-              <Smartphone className="h-4 w-4 text-elara-gold" aria-hidden="true" />
+              <DeviceMobileIcon className="h-4 w-4 text-elara-gold" aria-hidden="true" />
               <span>SMS OTP test</span>
             </NavLink>
             <NavLink
@@ -137,7 +137,7 @@ function AdminLayout({ children }) {
                   : 'text-elara-ivory/75 hover:bg-elara-ivory/10 hover:text-elara-ivory'
               )}
             >
-              <Mail className="h-4 w-4 text-elara-gold" aria-hidden="true" />
+              <EnvelopeIcon className="h-4 w-4 text-elara-gold" aria-hidden="true" />
               <span>Email OTP test</span>
             </NavLink>
           </nav>
@@ -149,14 +149,14 @@ function AdminLayout({ children }) {
           to={ROUTES.GUEST_ACCOUNT}
           className="flex items-center gap-3 rounded-lg px-3.5 py-2.5 font-ui text-sm font-medium text-elara-ivory/80 transition-colors hover:bg-elara-ivory/10"
         >
-          <UserRound className="h-4 w-4 text-elara-gold" aria-hidden="true" />
+          <UserIcon className="h-4 w-4 text-elara-gold" aria-hidden="true" />
           <span>My account</span>
         </Link>
         <Link
           to={ROUTES.HOME}
           className="flex items-center gap-3 rounded-lg px-3.5 py-2.5 font-ui text-sm font-medium text-elara-ivory/80 transition-colors hover:bg-elara-ivory/10"
         >
-          <Globe className="h-4 w-4 text-elara-gold" aria-hidden="true" />
+          <GlobeIcon className="h-4 w-4 text-elara-gold" aria-hidden="true" />
           <span>Public website</span>
         </Link>
         <button
@@ -164,7 +164,7 @@ function AdminLayout({ children }) {
           onClick={handleSignOut}
           className="flex w-full items-center gap-3 rounded-lg px-3.5 py-2.5 text-left font-ui text-sm font-medium text-elara-ivory/80 transition-colors hover:bg-elara-ivory/10"
         >
-          <LogOut className="h-4 w-4 text-elara-gold" aria-hidden="true" />
+          <SignOutIcon className="h-4 w-4 text-elara-gold" aria-hidden="true" />
           <span>Sign out</span>
         </button>
       </div>
@@ -214,7 +214,7 @@ function AdminLayout({ children }) {
               aria-label="Open admin sidebar"
               className="inline-flex h-11 w-11 items-center justify-center rounded-sm border border-elara-forest/20 text-elara-dark lg:hidden"
             >
-              <Menu className="h-5 w-5" aria-hidden="true" />
+              <ListIcon className="h-5 w-5" aria-hidden="true" />
             </button>
             <div>
               <p className="font-ui text-xs font-medium text-elara-gold">Hotel operations</p>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { PlusIcon } from '@phosphor-icons/react';
 import {
   archiveAdminContentItem,
   createAdminContentItem,
@@ -223,7 +223,7 @@ export function AdminContentPage({ section = 'facilities' }) {
               }}
               className="inline-flex items-center gap-2 rounded-sm bg-elara-forest px-4 py-2 font-ui text-xs uppercase tracking-[0.12em] text-elara-ivory hover:bg-elara-dark"
             >
-              <Plus className="h-4 w-4" aria-hidden="true" />
+              <PlusIcon className="h-4 w-4" aria-hidden="true" />
               New {section === 'dining' ? 'Venue' : 'Draft'}
             </button>
           )}
@@ -336,7 +336,7 @@ export function AdminContentPage({ section = 'facilities' }) {
                     }}
                     className="inline-flex items-center gap-1.5 rounded-sm bg-elara-forest px-3.5 py-2 font-ui text-xs uppercase tracking-[0.12em] text-elara-ivory hover:bg-elara-dark"
                   >
-                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <PlusIcon className="h-3.5 w-3.5" aria-hidden="true" />
                     Add Menu Item
                   </button>
                 </div>

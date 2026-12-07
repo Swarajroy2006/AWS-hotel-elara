@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { BedDouble, Maximize2, Users } from 'lucide-react';
+import { ArrowsOutSimpleIcon, BedIcon, UsersIcon } from '@phosphor-icons/react';
 import { ROUTES } from '../../constants/routes.js';
 import { formatCurrency, formatGuestCount } from '../../utils/formatters.js';
 import Button from '../common/Button.jsx';
@@ -49,15 +49,15 @@ export function RoomCard({ room }) {
 
         <dl className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 border-t elara-hairline pt-4 font-ui text-xs text-elara-charcoal/85">
           <div className="flex items-center gap-1.5">
-            <Users className="h-3.5 w-3.5 shrink-0 text-elara-muted" aria-hidden="true" />
+            <UsersIcon className="h-3.5 w-3.5 shrink-0 text-elara-muted" aria-hidden="true" />
             <span>{formatGuestCount(room.maxOccupancy)}</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <BedDouble className="h-3.5 w-3.5 shrink-0 text-elara-muted" aria-hidden="true" />
+            <BedIcon className="h-3.5 w-3.5 shrink-0 text-elara-muted" aria-hidden="true" />
             <span>{room.bedType}</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <Maximize2 className="h-3.5 w-3.5 shrink-0 text-elara-muted" aria-hidden="true" />
+            <ArrowsOutSimpleIcon className="h-3.5 w-3.5 shrink-0 text-elara-muted" aria-hidden="true" />
             <span>{room.roomSizeSqFt} sq ft</span>
           </div>
         </dl>

@@ -1,4 +1,4 @@
-import { Info } from 'lucide-react';
+import { InfoIcon } from '@phosphor-icons/react';
 import { cn } from '../../utils/cn.js';
 
 /**
@@ -25,7 +25,7 @@ export function StatusBanner({ title, children, variant = 'ivory', className = '
         className
       )}
     >
-      <Info className="mt-0.5 h-4 w-4 shrink-0 text-elara-gold" aria-hidden="true" />
+      <InfoIcon className="mt-0.5 h-4 w-4 shrink-0 text-elara-gold" aria-hidden="true" />
       <div>
         {title && <p className="font-ui text-xs font-semibold uppercase tracking-[0.12em] mb-0.5">{title}</p>}
         <div className="text-sm opacity-90">{children}</div>

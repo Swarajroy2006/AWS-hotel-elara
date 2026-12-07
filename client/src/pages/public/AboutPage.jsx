@@ -1,4 +1,10 @@
-import { BriefcaseBusiness, Mail } from 'lucide-react';
+import {
+  ArrowUpRightIcon,
+  BriefcaseIcon,
+  EnvelopeIcon,
+  GithubLogoIcon,
+  LinkedinLogoIcon,
+} from '@phosphor-icons/react';
 import { ACADEMIC_PROJECT, INSTITUTIONS } from '../../constants/academicInfo.js';
 import { HOTEL_INFO } from '../../constants/hotelInfo.js';
 import SectionHeader from '../../components/common/SectionHeader.jsx';
@@ -102,19 +108,11 @@ const PROJECT_CAPABILITIES = [
 ];
 
 function LinkedInIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4" aria-hidden="true">
-      <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.35V9h3.414v1.561h.049c.476-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 1 1 0-4.124 2.062 2.062 0 0 1 0 4.124zM3.555 9h3.558v11.452H3.555z" />
-    </svg>
-  );
+  return <LinkedinLogoIcon className="h-4 w-4" aria-hidden="true" />;
 }
 
 function GitHubIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4" aria-hidden="true">
-      <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.387.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61-.546-1.387-1.333-1.756-1.333-1.756-1.09-.745.083-.729.083-.729 1.205.084 1.838 1.237 1.838 1.237 1.07 1.835 2.809 1.305 3.495.998.108-.776.418-1.305.762-1.605-2.665-.3-5.467-1.333-5.467-5.931 0-1.31.468-2.381 1.236-3.221-.124-.303-.536-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.655 1.652.243 2.873.12 3.176.77.84 1.235 1.911 1.235 3.221 0 4.61-2.807 5.628-5.479 5.921.43.372.823 1.102.823 2.222 0 1.604-.015 2.896-.015 3.286 0 .321.216.694.825.576C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12" />
-    </svg>
-  );
+  return <GithubLogoIcon className="h-4 w-4" aria-hidden="true" />;
 }
 
 /**
@@ -126,7 +124,7 @@ function AboutPage() {
       <section className="overflow-hidden bg-elara-dark text-elara-ivory">
         <div className="elara-container grid items-center gap-10 py-14 sm:py-20 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16 lg:py-24">
           <div className="max-w-2xl">
-            <p className="font-ui text-xs font-medium tracking-[0.18em] text-elara-gold-light">
+            <p className="font-ui text-xs font-medium text-elara-gold-light">
               {ACADEMIC_PROJECT.internship} · {ACADEMIC_PROJECT.semester}
             </p>
             <h1 className="mt-5 font-display text-4xl font-normal leading-tight sm:text-5xl lg:text-6xl">
@@ -146,10 +144,10 @@ function AboutPage() {
               className="mt-7 inline-flex min-h-11 items-center gap-2 border-b border-elara-gold/60 pb-1 text-sm text-elara-ivory transition-colors hover:text-elara-gold-light"
             >
               Visit the project website
-              <span aria-hidden="true">↗</span>
+              <ArrowUpRightIcon className="h-4 w-4" aria-hidden="true" />
             </a>
           </div>
-          <div className="relative aspect-[4/3] overflow-hidden border border-elara-ivory/15 bg-[#00102b]">
+          <div className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-elara-ivory/15 bg-[#00102b] shadow-float">
             <img
               src={HOTEL_INFO.logo.scenic}
               alt="Hotel Elara logo above a Kolkata lakeside skyline at night"
@@ -168,10 +166,10 @@ function AboutPage() {
             title="A practical exploration of hotel booking technology"
             description="The project brings guest-facing booking flows and administrative tools together in a full-stack web application."
           />
-          <div className="mt-10 grid gap-px border elara-hairline bg-elara-hairline sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {PROJECT_CAPABILITIES.map((capability) => (
-              <article key={capability.title} className="bg-elara-ivory p-6 sm:p-7">
-                <span className="mb-5 block h-px w-8 bg-elara-gold" aria-hidden="true" />
+              <article key={capability.title} className="rounded-xl border elara-hairline bg-white p-6 shadow-card sm:p-7">
+                <span className="mb-4 block h-0.5 w-8 rounded-full bg-elara-gold" aria-hidden="true" />
                 <h3 className="font-display text-xl text-elara-dark">{capability.title}</h3>
                 <p className="mt-3 text-sm leading-relaxed text-elara-muted">{capability.body}</p>
               </article>
@@ -183,7 +181,7 @@ function AboutPage() {
       <section className="border-y elara-hairline bg-elara-cream/60 py-14 sm:py-18">
         <div className="elara-container grid gap-10 lg:grid-cols-[0.8fr_1.2fr] lg:items-center">
           <div>
-            <p className="font-ui text-xs font-medium tracking-[0.18em] text-elara-gold">
+            <p className="font-ui text-xs font-medium text-elara-gold">
               Academic information
             </p>
             <h2 className="mt-3 font-display text-3xl font-normal leading-tight text-elara-dark sm:text-4xl">
@@ -221,8 +219,8 @@ function AboutPage() {
             {TEAM_MEMBERS.map((member) => (
               <article
                 key={member.rollNumber}
-                className={`overflow-hidden border bg-white ${
-                  member.role === 'Team Lead' ? 'border-elara-gold/60' : 'elara-hairline'
+                className={`overflow-hidden rounded-xl border bg-white shadow-card transition-shadow duration-300 hover:shadow-float ${
+                  member.role === 'Team Lead' ? 'border-elara-gold/70' : 'elara-hairline'
                 }`}
               >
                 <div className="aspect-[4/3] overflow-hidden bg-elara-cream">
@@ -256,7 +254,7 @@ function AboutPage() {
                     href={`mailto:${member.email}`}
                     className="mt-4 inline-flex min-h-11 max-w-full min-w-0 items-center gap-2 text-sm text-elara-forest transition-colors hover:text-elara-dark"
                   >
-                    <Mail size={15} className="shrink-0" aria-hidden="true" />
+                    <EnvelopeIcon size={15} className="shrink-0" aria-hidden="true" />
                     <span className="min-w-0 break-all">{member.email}</span>
                   </a>
                   <div className="mt-3 flex flex-wrap items-center gap-2 border-t elara-hairline pt-3">
@@ -295,7 +293,7 @@ function AboutPage() {
                         title="Portfolio"
                         className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-elara-muted transition-colors hover:bg-elara-cream hover:text-elara-forest"
                       >
-                        <BriefcaseBusiness size={18} aria-hidden="true" />
+                        <BriefcaseIcon size={18} aria-hidden="true" />
                         <span>Portfolio</span>
                       </a>
                     )}
@@ -315,7 +313,7 @@ function AboutPage() {
             description="The academic institutions connected to this internship project."
           />
           <div className="mt-10 grid gap-6 lg:grid-cols-2">
-            <article className="border elara-hairline bg-white p-6 sm:p-8">
+            <article className="rounded-xl border elara-hairline bg-white p-6 shadow-card sm:p-8">
               <div className="flex min-h-20 flex-wrap items-center gap-6">
                 <img
                   src={INSTITUTIONS.college.logo}
@@ -355,7 +353,7 @@ function AboutPage() {
                 {INSTITUTIONS.college.phone}
               </a>
             </article>
-            <article className="border elara-hairline bg-white p-6 sm:p-8">
+            <article className="rounded-xl border elara-hairline bg-white p-6 shadow-card sm:p-8">
               <div className="flex min-h-20 items-center">
                 <img
                   src={INSTITUTIONS.university.logo}

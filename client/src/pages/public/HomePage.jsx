@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRightIcon } from '@phosphor-icons/react';
 import { HOTEL_INFO } from '../../constants/hotelInfo.js';
 import { MEDIA_ASSETS } from '../../constants/media.js';
 import { DINING_FIXTURE } from '../../constants/temporaryFixtures.js';
@@ -172,7 +172,7 @@ function HomePage() {
                 className="inline-flex items-center gap-2 font-ui text-sm font-medium text-elara-forest transition-colors hover:text-elara-gold"
               >
                 Read our story
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                <ArrowRightIcon className="h-4 w-4" aria-hidden="true" />
               </Link>
             </div>
           </div>

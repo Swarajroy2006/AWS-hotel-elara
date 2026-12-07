@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { Eye, EyeOff } from 'lucide-react';
+import { EyeIcon, EyeSlashIcon } from '@phosphor-icons/react';
 import { ROUTES } from '../../constants/routes.js';
 import Button from '../../components/common/Button.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
@@ -329,7 +329,7 @@ function LoginPage({ adminMode = false }) {
         <div>
           <label
             htmlFor="login-identifier"
-            className="mb-1.5 block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted"
+            className="mb-1.5 block font-ui text-xs font-medium text-elara-charcoal/80"
           >
             {adminMode ? 'Email Address' : 'Email or mobile number'}
           </label>
@@ -345,7 +345,7 @@ function LoginPage({ adminMode = false }) {
             aria-invalid={Boolean(errors.identifier)}
             aria-describedby={errors.identifier ? 'login-identifier-error' : undefined}
             disabled={loginMethod === 'otp' && otpSent}
-            className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
+            className="w-full rounded-lg border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:outline-none"
             required
           />
           {errors.identifier && (
@@ -367,7 +367,7 @@ function LoginPage({ adminMode = false }) {
                 setResendCountdown(0);
               }}
               disabled={otpSent}
-              className="mt-1.5 w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
+              className="mt-1.5 w-full rounded-lg border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:outline-none"
             >
               <option value="email">Email</option>
               <option value="sms">Mobile</option>
@@ -379,7 +379,7 @@ function LoginPage({ adminMode = false }) {
           <div className="mb-1.5 flex items-center justify-between">
             <label
               htmlFor="login-password"
-              className="block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted"
+              className="block font-ui text-xs font-medium text-elara-charcoal/80"
             >
               Password
             </label>
@@ -401,7 +401,7 @@ function LoginPage({ adminMode = false }) {
               placeholder="••••••••"
               aria-invalid={Boolean(errors.password)}
               aria-describedby={errors.password ? 'login-password-error' : undefined}
-              className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 pr-11 text-sm text-elara-dark"
+              className="w-full rounded-lg border border-elara-forest/20 bg-white px-3.5 py-2.5 pr-11 text-sm text-elara-dark focus:border-elara-forest/60 focus:outline-none"
               required
             />
             <button
@@ -411,7 +411,7 @@ function LoginPage({ adminMode = false }) {
               aria-pressed={showPassword}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-elara-muted hover:text-elara-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-elara-forest"
             >
-              {showPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+              {showPassword ? <EyeSlashIcon className="h-4 w-4" aria-hidden="true" /> : <EyeIcon className="h-4 w-4" aria-hidden="true" />}
             </button>
           </div>
           {errors.password && (
@@ -441,7 +441,7 @@ function LoginPage({ adminMode = false }) {
                 }}
                 aria-invalid={Boolean(errors.otpCode)}
                 aria-describedby={errors.otpCode ? 'login-otp-code-error' : undefined}
-                className="mt-1.5 w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
+                className="mt-1.5 w-full rounded-lg border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:outline-none"
                 required
               />
               {errors.otpCode && (
@@ -494,29 +494,29 @@ function LoginPage({ adminMode = false }) {
       )}
 
       {serverError && (
-        <p role="alert" className="mt-4 rounded-sm border border-red-300 bg-red-50 p-3 text-sm text-red-900">
+        <p role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">
           {serverError}
         </p>
       )}
 
       {verificationRequired && (
-        <form onSubmit={handleVerification} className="mt-5 space-y-3 rounded-sm border border-elara-forest/20 p-4">
+        <form onSubmit={handleVerification} className="mt-5 space-y-3 rounded-xl border border-elara-forest/15 bg-white p-5 shadow-card">
           <p className="text-sm text-elara-muted">
             If your registration is not verified yet, request a verification code and enter it here.
           </p>
-          <label htmlFor="login-verification-channel" className="block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted">
+          <label htmlFor="login-verification-channel" className="block font-ui text-xs font-medium text-elara-charcoal/80">
             Verification method
           </label>
           <select
             id="login-verification-channel"
             value={verificationChannel}
             onChange={(event) => setVerificationChannel(event.target.value)}
-            className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
+            className="w-full rounded-lg border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:outline-none"
           >
             <option value="email">Email</option>
             <option value="sms">Mobile</option>
           </select>
-          <label htmlFor="login-verification-code" className="block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted">
+          <label htmlFor="login-verification-code" className="block font-ui text-xs font-medium text-elara-charcoal/80">
             Verification code
           </label>
           <input
@@ -527,7 +527,7 @@ function LoginPage({ adminMode = false }) {
             spellCheck={false}
             value={verificationCode}
             onChange={(event) => setVerificationCode(event.target.value)}
-            className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
+            className="w-full rounded-lg border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:outline-none"
             required
           />
           <Button type="submit" variant="primary" size="lg" className="w-full" disabled={verificationSubmitting}>
@@ -542,7 +542,7 @@ function LoginPage({ adminMode = false }) {
       )}
 
       {verificationMessage && !verificationRequired && (
-        <p role="status" className="mt-4 rounded-sm border border-green-300 bg-green-50 p-3 text-sm text-green-900">
+        <p role="status" className="mt-4 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-900">
           {verificationMessage}
         </p>
       )}

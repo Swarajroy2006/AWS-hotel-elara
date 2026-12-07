@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Eye, EyeOff } from 'lucide-react';
+import { EyeIcon, EyeSlashIcon } from '@phosphor-icons/react';
 import { ROUTES } from '../../constants/routes.js';
 import Button from '../../components/common/Button.jsx';
 import { requestPasswordReset, resetPassword } from '../../services/api/authService.js';
@@ -102,7 +102,7 @@ function ForgotPasswordPage() {
 
       <form onSubmit={handleSubmit} noValidate className="space-y-5">
         <div>
-          <label htmlFor="recovery-channel" className="mb-1.5 block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted">
+          <label htmlFor="recovery-channel" className="mb-1.5 block font-ui text-xs font-medium text-elara-charcoal/80">
             Recovery contact
           </label>
           <select
@@ -110,7 +110,7 @@ function ForgotPasswordPage() {
             value={channel}
             onChange={(event) => setChannel(event.target.value)}
             disabled={codeSent}
-            className="mb-2 w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
+            className="mb-2 w-full rounded-lg border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:outline-none"
           >
             <option value="email">Email</option>
             <option value="sms">Mobile</option>
@@ -129,7 +129,7 @@ function ForgotPasswordPage() {
             placeholder={channel === 'email' ? 'guest@example.com' : '+91 98765 43210'}
             aria-invalid={Boolean(errors['recovery-contact'])}
             aria-describedby={errors['recovery-contact'] ? 'recovery-contact-error' : undefined}
-            className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
+            className="w-full rounded-lg border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:outline-none"
             required
             disabled={codeSent}
           />
@@ -152,7 +152,7 @@ function ForgotPasswordPage() {
               {resendCountdown > 0 ? `Resend code in ${resendCountdown}s` : 'Resend recovery code'}
             </button>
             <div>
-              <label htmlFor="reset-code" className="mb-1.5 block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted">
+              <label htmlFor="reset-code" className="mb-1.5 block font-ui text-xs font-medium text-elara-charcoal/80">
                 Verification code
               </label>
               <input
@@ -168,7 +168,7 @@ function ForgotPasswordPage() {
                 }}
                 aria-invalid={Boolean(errors['reset-code'])}
                 aria-describedby={errors['reset-code'] ? 'reset-code-error' : undefined}
-                className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
+                className="w-full rounded-lg border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:outline-none"
                 required
               />
               {errors['reset-code'] && (
@@ -178,7 +178,7 @@ function ForgotPasswordPage() {
               )}
             </div>
             <div>
-              <label htmlFor="new-password" className="mb-1.5 block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted">
+              <label htmlFor="new-password" className="mb-1.5 block font-ui text-xs font-medium text-elara-charcoal/80">
                 New password
               </label>
               <div className="relative">
@@ -195,7 +195,7 @@ function ForgotPasswordPage() {
                   }}
                   aria-invalid={Boolean(errors['new-password'])}
                   aria-describedby={errors['new-password'] ? 'new-password-error' : undefined}
-                  className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 pr-11 text-sm text-elara-dark"
+                  className="w-full rounded-lg border border-elara-forest/20 bg-white px-3.5 py-2.5 pr-11 text-sm text-elara-dark focus:border-elara-forest/60 focus:outline-none"
                   required
                 />
                 <button
@@ -205,7 +205,7 @@ function ForgotPasswordPage() {
                   aria-pressed={showNewPassword}
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-elara-muted hover:text-elara-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-elara-forest"
                 >
-                  {showNewPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+                  {showNewPassword ? <EyeSlashIcon className="h-4 w-4" aria-hidden="true" /> : <EyeIcon className="h-4 w-4" aria-hidden="true" />}
                 </button>
               </div>
               {errors['new-password'] && (
@@ -225,12 +225,12 @@ function ForgotPasswordPage() {
       </form>
 
       {message.startsWith('Password updated') && (
-        <p role="status" className="mt-4 rounded-sm border border-green-300 bg-green-50 p-3 text-sm text-green-900">
+        <p role="status" className="mt-4 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-900">
           {message}
         </p>
       )}
       {error && (
-        <p role="alert" className="mt-4 rounded-sm border border-red-300 bg-red-50 p-3 text-sm text-red-900">
+        <p role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">
           {error}
         </p>
       )}

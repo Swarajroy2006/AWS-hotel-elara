@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
-import { BedDouble, CalendarCheck, CircleDollarSign, Users } from 'lucide-react';
+import {
+  BedIcon,
+  CalendarCheckIcon,
+  CurrencyCircleDollarIcon,
+  UsersIcon,
+} from '@phosphor-icons/react';
 import Button from '../../components/common/Button.jsx';
 import { ROUTES } from '../../constants/routes.js';
 import { getAdminDashboard } from '../../services/api/adminService.js';
@@ -85,11 +90,11 @@ function AdminDashboardPage() {
       ) : (
         <section className="space-y-8">
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Stat icon={BedDouble} label="Rooms in service" value={stats?.totalRooms ?? 0} note={`${stats?.availableRooms ?? 0} available today`} />
-            <Stat icon={Users} label="Occupied today" value={stats?.occupiedRooms ?? 0} note="Based on confirmed stays" />
-            <Stat icon={CalendarCheck} label="All bookings" value={stats?.totalBookings ?? 0} note={`${stats?.confirmedBookings ?? 0} confirmed`} />
+            <Stat icon={BedIcon} label="Rooms in service" value={stats?.totalRooms ?? 0} note={`${stats?.availableRooms ?? 0} available today`} />
+            <Stat icon={UsersIcon} label="Occupied today" value={stats?.occupiedRooms ?? 0} note="Based on confirmed stays" />
+            <Stat icon={CalendarCheckIcon} label="All bookings" value={stats?.totalBookings ?? 0} note={`${stats?.confirmedBookings ?? 0} confirmed`} />
             <Stat
-              icon={CircleDollarSign}
+              icon={CurrencyCircleDollarIcon}
               label="Payments"
               value={stats?.paymentConfigured ? 'Test mode' : 'Setup required'}
               note="Test-only · no real charges"

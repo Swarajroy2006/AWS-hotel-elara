@@ -1,5 +1,5 @@
 import { Link, Outlet, useLocation } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeftIcon } from '@phosphor-icons/react';
 import { HOTEL_INFO } from '../constants/hotelInfo.js';
 import { MEDIA_ASSETS } from '../constants/media.js';
 import { ROUTES } from '../constants/routes.js';
@@ -23,16 +23,16 @@ export function AuthLayout({ children }) {
         <div className="relative z-10">
           <Link
             to={ROUTES.HOME}
-            className="inline-flex items-center gap-2 font-ui text-xs uppercase tracking-[0.16em] text-elara-gold-light hover:text-elara-ivory transition-colors"
+            className="inline-flex items-center gap-2 font-ui text-sm font-medium text-elara-gold-light hover:text-elara-ivory transition-colors"
           >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            <ArrowLeftIcon className="h-3.5 w-3.5" aria-hidden="true" />
             Return to Hotel Elara
           </Link>
         </div>
 
         <div className="relative z-10 space-y-4">
-          <p className="font-ui text-xs uppercase tracking-[0.2em] text-elara-gold">
-            {adminMode ? 'Hotel Operations Access' : 'Guest Sanctuary Access'}
+          <p className="font-ui text-sm font-medium text-elara-gold">
+            {adminMode ? 'Hotel operations access' : 'Guest account access'}
           </p>
           <h1>
             <img
@@ -70,14 +70,14 @@ export function AuthLayout({ children }) {
               alt="Hotel Elara, Salt Lake City, Kolkata"
               width={128}
               height={38}
-              className="h-auto w-32 object-contain"
+              className="h-auto w-32 object-contain brightness-[0.38] contrast-125"
             />
           </Link>
           <Link
             to={ROUTES.HOME}
-            className="inline-flex items-center gap-1.5 font-ui text-xs uppercase tracking-[0.14em] text-elara-forest"
+            className="inline-flex items-center gap-1.5 font-ui text-sm font-medium text-elara-forest"
           >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            <ArrowLeftIcon className="h-3.5 w-3.5" aria-hidden="true" />
             Home
           </Link>
         </div>

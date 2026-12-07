@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Upload, X } from 'lucide-react';
+import { UploadSimpleIcon, XIcon } from '@phosphor-icons/react';
 
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -117,7 +117,7 @@ export function ContentImageUploader({
               onClick={handleUploadClick}
               className="inline-flex items-center gap-1.5 rounded-sm bg-elara-forest px-3 py-1.5 font-ui text-xs uppercase tracking-[0.1em] text-elara-ivory hover:bg-elara-dark disabled:opacity-50"
             >
-              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+              <UploadSimpleIcon className="h-3.5 w-3.5" aria-hidden="true" />
               {busy ? 'Uploading…' : 'Upload'}
             </button>
             <button
@@ -127,7 +127,7 @@ export function ContentImageUploader({
               aria-label="Remove pending upload"
               className="inline-flex h-8 w-8 items-center justify-center rounded-sm border elara-hairline text-elara-muted hover:bg-elara-cream"
             >
-              <X className="h-4 w-4" aria-hidden="true" />
+              <XIcon className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
         </div>

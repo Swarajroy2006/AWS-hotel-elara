@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Calendar, Plus, Sparkles, Tag, Trash2, Users } from 'lucide-react';
+import {
+  CalendarBlankIcon,
+  PlusIcon,
+  SparkleIcon,
+  TagIcon,
+  TrashIcon,
+  UsersIcon,
+} from '@phosphor-icons/react';
 import { useBookingSearch } from '../../context/BookingSearchContext.jsx';
 import { ROOM_CATEGORIES } from '../../constants/roomCatalog.js';
 import { ROUTES } from '../../constants/routes.js';
@@ -391,7 +398,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
                       aria-label={`Remove ${item.name}`}
                       className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-sm text-red-700 hover:bg-red-50 hover:text-red-900"
                     >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <TrashIcon className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                   )}
                 </li>
@@ -425,7 +432,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
                   }}
                   className="inline-flex items-center gap-1 rounded-sm border border-elara-forest/30 bg-white px-2.5 py-1.5 text-xs font-medium text-elara-forest hover:bg-elara-ivory disabled:opacity-50"
                 >
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" /> Add
+                  <PlusIcon className="h-3.5 w-3.5" aria-hidden="true" /> Add
                 </button>
               </div>
             )}
@@ -437,7 +444,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
               htmlFor="detail-promo"
               className="mb-1.5 flex items-center gap-1.5 font-ui text-xs font-medium text-elara-charcoal/80"
             >
-              <Tag className="h-3.5 w-3.5 text-elara-muted" aria-hidden="true" />
+              <TagIcon className="h-3.5 w-3.5 text-elara-muted" aria-hidden="true" />
               Promo code
             </label>
             <div className="flex flex-wrap gap-2">
@@ -657,7 +664,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
             htmlFor="hero-checkin"
             className="mb-1.5 flex items-center gap-1.5 font-ui text-xs font-medium text-elara-charcoal/80"
           >
-            <Calendar className="h-3.5 w-3.5 text-elara-muted" aria-hidden="true" />
+            <CalendarBlankIcon className="h-3.5 w-3.5 text-elara-muted" aria-hidden="true" />
             Check-in
           </label>
           <input
@@ -686,7 +693,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
             htmlFor="hero-checkout"
             className="mb-1.5 flex items-center gap-1.5 font-ui text-xs font-medium text-elara-charcoal/80"
           >
-            <Calendar className="h-3.5 w-3.5 text-elara-muted" aria-hidden="true" />
+            <CalendarBlankIcon className="h-3.5 w-3.5 text-elara-muted" aria-hidden="true" />
             Check-out
           </label>
           <input
@@ -716,7 +723,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
             htmlFor="hero-guests"
             className="mb-1.5 flex items-center gap-1.5 font-ui text-xs font-medium text-elara-charcoal/80"
           >
-            <Users className="h-3.5 w-3.5 text-elara-muted" aria-hidden="true" />
+            <UsersIcon className="h-3.5 w-3.5 text-elara-muted" aria-hidden="true" />
             Guests
           </label>
           <select
@@ -739,7 +746,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
             htmlFor="hero-category"
             className="mb-1.5 flex items-center gap-1.5 font-ui text-xs font-medium text-elara-charcoal/80"
           >
-            <Sparkles className="h-3.5 w-3.5 text-elara-muted" aria-hidden="true" />
+            <SparkleIcon className="h-3.5 w-3.5 text-elara-muted" aria-hidden="true" />
             Suite type
           </label>
           <select

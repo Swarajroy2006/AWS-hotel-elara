@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp } from 'lucide-react';
+import { ArrowDownIcon, ArrowUpIcon } from '@phosphor-icons/react';
 
 export function SortOrderEditor({ items, busy, onReorder }) {
   if (!items || items.length < 2) return null;
@@ -36,7 +36,7 @@ export function SortOrderEditor({ items, busy, onReorder }) {
                 onClick={() => moveItem(index, -1)}
                 className="inline-flex h-8 w-8 items-center justify-center rounded-sm border elara-hairline text-elara-charcoal hover:bg-elara-cream disabled:opacity-40"
               >
-                <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                <ArrowUpIcon className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
               <button
                 type="button"
@@ -45,7 +45,7 @@ export function SortOrderEditor({ items, busy, onReorder }) {
                 onClick={() => moveItem(index, 1)}
                 className="inline-flex h-8 w-8 items-center justify-center rounded-sm border elara-hairline text-elara-charcoal hover:bg-elara-cream disabled:opacity-40"
               >
-                <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                <ArrowDownIcon className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             </div>
           </li>

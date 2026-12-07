@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff } from 'lucide-react';
+import { EyeIcon, EyeSlashIcon } from '@phosphor-icons/react';
 import { ROUTES } from '../../constants/routes.js';
 import Button from '../../components/common/Button.jsx';
 import { focusFirstInvalidField, getDescribedBy } from '../../utils/formAccessibility.js';
@@ -162,7 +162,7 @@ function RegisterPage() {
       {awaitingCode ? (
         <form onSubmit={handleConfirm} noValidate className="space-y-4">
           <p role="status" aria-live="polite" className="text-sm leading-relaxed text-elara-muted">{message}</p>
-          <label htmlFor="reg-code" className="block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted">
+          <label htmlFor="reg-code" className="block font-ui text-xs font-medium text-elara-charcoal/80">
             Verification code
           </label>
           <input
@@ -173,7 +173,7 @@ function RegisterPage() {
             spellCheck={false}
             value={code}
             onChange={(event) => setCode(event.target.value)}
-            className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
+            className="w-full rounded-lg border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:outline-none"
             required
           />
           <Button type="submit" variant="primary" size="lg" className="w-full" disabled={submitting}>
@@ -191,7 +191,7 @@ function RegisterPage() {
       ) : (
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <fieldset>
-          <legend className="mb-2 block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted">
+          <legend className="mb-2 block font-ui text-xs font-medium text-elara-charcoal/80">
             Register with
           </legend>
           <div className="flex gap-5">
@@ -216,7 +216,7 @@ function RegisterPage() {
           <div>
             <label
               htmlFor="reg-phone"
-              className="mb-1.5 block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted"
+              className="mb-1.5 block font-ui text-xs font-medium text-elara-charcoal/80"
             >
               Mobile number {primaryChannel === 'sms' ? '' : '(optional)'}
             </label>
@@ -230,7 +230,7 @@ function RegisterPage() {
               placeholder="+91 98765 43210"
               aria-invalid={Boolean(errors.phoneNumber)}
               aria-describedby={errors.phoneNumber ? 'reg-phone-error' : undefined}
-              className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
+              className="w-full rounded-lg border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:outline-none"
               required={primaryChannel === 'sms'}
             />
             {errors.phoneNumber && (
@@ -241,7 +241,7 @@ function RegisterPage() {
           <div>
             <label
               htmlFor="reg-first"
-              className="mb-1.5 block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted"
+              className="mb-1.5 block font-ui text-xs font-medium text-elara-charcoal/80"
             >
               First Name
             </label>
@@ -254,7 +254,7 @@ function RegisterPage() {
               onChange={(e) => setForm({ ...form, firstName: e.target.value })}
               aria-invalid={Boolean(errors.firstName)}
               aria-describedby={errors.firstName ? 'reg-first-error' : undefined}
-              className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
+              className="w-full rounded-lg border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:outline-none"
               required
             />
             {errors.firstName && (
@@ -265,7 +265,7 @@ function RegisterPage() {
           <div>
             <label
               htmlFor="reg-last"
-              className="mb-1.5 block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted"
+              className="mb-1.5 block font-ui text-xs font-medium text-elara-charcoal/80"
             >
               Last Name
             </label>
@@ -278,7 +278,7 @@ function RegisterPage() {
               onChange={(e) => setForm({ ...form, lastName: e.target.value })}
               aria-invalid={Boolean(errors.lastName)}
               aria-describedby={errors.lastName ? 'reg-last-error' : undefined}
-              className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
+              className="w-full rounded-lg border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:outline-none"
               required
             />
             {errors.lastName && (
@@ -290,7 +290,7 @@ function RegisterPage() {
         <div>
           <label
             htmlFor="reg-email"
-            className="mb-1.5 block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted"
+            className="mb-1.5 block font-ui text-xs font-medium text-elara-charcoal/80"
           >
             Email Address {primaryChannel === 'email' ? '' : '(optional)'}
           </label>
@@ -304,7 +304,7 @@ function RegisterPage() {
             onChange={(e) => setForm({ ...form, email: e.target.value })}
             aria-invalid={Boolean(errors.email)}
             aria-describedby={errors.email ? 'reg-email-error' : undefined}
-            className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark"
+            className="w-full rounded-lg border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:outline-none"
             required={primaryChannel === 'email'}
           />
           {errors.email && (
@@ -315,7 +315,7 @@ function RegisterPage() {
         <div>
           <label
             htmlFor="reg-password"
-            className="mb-1.5 block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted"
+            className="mb-1.5 block font-ui text-xs font-medium text-elara-charcoal/80"
           >
             Password
           </label>
@@ -329,7 +329,7 @@ function RegisterPage() {
               onChange={(e) => setForm({ ...form, password: e.target.value })}
               aria-invalid={Boolean(errors.password)}
               aria-describedby={getDescribedBy('reg-password-help', errors.password && 'reg-password-error')}
-              className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 pr-11 text-sm text-elara-dark"
+              className="w-full rounded-lg border border-elara-forest/20 bg-white px-3.5 py-2.5 pr-11 text-sm text-elara-dark focus:border-elara-forest/60 focus:outline-none"
               required
             />
             <button
@@ -339,7 +339,7 @@ function RegisterPage() {
               aria-pressed={showPassword}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-elara-muted hover:text-elara-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-elara-forest"
             >
-              {showPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+              {showPassword ? <EyeSlashIcon className="h-4 w-4" aria-hidden="true" /> : <EyeIcon className="h-4 w-4" aria-hidden="true" />}
             </button>
           </div>
           <p id="reg-password-help" className="mt-1 text-xs text-elara-muted">Use at least three character types.</p>
@@ -351,7 +351,7 @@ function RegisterPage() {
         <div>
           <label
             htmlFor="reg-confirm"
-            className="mb-1.5 block font-ui text-xs uppercase tracking-[0.14em] text-elara-muted"
+            className="mb-1.5 block font-ui text-xs font-medium text-elara-charcoal/80"
           >
             Confirm Password
           </label>
@@ -365,7 +365,7 @@ function RegisterPage() {
               onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })}
               aria-invalid={Boolean(errors.confirmPassword)}
               aria-describedby={errors.confirmPassword ? 'reg-confirm-error' : undefined}
-              className="w-full rounded-sm border border-elara-forest/20 bg-white px-3.5 py-2.5 pr-11 text-sm text-elara-dark"
+              className="w-full rounded-lg border border-elara-forest/20 bg-white px-3.5 py-2.5 pr-11 text-sm text-elara-dark focus:border-elara-forest/60 focus:outline-none"
               required
             />
             <button
@@ -375,7 +375,7 @@ function RegisterPage() {
               aria-pressed={showConfirmPassword}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-elara-muted hover:text-elara-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-elara-forest"
             >
-              {showConfirmPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+              {showConfirmPassword ? <EyeSlashIcon className="h-4 w-4" aria-hidden="true" /> : <EyeIcon className="h-4 w-4" aria-hidden="true" />}
             </button>
           </div>
           {errors.confirmPassword && (
@@ -389,7 +389,7 @@ function RegisterPage() {
       </form>
       )}
       {serverError && (
-        <p role="alert" className="mt-4 rounded-sm border border-red-300 bg-red-50 p-3 text-sm text-red-900">
+        <p role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">
           {serverError}
         </p>
       )}

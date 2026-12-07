@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { CaretLeftIcon, CaretRightIcon, XIcon } from '@phosphor-icons/react';
 import AssetImage from './AssetImage.jsx';
 import { useDialog } from '../../hooks/useDialog.js';
 
@@ -59,7 +59,7 @@ export function LightboxModal({ images, activeIndex, onClose, onSelectIndex }) {
         aria-label="Close image viewer"
         className="absolute right-4 top-4 sm:right-8 sm:top-8 flex h-11 w-11 items-center justify-center rounded-sm border border-elara-ivory/25 text-elara-ivory transition-colors hover:bg-elara-ivory/10"
       >
-        <X className="h-5 w-5" aria-hidden="true" />
+        <XIcon className="h-5 w-5" aria-hidden="true" />
       </button>
 
       <div className="relative flex max-h-[90vh] w-full max-w-5xl flex-col items-center">
@@ -89,7 +89,7 @@ export function LightboxModal({ images, activeIndex, onClose, onSelectIndex }) {
                 aria-label="Previous image"
                 className="flex h-11 w-11 items-center justify-center rounded-sm border border-elara-ivory/25 text-elara-ivory transition-colors hover:bg-elara-ivory/10"
               >
-                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                <CaretLeftIcon className="h-4 w-4" aria-hidden="true" />
               </button>
               <span
                 aria-live="polite"
@@ -103,7 +103,7 @@ export function LightboxModal({ images, activeIndex, onClose, onSelectIndex }) {
                 aria-label="Next image"
                 className="flex h-11 w-11 items-center justify-center rounded-sm border border-elara-ivory/25 text-elara-ivory transition-colors hover:bg-elara-ivory/10"
               >
-                <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                <CaretRightIcon className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
           )}

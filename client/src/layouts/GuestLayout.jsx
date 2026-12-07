@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, Outlet, useNavigate, useSearchParams } from 'react-router-dom';
-import { Calendar, Home, LogOut, User } from 'lucide-react';
+import { CalendarBlankIcon, HouseIcon, SignOutIcon, UserIcon } from '@phosphor-icons/react';
 import { HOTEL_INFO } from '../constants/hotelInfo.js';
 import { ROUTES } from '../constants/routes.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -50,7 +50,7 @@ export function GuestLayout({ children }) {
                   : 'text-elara-muted hover:text-elara-dark'
               }`}
             >
-              <User className="h-4 w-4" aria-hidden="true" />
+              <UserIcon className="h-4 w-4" aria-hidden="true" />
               Profile
             </Link>
             <Link
@@ -62,14 +62,14 @@ export function GuestLayout({ children }) {
                   : 'text-elara-muted hover:text-elara-dark'
               }`}
             >
-              <Calendar className="h-4 w-4" aria-hidden="true" />
+              <CalendarBlankIcon className="h-4 w-4" aria-hidden="true" />
               Bookings
             </Link>
             <Link
               to={ROUTES.HOME}
               className="inline-flex items-center gap-1.5 px-2 py-1.5 font-ui text-sm font-medium text-elara-charcoal transition-colors hover:text-elara-forest"
             >
-              <Home className="h-4 w-4" aria-hidden="true" />
+              <HouseIcon className="h-4 w-4" aria-hidden="true" />
               Hotel site
             </Link>
             <button
@@ -77,7 +77,7 @@ export function GuestLayout({ children }) {
               onClick={handleSignOut}
               className="inline-flex items-center gap-1.5 px-2 py-1.5 font-ui text-sm font-medium text-elara-charcoal transition-colors hover:text-elara-forest"
             >
-              <LogOut className="h-4 w-4" aria-hidden="true" />
+              <SignOutIcon className="h-4 w-4" aria-hidden="true" />
               Sign out
             </button>
           </nav>

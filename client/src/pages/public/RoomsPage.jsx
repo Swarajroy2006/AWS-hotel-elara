@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { SlidersHorizontal, X } from 'lucide-react';
+import { SlidersHorizontalIcon, XIcon } from '@phosphor-icons/react';
 import {
   ALL_ROOM_AMENITIES,
   BED_TYPES,
@@ -181,7 +181,7 @@ function RoomsPage() {
                 onClick={() => setMobileFiltersOpen((open) => !open)}
                 className="inline-flex items-center gap-2 rounded-lg border border-elara-forest/25 bg-white px-4 py-2 font-ui text-xs font-medium text-elara-dark lg:hidden"
               >
-                <SlidersHorizontal className="h-3.5 w-3.5 text-elara-gold" aria-hidden="true" />
+                <SlidersHorizontalIcon className="h-3.5 w-3.5 text-elara-gold" aria-hidden="true" />
                 Filters {activeFilterCount > 0 && `(${activeFilterCount})`}
               </button>
 
@@ -229,7 +229,7 @@ function RoomsPage() {
                     aria-label="Close filters"
                     className="lg:hidden p-1 text-elara-muted"
                   >
-                    <X className="h-4 w-4" />
+                    <XIcon className="h-4 w-4" />
                   </button>
                 </div>
               </div>

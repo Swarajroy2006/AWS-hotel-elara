@@ -1,32 +1,32 @@
 import {
-  Car,
-  Clock,
-  Dumbbell,
-  Sparkles,
-  Trees,
-  Users,
-  UtensilsCrossed,
-  Waves,
-  Wifi,
-} from 'lucide-react';
+  BarbellIcon,
+  CarIcon,
+  ClockIcon,
+  ForkKnifeIcon,
+  SparkleIcon,
+  TreeIcon,
+  UsersIcon,
+  WavesIcon,
+  WifiHighIcon,
+} from '@phosphor-icons/react';
 import AssetImage from './AssetImage.jsx';
 
 const ICON_MAP = {
-  Waves,
-  Sparkles,
-  UtensilsCrossed,
-  Dumbbell,
-  Trees,
-  Users,
-  Car,
-  Wifi,
+  Waves: WavesIcon,
+  Sparkles: SparkleIcon,
+  UtensilsCrossed: ForkKnifeIcon,
+  Dumbbell: BarbellIcon,
+  Trees: TreeIcon,
+  Users: UsersIcon,
+  Car: CarIcon,
+  Wifi: WifiHighIcon,
 };
 
 /**
  * Reusable facility showcase card used on the Facilities page and Homepage preview.
  */
 export function FacilityCard({ facility, compact = false }) {
-  const Icon = ICON_MAP[facility.iconKey] || Sparkles;
+  const Icon = ICON_MAP[facility.iconKey] || SparkleIcon;
 
   return (
     <article className="group flex flex-col overflow-hidden rounded-xl border elara-hairline bg-white shadow-card transition-shadow duration-300 hover:shadow-float">
@@ -46,7 +46,7 @@ export function FacilityCard({ facility, compact = false }) {
             {facility.category}
           </span>
           <span className="inline-flex items-center gap-1 font-ui text-xs text-elara-muted">
-            <Clock className="h-3 w-3" aria-hidden="true" />
+            <ClockIcon className="h-3 w-3" aria-hidden="true" />
             {facility.hours}
           </span>
         </div>

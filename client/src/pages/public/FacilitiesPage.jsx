@@ -76,9 +76,9 @@ function FacilitiesPage() {
 
       <section className="mt-20">
         <div className="elara-container">
-          <div className="flex flex-col items-start justify-between gap-6 rounded-sm bg-elara-dark p-8 text-elara-ivory sm:p-12 lg:flex-row lg:items-center">
+          <div className="flex flex-col items-start justify-between gap-6 rounded-2xl bg-elara-dark p-8 text-elara-ivory shadow-float sm:p-12 lg:flex-row lg:items-center">
             <div className="max-w-xl">
-              <p className="elara-eyebrow">Bespoke Arrangements</p>
+              <p className="font-ui text-sm font-medium text-elara-gold-light">Bespoke arrangements</p>
               <h2 className="mt-2 font-display text-3xl text-elara-ivory">
                 Reserve private spa rituals or atelier gatherings.
               </h2>
@@ -88,10 +88,10 @@ function FacilitiesPage() {
             </div>
             <div className="flex flex-wrap gap-3">
               <Button to={ROUTES.CONTACT} variant="gold" size="md">
-                Inquire With Concierge
+                Inquire with concierge
               </Button>
               <Button to={ROUTES.ROOMS} variant="outline-light" size="md">
-                Explore Suites
+                Explore suites
               </Button>
             </div>
           </div>

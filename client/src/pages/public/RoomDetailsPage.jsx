@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
-  ArrowLeft,
-  BedDouble,
-  Check,
-  Compass,
-  Expand,
-  Layers,
-  Maximize2,
-  Users,
-} from 'lucide-react';
+  ArrowLeftIcon,
+  ArrowsOutSimpleIcon,
+  BedIcon,
+  CheckIcon,
+  CompassIcon,
+  CornersOutIcon,
+  StackIcon,
+  UsersIcon,
+} from '@phosphor-icons/react';
 import { ROUTES } from '../../constants/routes.js';
 import { getRoomById } from '../../services/api/roomsService.js';
 import { formatGuestCount } from '../../utils/formatters.js';
@@ -85,16 +85,16 @@ function RoomDetailsPage() {
   const currentImage = galleryImages[activeImageIndex] || room.mainImage;
 
   const specs = [
-    { label: 'Room Size', value: room.roomSizeLabel, icon: Maximize2 },
-    { label: 'Max Capacity', value: formatGuestCount(room.maxOccupancy), icon: Users },
-    { label: 'Bed Type', value: room.bedType, icon: BedDouble },
+    { label: 'Room Size', value: room.roomSizeLabel, icon: ArrowsOutSimpleIcon },
+    { label: 'Max Capacity', value: formatGuestCount(room.maxOccupancy), icon: UsersIcon },
+    { label: 'Bed Type', value: room.bedType, icon: BedIcon },
     {
       label: 'Number of Beds',
       value: `${room.numberOfBeds} ${room.numberOfBeds === 1 ? 'Bed' : 'Beds'}`,
-      icon: Layers,
+      icon: StackIcon,
     },
-    { label: 'Orientation', value: room.view, icon: Compass },
-    { label: 'Location', value: room.floor, icon: Expand },
+    { label: 'Orientation', value: room.view, icon: CompassIcon },
+    { label: 'Location', value: room.floor, icon: CornersOutIcon },
   ];
 
   return (
@@ -104,16 +104,16 @@ function RoomDetailsPage() {
         <nav aria-label="Breadcrumb" className="mb-6">
           <Link
             to={ROUTES.ROOMS}
-            className="inline-flex items-center gap-2 font-ui text-xs uppercase tracking-[0.15em] text-elara-forest hover:text-elara-gold transition-colors"
+            className="inline-flex items-center gap-2 font-ui text-sm font-medium text-elara-forest transition-colors hover:text-elara-gold"
           >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            All Rooms & Suites
+            <ArrowLeftIcon className="h-3.5 w-3.5" aria-hidden="true" />
+            All rooms &amp; suites
           </Link>
         </nav>
 
         {/* Photography-first Gallery */}
         <section aria-label="Room photography">
-          <div className="relative overflow-hidden rounded-sm border elara-hairline bg-elara-cream aspect-[16/10] lg:aspect-[21/10]">
+          <div className="relative overflow-hidden rounded-2xl border elara-hairline bg-elara-cream shadow-card aspect-[16/10] lg:aspect-[21/10]">
             <AssetImage
               src={currentImage}
               alt={`${room.name} — view ${activeImageIndex + 1}`}
@@ -125,10 +125,10 @@ function RoomDetailsPage() {
               type="button"
               onClick={() => setLightboxIndex(activeImageIndex)}
               aria-label="Expand room photograph"
-              className="absolute bottom-4 right-4 inline-flex items-center gap-2 rounded-sm bg-elara-dark/85 px-4 py-2 font-ui text-xs uppercase tracking-[0.14em] text-elara-ivory backdrop-blur-sm transition hover:bg-elara-dark"
+              className="absolute bottom-4 right-4 inline-flex items-center gap-2 rounded-lg bg-elara-dark/85 px-4 py-2 font-ui text-xs font-medium text-elara-ivory backdrop-blur-sm transition hover:bg-elara-dark"
             >
-              <Expand className="h-3.5 w-3.5 text-elara-gold-light" aria-hidden="true" />
-              View Full Gallery
+              <CornersOutIcon className="h-3.5 w-3.5 text-elara-gold-light" aria-hidden="true" />
+              View full gallery
             </button>
           </div>
 
@@ -141,7 +141,7 @@ function RoomDetailsPage() {
                   onClick={() => setActiveImageIndex(idx)}
                   aria-label={`Select room image ${idx + 1}`}
                   aria-pressed={activeImageIndex === idx}
-                  className={`overflow-hidden rounded-sm border transition-[border-color,opacity] aspect-[4/3] ${
+                  className={`overflow-hidden rounded-lg border transition-[border-color,opacity] aspect-[4/3] ${
                     activeImageIndex === idx
                       ? 'border-elara-forest ring-2 ring-elara-gold/70'
                       : 'border-elara-forest/15 opacity-75 hover:opacity-100'
@@ -184,9 +184,9 @@ function RoomDetailsPage() {
                 {specs.map(({ label, value, icon: Icon }) => (
                   <div
                     key={label}
-                    className="rounded-sm border elara-hairline bg-white p-4"
+                    className="rounded-xl border elara-hairline bg-white p-4 shadow-card"
                   >
-                    <dt className="flex items-center gap-2 font-ui text-[11px] uppercase tracking-[0.14em] text-elara-muted">
+                    <dt className="flex items-center gap-2 font-ui text-xs font-medium text-elara-muted">
                       <Icon className="h-3.5 w-3.5 text-elara-gold" aria-hidden="true" />
                       {label}
                     </dt>
@@ -207,7 +207,7 @@ function RoomDetailsPage() {
                     key={feature}
                     className="flex items-start gap-2.5 text-sm leading-relaxed text-elara-charcoal"
                   >
-                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-elara-forest" aria-hidden="true" />
+                    <CheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-elara-forest" aria-hidden="true" />
                     <span>{feature}</span>
                   </li>
                 ))}
@@ -223,7 +223,7 @@ function RoomDetailsPage() {
                 {room.amenities.map((amenity) => (
                   <span
                     key={amenity}
-                    className="rounded-sm border border-elara-forest/15 bg-elara-cream/70 px-4 py-2 font-ui text-xs uppercase tracking-[0.12em] text-elara-dark"
+                    className="rounded-full border border-elara-forest/12 bg-white px-4 py-2 font-ui text-xs font-medium text-elara-dark shadow-sm"
                   >
                     {amenity}
                   </span>

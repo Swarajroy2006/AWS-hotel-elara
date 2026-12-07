@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CircleDollarSign } from 'lucide-react';
+import { CurrencyCircleDollarIcon } from '@phosphor-icons/react';
 import Button from '../../components/common/Button.jsx';
 import { createAdminTestPaymentOrder, verifyAdminTestPayment } from '../../services/api/adminService.js';
 import { openRazorpayCheckout } from '../../services/payments/razorpayCheckout.js';
@@ -84,7 +84,7 @@ function AdminTestPaymentPanel() {
 
       <section className="max-w-2xl rounded-xl border elara-hairline bg-white p-5 shadow-card sm:p-7" aria-label="Razorpay test payment">
         <div className="flex items-center gap-3 border-b elara-hairline pb-5">
-          <CircleDollarSign className="h-5 w-5 text-elara-forest" aria-hidden="true" />
+          <CurrencyCircleDollarIcon className="h-5 w-5 text-elara-forest" aria-hidden="true" />
           <div>
             <h3 className="font-display text-xl text-elara-dark">Razorpay Standard Checkout</h3>
             <p className="mt-1 text-xs text-elara-muted">Test Mode · no real charge</p>

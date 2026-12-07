@@ -1,5 +1,12 @@
 import { Link } from 'react-router-dom';
-import { MapPin, Phone } from 'lucide-react';
+import {
+  BookOpenTextIcon,
+  GlobeSimpleIcon,
+  InstagramLogoIcon,
+  MapPinIcon,
+  PhoneIcon,
+  PinterestLogoIcon,
+} from '@phosphor-icons/react';
 import { ACADEMIC_PROJECT, INSTITUTIONS } from '../../constants/academicInfo.js';
 import { HOTEL_INFO } from '../../constants/hotelInfo.js';
 import { ROUTES } from '../../constants/routes.js';
@@ -14,6 +21,12 @@ const QUICK_LINKS = [
 
 const FOOTER_LINK_CLASS =
   'transition-colors hover:text-elara-gold-light focus-visible:text-elara-gold-light';
+
+const SOCIAL_ICON_MAP = {
+  Instagram: InstagramLogoIcon,
+  Pinterest: PinterestLogoIcon,
+  Journal: BookOpenTextIcon,
+};
 
 export function Footer() {
   return (
@@ -46,6 +59,25 @@ export function Footer() {
               >
                 Project website
               </a>
+            </div>
+            <div className="flex items-center gap-2.5 pt-2">
+              {HOTEL_INFO.socials.map((item) => {
+                const SocialIcon = SOCIAL_ICON_MAP[item.label] || GlobeSimpleIcon;
+                const isExternal = item.href.startsWith('http');
+                return (
+                  <a
+                    key={item.label}
+                    href={item.href}
+                    target={isExternal ? '_blank' : undefined}
+                    rel={isExternal ? 'noopener noreferrer' : undefined}
+                    aria-label={`${item.label} (${item.handle})`}
+                    title={`${item.label} (${item.handle})`}
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-elara-ivory/20 text-elara-ivory/80 transition-colors hover:border-elara-gold hover:bg-elara-ivory/10 hover:text-elara-gold-light"
+                  >
+                    <SocialIcon className="h-4 w-4" aria-hidden="true" />
+                  </a>
+                );
+              })}
             </div>
           </section>
 
@@ -94,11 +126,11 @@ export function Footer() {
               href={`tel:${INSTITUTIONS.college.phone.replace(/[^\d+]/g, '')}`}
               className={`flex min-h-11 items-center gap-2.5 ${FOOTER_LINK_CLASS}`}
             >
-              <Phone className="h-4 w-4 shrink-0 text-elara-gold" aria-hidden="true" />
+              <PhoneIcon className="h-4 w-4 shrink-0 text-elara-gold" aria-hidden="true" />
               <span>{INSTITUTIONS.college.phone}</span>
             </a>
             <p className="flex items-start gap-2.5 leading-relaxed">
-              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-elara-gold" aria-hidden="true" />
+              <MapPinIcon className="mt-0.5 h-4 w-4 shrink-0 text-elara-gold" aria-hidden="true" />
               <span>{INSTITUTIONS.college.address}</span>
             </p>
             <div className="flex flex-wrap gap-x-5 gap-y-1">

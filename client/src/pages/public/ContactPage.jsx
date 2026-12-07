@@ -1,5 +1,15 @@
 import { useEffect, useState } from 'react';
-import { Clock, Mail, MapPin, Phone } from 'lucide-react';
+import {
+  ArrowUpRightIcon,
+  BookOpenTextIcon,
+  ClockIcon,
+  EnvelopeIcon,
+  GlobeSimpleIcon,
+  InstagramLogoIcon,
+  MapPinIcon,
+  PhoneIcon,
+  PinterestLogoIcon,
+} from '@phosphor-icons/react';
 import { HOTEL_INFO } from '../../constants/hotelInfo.js';
 import { getPublicSettings, submitContactInquiry } from '../../services/api/hotelService.js';
 import SectionHeader from '../../components/common/SectionHeader.jsx';
@@ -14,6 +24,12 @@ const INITIAL_FORM = {
   topic: 'Suite Reservation Inquiry',
   message: '',
   website: '',
+};
+
+const SOCIAL_ICON_MAP = {
+  Instagram: InstagramLogoIcon,
+  Pinterest: PinterestLogoIcon,
+  Journal: BookOpenTextIcon,
 };
 
 /**
@@ -280,7 +296,7 @@ function ContactPage() {
               )}
               <div className="space-y-4 text-sm text-elara-charcoal">
                 <div className="flex items-start gap-3">
-                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-elara-gold" aria-hidden="true" />
+                  <MapPinIcon className="mt-0.5 h-4 w-4 shrink-0 text-elara-gold" aria-hidden="true" />
                   <div>
                     <p className="font-medium text-elara-dark">{propertyInfo.hotelName || HOTEL_INFO.name}</p>
                     <p className="text-elara-muted">{propertyInfo.address.street}</p>
@@ -291,7 +307,7 @@ function ContactPage() {
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
-                  <Phone className="h-4 w-4 shrink-0 text-elara-gold" aria-hidden="true" />
+                  <PhoneIcon className="h-4 w-4 shrink-0 text-elara-gold" aria-hidden="true" />
                   <a
                     href={`tel:${propertyInfo.contact.phone.replace(/[^\d+]/g, '')}`}
                     className="transition-colors hover:text-elara-forest focus-visible:outline focus-visible:outline-2 focus-visible:outline-elara-gold"
@@ -300,7 +316,7 @@ function ContactPage() {
                   </a>
                 </div>
                 <div className="flex items-center gap-3">
-                  <Mail className="h-4 w-4 shrink-0 text-elara-gold" aria-hidden="true" />
+                  <EnvelopeIcon className="h-4 w-4 shrink-0 text-elara-gold" aria-hidden="true" />
                   <a
                     href={`mailto:${propertyInfo.contact.conciergeEmail}`}
                     className="transition-colors hover:text-elara-forest focus-visible:outline focus-visible:outline-2 focus-visible:outline-elara-gold"
@@ -309,7 +325,7 @@ function ContactPage() {
                   </a>
                 </div>
                 <div className="flex items-center gap-3">
-                  <Clock className="h-4 w-4 shrink-0 text-elara-gold" aria-hidden="true" />
+                  <ClockIcon className="h-4 w-4 shrink-0 text-elara-gold" aria-hidden="true" />
                   <span>
                     Check-in {propertyInfo.hours.checkIn} · Check-out {propertyInfo.hours.checkOut}
                   </span>
@@ -320,18 +336,27 @@ function ContactPage() {
                 <p className="font-ui text-xs font-medium text-elara-gold mb-3">
                   Connect
                 </p>
-                <div className="flex flex-wrap gap-4 text-sm">
-                  {(propertyInfo.socials || []).map((item) => (
-                    <a
-                      key={item.label}
-                      href={item.href}
-                      target={item.href.startsWith('http') ? '_blank' : undefined}
-                      rel={item.href.startsWith('http') ? 'noreferrer' : undefined}
-                      className="text-elara-forest underline decoration-elara-gold/60 underline-offset-4 hover:text-elara-dark"
-                    >
-                      {item.label} ({item.handle})
-                    </a>
-                  ))}
+                <div className="flex flex-wrap gap-2.5 text-sm">
+                  {(propertyInfo.socials || []).map((item) => {
+                    const SocialIcon = SOCIAL_ICON_MAP[item.label] || GlobeSimpleIcon;
+                    const isExternal = item.href.startsWith('http');
+                    return (
+                      <a
+                        key={item.label}
+                        href={item.href}
+                        target={isExternal ? '_blank' : undefined}
+                        rel={isExternal ? 'noopener noreferrer' : undefined}
+                        className="inline-flex items-center gap-2 rounded-full border border-elara-forest/15 bg-elara-ivory/75 px-3.5 py-2 text-sm text-elara-dark transition-colors hover:border-elara-gold hover:bg-white hover:text-elara-forest"
+                      >
+                        <SocialIcon className="h-4 w-4 shrink-0 text-elara-forest" aria-hidden="true" />
+                        <span>{item.label}</span>
+                        <span className="text-xs text-elara-muted">{item.handle}</span>
+                        {isExternal && (
+                          <ArrowUpRightIcon className="h-3.5 w-3.5 text-elara-muted" aria-hidden="true" />
+                        )}
+                      </a>
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -342,7 +367,7 @@ function ContactPage() {
                 Location &amp; directions
               </p>
               <div className="mt-4 flex aspect-[16/10] flex-col items-center justify-center rounded-lg border elara-hairline bg-elara-ivory/85 p-6 text-center">
-                <MapPin className="h-7 w-7 text-elara-forest mb-2" aria-hidden="true" />
+                <MapPinIcon className="h-7 w-7 text-elara-forest mb-2" aria-hidden="true" />
                 <p className="font-display text-lg text-elara-dark">
                   22.5726° N, 88.4319° E
                 </p>

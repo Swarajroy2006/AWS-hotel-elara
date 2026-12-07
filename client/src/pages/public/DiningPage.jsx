@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Clock, UtensilsCrossed } from 'lucide-react';
+import { ClockIcon, ForkKnifeIcon } from '@phosphor-icons/react';
 import { MEDIA_ASSETS } from '../../constants/media.js';
 import { DINING_FIXTURE } from '../../constants/temporaryFixtures.js';
 import { ROUTES } from '../../constants/routes.js';
@@ -117,7 +117,7 @@ function DiningPage() {
       <section className="bg-elara-dark text-elara-ivory py-12">
         <div className="elara-container">
             <div className="flex items-center gap-2.5 mb-6">
-            <Clock className="h-4 w-4 text-elara-gold" aria-hidden="true" />
+            <ClockIcon className="h-4 w-4 text-elara-gold" aria-hidden="true" />
             <h2 className="font-ui text-sm font-medium text-elara-gold-light">
               Service hours
             </h2>
@@ -186,7 +186,7 @@ function DiningPage() {
                   <div>
                     <div className="flex items-start justify-between gap-3">
                       <span className="inline-flex items-center gap-1.5 font-ui text-xs font-medium text-elara-gold">
-                        <UtensilsCrossed className="h-3 w-3" aria-hidden="true" />
+                        <ForkKnifeIcon className="h-3 w-3" aria-hidden="true" />
                         {item.category}
                       </span>
                       <span className="font-display text-lg text-elara-forest">
