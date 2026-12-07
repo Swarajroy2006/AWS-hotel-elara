@@ -10,7 +10,6 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
-import re
 from typing import Any
 
 import boto3
@@ -176,7 +175,7 @@ def _room_available_for_nights(room: dict[str, Any], nights: list[str]) -> bool:
 
     # Strongly consistent base-table query. ACTIVE reservations and unexpired
     # HELD reservations block the room; expired holds do not.
-    response = _table.query(
+    reservations = _query_all(
         KeyConditionExpression=(
             Key("PK").eq(f"ROOM#{room_id}")
             & Key("SK").between(f"NIGHT#{nights[0]}", f"NIGHT#{nights[-1]}")
@@ -184,7 +183,7 @@ def _room_available_for_nights(room: dict[str, Any], nights: list[str]) -> bool:
         ConsistentRead=True,
     )
     now_epoch = int(dt.datetime.now(dt.timezone.utc).timestamp())
-    for reservation in response.get("Items", []):
+    for reservation in reservations:
         status = reservation.get("status")
         if status == "ACTIVE":
             return False
