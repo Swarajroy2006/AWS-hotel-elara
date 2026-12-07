@@ -55,7 +55,17 @@ export async function recognizeText({ sessionId, text, isAuthenticated = false, 
   };
 
   try {
-    const credentials = await credentialsProvider();
+    let credentials;
+    try {
+      credentials = await credentialsProvider();
+    } catch (error) {
+      throw new AppError(
+        503,
+        'The concierge API has no AWS credentials. Configure AWS SSO locally or an IAM role/federation for the deployed server.',
+        'LEX_AWS_CREDENTIALS_MISSING',
+        { cause: error }
+      );
+    }
     const signer = new SignatureV4({
       credentials,
       region,
@@ -75,6 +85,20 @@ export async function recognizeText({ sessionId, text, isAuthenticated = false, 
 
     if (!response.ok) {
       await response.body?.cancel();
+      if (response.status === 403) {
+        throw new AppError(
+          503,
+          'The concierge AWS identity is not permitted to call this Lex alias. Grant lex:RecognizeText on the configured Elaryn2Test alias.',
+          'LEX_ACCESS_DENIED'
+        );
+      }
+      if (response.status === 404) {
+        throw new AppError(
+          503,
+          'The configured Lex bot alias was not found. Check LEX_REGION, LEX_BOT_ID, and LEX_BOT_ALIAS_ID.',
+          'LEX_RESOURCE_NOT_FOUND'
+        );
+      }
       throw new AppError(503, 'The Hotel Elara chat service is temporarily unavailable.', 'LEX_RUNTIME_UNAVAILABLE');
     }
     return await response.json();
