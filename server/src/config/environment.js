@@ -56,6 +56,13 @@ function optionalHttpUrl(value, name) {
   return trimmed;
 }
 
+const contactRecipients = [
+  ...new Set([
+    ...list(process.env.CONTACT_EMAIL, ['info@hotelelara.xyz']),
+    'admin@hotelelara.xyz',
+  ]),
+];
+
 const legacySmtpProvider = (process.env.SMTP_PROVIDER || 'ses').trim().toLowerCase();
 const emailProvider = (
   process.env.EMAIL_PROVIDER
@@ -167,7 +174,8 @@ export const environment = Object.freeze({
       process.env.AUTH_OTP_RESEND_COOLDOWN_SECONDS ? Number(process.env.AUTH_OTP_RESEND_COOLDOWN_SECONDS) : 60,
       'EMAIL_OTP_RESEND_COOLDOWN_SECONDS'
     ),
-    contactRecipient: process.env.CONTACT_EMAIL || 'info@hotelelara.xyz',
+    contactRecipient: contactRecipients[0],
+    contactRecipients,
   },
   sms: {
     enabled: Boolean(process.env.INDIAHOST_OTP_USERNAME && process.env.INDIAHOST_OTP_KEY),

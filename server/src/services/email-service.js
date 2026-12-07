@@ -152,10 +152,17 @@ async function verifyBrevoApi(config) {
   return { verified: true };
 }
 
+function normalizeRecipients(to) {
+  return (Array.isArray(to) ? to : String(to || '').split(','))
+    .map((address) => address.trim())
+    .filter(Boolean);
+}
+
 async function sendBrevoApiEmail(config, { to, subject, text, html, replyTo }) {
+  const recipients = normalizeRecipients(to);
   const payload = {
     sender: { name: config.fromName, email: config.from },
-    to: [{ email: to }],
+    to: recipients.map((email) => ({ email })),
     subject,
     textContent: text,
     htmlContent: html,
@@ -178,7 +185,7 @@ async function sendBrevoApiEmail(config, { to, subject, text, html, replyTo }) {
   if (typeof result?.messageId !== 'string' || !result.messageId) {
     throw new AppError(503, 'Brevo accepted the request without a message ID.', 'EMAIL_DELIVERY_FAILED');
   }
-  return { messageId: result.messageId, accepted: [to] };
+  return { messageId: result.messageId, accepted: recipients };
 }
 
 export async function verifyEmailProvider() {
@@ -277,7 +284,8 @@ function wrapTemplate({ subject, title, intro, bodyRows = [], callout = '' }) {
 }
 
 export async function sendEmail({ to, subject, text, html, replyTo }) {
-  if (!to) throw new AppError(400, 'An email recipient is required.', 'EMAIL_RECIPIENT_REQUIRED');
+  const recipients = normalizeRecipients(to);
+  if (recipients.length === 0) throw new AppError(400, 'An email recipient is required.', 'EMAIL_RECIPIENT_REQUIRED');
   const startedAt = process.hrtime.bigint();
   let config;
   try {
@@ -297,13 +305,13 @@ export async function sendEmail({ to, subject, text, html, replyTo }) {
   try {
     let outcomeResult;
     if (config.provider === 'brevo-api') {
-      outcomeResult = await sendBrevoApiEmail(config, { to, subject, text, html, replyTo });
+      outcomeResult = await sendBrevoApiEmail(config, { to: recipients, subject, text, html, replyTo });
     } else {
       let result;
       try {
         result = await getSmtpTransporter().sendMail({
           from: { name: environment.smtp.fromName, address: config.from },
-          to,
+          to: recipients.length === 1 ? recipients[0] : recipients,
           ...(replyTo ? { replyTo } : {}),
           subject,
           text,
@@ -379,7 +387,7 @@ export async function sendContactInquiry({ fullName, email, phone, topic, messag
     ],
   });
   return sendEmail({
-    to: environment.email.contactRecipient,
+    to: environment.email.contactRecipients || environment.email.contactRecipient,
     subject: template.subject,
     text: template.text,
     html: template.html,

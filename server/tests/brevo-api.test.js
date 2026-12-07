@@ -10,6 +10,7 @@ process.env.EMAIL_ENABLED = 'true';
 
 const { environment } = await import('../src/config/environment.js');
 const {
+  sendContactInquiry,
   sendEmail,
   setBrevoFetchForTests,
   verifyEmailProvider,
@@ -85,4 +86,34 @@ test('Brevo API authentication failures are mapped without exposing provider det
     (error) => error.code === 'BREVO_API_AUTHENTICATION_FAILED'
       && !error.message.includes('provider response')
   );
+});
+
+test('sendContactInquiry delivers to both info@hotelelara.xyz and admin@hotelelara.xyz', async () => {
+  let request;
+  setBrevoFetchForTests(async (url, options) => {
+    request = { url, options };
+    return {
+      ok: true,
+      status: 201,
+      async json() {
+        return { messageId: '<brevo-contact-1>' };
+      },
+    };
+  });
+
+  const result = await sendContactInquiry({
+    fullName: 'Ananya Sen',
+    email: 'ananya@example.test',
+    phone: '+91 98765 43210',
+    topic: 'Suite Reservation Inquiry',
+    message: 'Looking for a suite next month.',
+  });
+
+  const body = JSON.parse(request.options.body);
+  assert.deepEqual(body.to, [
+    { email: 'info@hotelelara.xyz' },
+    { email: 'admin@hotelelara.xyz' },
+  ]);
+  assert.deepEqual(body.replyTo, { email: 'ananya@example.test' });
+  assert.deepEqual(result.accepted, ['info@hotelelara.xyz', 'admin@hotelelara.xyz']);
 });
