@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ArchiveIcon, ArrowCounterClockwiseIcon } from '@phosphor-icons/react';
 import ConfirmActionDialog from '../ConfirmActionDialog.jsx';
 
 export function ArchiveButton({ status, itemLabel, busy, onArchive, onRestore }) {
@@ -10,9 +11,10 @@ export function ArchiveButton({ status, itemLabel, busy, onArchive, onRestore })
         type="button"
         disabled={busy}
         onClick={onRestore}
-        className="rounded-sm border border-elara-forest/30 bg-white px-3 py-1.5 font-ui text-xs uppercase tracking-[0.1em] text-elara-forest hover:bg-elara-cream disabled:opacity-50"
+        className="inline-flex items-center gap-1.5 rounded-lg border border-elara-forest/30 bg-white px-3 py-1.5 font-ui text-xs font-medium text-elara-forest transition-colors hover:bg-elara-ivory disabled:opacity-50"
       >
-        {busy ? 'Restoring…' : 'Restore'}
+        <ArrowCounterClockwiseIcon className="h-3.5 w-3.5" aria-hidden="true" />
+        <span>{busy ? 'Restoring…' : 'Restore'}</span>
       </button>
     );
   }
@@ -23,9 +25,10 @@ export function ArchiveButton({ status, itemLabel, busy, onArchive, onRestore })
         type="button"
         disabled={busy}
         onClick={() => setConfirmOpen(true)}
-        className="rounded-sm border border-red-200 bg-white px-3 py-1.5 font-ui text-xs uppercase tracking-[0.1em] text-red-800 hover:bg-red-50 disabled:opacity-50"
+        className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1.5 font-ui text-xs font-medium text-red-800 transition-colors hover:bg-red-50 disabled:opacity-50"
       >
-        Archive
+        <ArchiveIcon className="h-3.5 w-3.5" aria-hidden="true" />
+        <span>Archive</span>
       </button>
       <ConfirmActionDialog
         open={confirmOpen}

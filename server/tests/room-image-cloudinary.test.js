@@ -118,6 +118,31 @@ test('room image metadata is persisted and its Cloudinary URL is returned with t
   assert.deepEqual(result.gallery, [uploaded.url]);
 });
 
+test('Cloudinary room images replace unavailable legacy S3 image paths in the public gallery', async () => {
+  const repository = new MemoryRepository();
+  const [room] = await repository.listRooms();
+  const publicId = roomImagePublicId(room.roomId);
+  const uploaded = {
+    assetId: 'asset-1',
+    key: publicId,
+    publicId,
+    provider: 'cloudinary',
+    url: 'https://res.cloudinary.com/hotel-elara/image/upload/room.jpg',
+    category: 'room-gallery',
+    visibility: 'public',
+    entityId: room.roomId,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+
+  const result = await addRoomImage(repository, room.roomId, jpegFile(), 'admin-1', {
+    uploadImage: async () => uploaded,
+  });
+
+  assert.equal(result.mainImage, uploaded.url);
+  assert.deepEqual(result.gallery, [uploaded.url]);
+});
+
 test('Cloudinary deletion only accepts a public ID scoped to the room', async () => {
   const publicId = roomImagePublicId('room-123');
   let deletedId;

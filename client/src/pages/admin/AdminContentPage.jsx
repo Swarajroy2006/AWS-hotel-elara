@@ -205,7 +205,7 @@ export function AdminContentPage({ section = 'facilities' }) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="font-ui text-xs uppercase tracking-[0.16em] text-elara-gold">
+          <p className="font-ui text-sm font-medium text-elara-gold">
             Editorial Content Management
           </p>
           <h2 className="mt-1 font-display text-3xl text-elara-dark">
@@ -221,7 +221,7 @@ export function AdminContentPage({ section = 'facilities' }) {
                 setFormError('');
                 setEditorMode({ contentType: primaryType, item: null });
               }}
-              className="inline-flex items-center gap-2 rounded-sm bg-elara-forest px-4 py-2 font-ui text-xs uppercase tracking-[0.12em] text-elara-ivory hover:bg-elara-dark"
+              className="inline-flex items-center gap-2 rounded-lg bg-elara-forest px-4 py-2 font-ui text-xs font-medium text-elara-ivory transition-colors hover:bg-elara-dark"
             >
               <PlusIcon className="h-4 w-4" aria-hidden="true" />
               New {section === 'dining' ? 'Venue' : 'Draft'}
@@ -318,10 +318,10 @@ export function AdminContentPage({ section = 'facilities' }) {
                         key={cat}
                         type="button"
                         onClick={() => setMenuCategoryFilter(cat)}
-                        className={`rounded-sm border px-3 py-1.5 font-ui text-xs uppercase tracking-[0.1em] ${
+                        className={`rounded-lg border px-3 py-1.5 font-ui text-xs font-medium transition-colors ${
                           menuCategoryFilter === cat
                             ? 'border-elara-forest bg-elara-forest text-elara-ivory'
-                            : 'border-elara-forest/20 bg-white text-elara-charcoal'
+                            : 'border-elara-forest/20 bg-white text-elara-charcoal hover:bg-elara-ivory'
                         }`}
                       >
                         {cat}
@@ -334,7 +334,7 @@ export function AdminContentPage({ section = 'facilities' }) {
                       setFormError('');
                       setEditorMode({ contentType: 'DINING_ITEM', item: null });
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-sm bg-elara-forest px-3.5 py-2 font-ui text-xs uppercase tracking-[0.12em] text-elara-ivory hover:bg-elara-dark"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-elara-forest px-3.5 py-2 font-ui text-xs font-medium text-elara-ivory transition-colors hover:bg-elara-dark"
                   >
                     <PlusIcon className="h-3.5 w-3.5" aria-hidden="true" />
                     Add Menu Item

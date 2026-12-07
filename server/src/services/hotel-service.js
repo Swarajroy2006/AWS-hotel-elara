@@ -86,16 +86,22 @@ async function presentRoom(room, { admin = false } = {}) {
       return { ...image, url: await getRoomImageUrl(image) };
     })
   );
-  const [mainImage, legacyGallery] = await Promise.all([
-    presentLegacyRoomImage(pricedRoom.mainImage),
-    Promise.all((pricedRoom.gallery || []).map(presentLegacyRoomImage)),
-  ]);
+  const hasCloudinaryImages = cloudImages.some((image) => image.provider === 'cloudinary');
+  const [mainImage, legacyGallery] = hasCloudinaryImages
+    ? [null, []]
+    : await Promise.all([
+      presentLegacyRoomImage(pricedRoom.mainImage),
+      Promise.all((pricedRoom.gallery || []).map(presentLegacyRoomImage)),
+    ]);
   const gallery = cloudImages.length
     ? [...legacyGallery, ...cloudImages.map((image) => image.url)]
     : legacyGallery;
   return {
     ...pricedRoom,
-    mainImage: cloudImages[0]?.url || mainImage,
+    mainImage:
+      cloudImages.find((image) => image.provider === 'cloudinary')?.url ||
+      cloudImages[0]?.url ||
+      mainImage,
     gallery,
     ...(admin ? { images: cloudImages } : { images: undefined }),
   };

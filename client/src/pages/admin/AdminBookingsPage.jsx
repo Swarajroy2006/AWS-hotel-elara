@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import {
+  ArrowCounterClockwiseIcon,
+  MagnifyingGlassIcon,
+  SlidersHorizontalIcon,
+} from '@phosphor-icons/react';
 import Button from '../../components/common/Button.jsx';
 import DataTable from '../../components/admin/DataTable.jsx';
 import DateRangeFilter from '../../components/admin/DateRangeFilter.jsx';
@@ -201,9 +206,10 @@ function AdminBookingsPage() {
       render: (row) => (
         <Link
           to={ROUTES.getAdminBookingDetail(row.bookingId)}
-          className="font-ui text-xs uppercase tracking-[0.1em] text-elara-forest hover:underline"
+          className="inline-flex items-center gap-1.5 rounded-lg border elara-hairline bg-white px-3 py-1.5 font-ui text-xs font-medium text-elara-forest transition-colors hover:border-elara-forest/30 hover:bg-elara-ivory"
         >
-          Manage
+          <SlidersHorizontalIcon className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Manage</span>
         </Link>
       ),
     },
@@ -213,7 +219,7 @@ function AdminBookingsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="font-ui text-[10px] uppercase tracking-[0.15em] text-elara-gold">Reservations</p>
+          <p className="font-ui text-sm font-medium text-elara-gold">Reservations</p>
           <h2 className="font-display text-3xl text-elara-dark">Bookings & stays</h2>
         </div>
         <Button
@@ -225,28 +231,35 @@ function AdminBookingsPage() {
             setSearchParams({});
           }}
         >
+          <ArrowCounterClockwiseIcon className="h-3.5 w-3.5" aria-hidden="true" />
           Reset filters
         </Button>
       </div>
 
-      <section aria-label="Booking filters" className="grid gap-3 border elara-hairline bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
+      <section aria-label="Booking filters" className="grid gap-3 rounded-xl border elara-hairline bg-white p-4 shadow-card sm:grid-cols-2 lg:grid-cols-4">
         <label className="flex flex-col gap-1">
-          <span className="font-ui text-[10px] uppercase tracking-[0.12em] text-elara-muted">Search</span>
-          <input
-            type="search"
-            placeholder="Booking ID, guest, email, phone, room…"
-            value={search}
-            onChange={(e) => updateParams({ search: e.target.value })}
-            className="h-10 rounded-sm border border-elara-forest/20 bg-white px-3 text-sm"
-          />
+          <span className="font-ui text-xs font-medium text-elara-muted">Search</span>
+          <div className="relative">
+            <MagnifyingGlassIcon
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-elara-muted"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              placeholder="Booking ID, guest, email, phone, room…"
+              value={search}
+              onChange={(e) => updateParams({ search: e.target.value })}
+              className="h-10 w-full rounded-lg border border-elara-forest/20 bg-white pl-9 pr-3 text-sm"
+            />
+          </div>
         </label>
 
         <label className="flex flex-col gap-1">
-          <span className="font-ui text-[10px] uppercase tracking-[0.12em] text-elara-muted">Booking status</span>
+          <span className="font-ui text-xs font-medium text-elara-muted">Booking status</span>
           <select
             value={status}
             onChange={(e) => updateParams({ status: e.target.value })}
-            className="h-10 rounded-sm border border-elara-forest/20 bg-white px-3 text-sm"
+            className="h-10 rounded-lg border border-elara-forest/20 bg-white px-3 text-sm"
           >
             <option value="">All statuses</option>
             {BOOKING_STATUS_OPTIONS.map((opt) => (

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import {
+  ArrowRightIcon,
+  ArrowUpRightIcon,
   BedIcon,
   CalendarCheckIcon,
   CurrencyCircleDollarIcon,
@@ -75,7 +77,10 @@ function AdminDashboardPage() {
           <p className="elara-eyebrow">Hotel operations</p>
           <h2 className="mt-2 font-display text-4xl text-elara-dark">Management overview</h2>
         </div>
-        <Button to={ROUTES.HOME} variant="outline" size="sm">View hotel website</Button>
+        <Button to={ROUTES.HOME} variant="outline" size="sm">
+          View hotel website
+          <ArrowUpRightIcon className="h-3.5 w-3.5" aria-hidden="true" />
+        </Button>
       </header>
 
       {error && (
@@ -110,8 +115,9 @@ function AdminDashboardPage() {
                   {stats?.cancelledBookings ?? 0} cancelled · {stats?.completedBookings ?? 0} completed
                 </p>
               </div>
-              <Link to={ROUTES.ADMIN_BOOKINGS} className="text-sm text-elara-forest underline">
-                Manage bookings
+              <Link to={ROUTES.ADMIN_BOOKINGS} className="inline-flex items-center gap-1.5 text-sm font-medium text-elara-forest hover:underline">
+                <span>Manage bookings</span>
+                <ArrowRightIcon className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
             </div>
             {stats?.recentBookings?.length ? (

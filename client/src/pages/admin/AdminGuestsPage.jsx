@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { EyeIcon, MagnifyingGlassIcon } from '@phosphor-icons/react';
 import DataTable from '../../components/admin/DataTable.jsx';
 import EmptyState from '../../components/admin/EmptyState.jsx';
 import ErrorState from '../../components/admin/ErrorState.jsx';
@@ -90,8 +91,12 @@ function AdminGuestsPage() {
       key: 'actions',
       label: 'Actions',
       render: (row) => (
-        <Link to={ROUTES.getAdminGuestDetail(row.userId)} className="font-ui text-xs uppercase tracking-[0.1em] text-elara-forest hover:underline">
-          Details
+        <Link
+          to={ROUTES.getAdminGuestDetail(row.userId)}
+          className="inline-flex items-center gap-1.5 rounded-lg border elara-hairline bg-white px-3 py-1.5 font-ui text-xs font-medium text-elara-forest transition-colors hover:border-elara-forest/30 hover:bg-elara-ivory"
+        >
+          <EyeIcon className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Details</span>
         </Link>
       ),
     },
@@ -100,27 +105,33 @@ function AdminGuestsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="font-ui text-[10px] uppercase tracking-[0.15em] text-elara-gold">Directory</p>
+        <p className="font-ui text-sm font-medium text-elara-gold">Directory</p>
         <h2 className="font-display text-3xl text-elara-dark">Guests & accounts</h2>
       </div>
 
-      <section aria-label="Guest filters" className="grid gap-3 border elara-hairline bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
+      <section aria-label="Guest filters" className="grid gap-3 rounded-xl border elara-hairline bg-white p-4 shadow-card sm:grid-cols-2 lg:grid-cols-4">
         <label className="flex flex-col gap-1">
-          <span className="font-ui text-[10px] uppercase tracking-[0.12em] text-elara-muted">Search</span>
-          <input
-            type="search"
-            placeholder="Name, email, phone, or user ID"
-            value={search}
-            onChange={(e) => updateParams({ search: e.target.value })}
-            className="h-10 rounded-sm border border-elara-forest/20 px-3 text-sm"
-          />
+          <span className="font-ui text-xs font-medium text-elara-muted">Search</span>
+          <div className="relative">
+            <MagnifyingGlassIcon
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-elara-muted"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              placeholder="Name, email, phone, or user ID"
+              value={search}
+              onChange={(e) => updateParams({ search: e.target.value })}
+              className="h-10 w-full rounded-lg border border-elara-forest/20 pl-9 pr-3 text-sm"
+            />
+          </div>
         </label>
         <label className="flex flex-col gap-1">
-          <span className="font-ui text-[10px] uppercase tracking-[0.12em] text-elara-muted">Role</span>
+          <span className="font-ui text-xs font-medium text-elara-muted">Role</span>
           <select
             value={role}
             onChange={(e) => updateParams({ role: e.target.value })}
-            className="h-10 rounded-sm border border-elara-forest/20 bg-white px-3 text-sm"
+            className="h-10 rounded-lg border border-elara-forest/20 bg-white px-3 text-sm"
           >
             <option value="">All roles</option>
             <option value="GUEST">Guest</option>
@@ -128,11 +139,11 @@ function AdminGuestsPage() {
           </select>
         </label>
         <label className="flex flex-col gap-1">
-          <span className="font-ui text-[10px] uppercase tracking-[0.12em] text-elara-muted">Account status</span>
+          <span className="font-ui text-xs font-medium text-elara-muted">Account status</span>
           <select
             value={accountStatus}
             onChange={(e) => updateParams({ accountStatus: e.target.value })}
-            className="h-10 rounded-sm border border-elara-forest/20 bg-white px-3 text-sm"
+            className="h-10 rounded-lg border border-elara-forest/20 bg-white px-3 text-sm"
           >
             <option value="">All statuses</option>
             <option value="ACTIVE">Active</option>
@@ -142,11 +153,11 @@ function AdminGuestsPage() {
           </select>
         </label>
         <label className="flex flex-col gap-1">
-          <span className="font-ui text-[10px] uppercase tracking-[0.12em] text-elara-muted">Sort by</span>
+          <span className="font-ui text-xs font-medium text-elara-muted">Sort by</span>
           <select
             value={sortBy}
             onChange={(e) => updateParams({ sortBy: e.target.value })}
-            className="h-10 rounded-sm border border-elara-forest/20 bg-white px-3 text-sm"
+            className="h-10 rounded-lg border border-elara-forest/20 bg-white px-3 text-sm"
           >
             <option value="createdAt">Joined date</option>
             <option value="name">Name</option>

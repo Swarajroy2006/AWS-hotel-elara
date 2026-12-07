@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import {
+  ArrowLeftIcon,
+  CheckCircleIcon,
+  ProhibitIcon,
+  ShieldCheckIcon,
+} from '@phosphor-icons/react';
 import Button from '../../components/common/Button.jsx';
 import BookingTimeline from '../../components/admin/BookingTimeline.jsx';
 import ConfirmActionDialog from '../../components/admin/ConfirmActionDialog.jsx';
@@ -103,8 +109,9 @@ function AdminGuestDetailPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <Link to={ROUTES.ADMIN_GUESTS} className="font-ui text-xs uppercase tracking-[0.12em] text-elara-forest hover:underline">
-            ← Back to guests
+          <Link to={ROUTES.ADMIN_GUESTS} className="inline-flex items-center gap-1.5 font-ui text-xs font-medium text-elara-forest hover:underline">
+            <ArrowLeftIcon className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Back to guests</span>
           </Link>
           <div className="mt-2 flex flex-wrap items-center gap-3">
             <h2 className="font-display text-3xl text-elara-dark">
@@ -120,16 +127,19 @@ function AdminGuestDetailPage() {
           <div className="flex flex-wrap gap-2">
             {guest.accountStatus !== 'ACTIVE' && (
               <Button type="button" size="sm" onClick={() => setDialog({ type: 'status', nextValue: 'ACTIVE' })}>
+                <CheckCircleIcon className="h-4 w-4" aria-hidden="true" />
                 Activate account
               </Button>
             )}
             {guest.accountStatus === 'ACTIVE' && (
               <Button type="button" variant="outline" size="sm" onClick={() => setDialog({ type: 'status', nextValue: 'SUSPENDED' })}>
+                <ProhibitIcon className="h-4 w-4" aria-hidden="true" />
                 Suspend account
               </Button>
             )}
             {guest.role === 'GUEST' && (
               <Button type="button" variant="outline" size="sm" onClick={() => setDialog({ type: 'role', nextValue: 'ADMIN' })}>
+                <ShieldCheckIcon className="h-4 w-4" aria-hidden="true" />
                 Promote to admin
               </Button>
             )}
@@ -140,7 +150,7 @@ function AdminGuestDetailPage() {
       {notice && <p role="status" className="border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900">{notice}</p>}
       {actionError && <p role="alert" className="border border-red-300 bg-red-50 p-3 text-sm text-red-900">{actionError}</p>}
 
-      <section className="grid gap-4 border elara-hairline bg-white p-6 text-sm sm:grid-cols-3">
+      <section className="grid gap-4 rounded-xl border elara-hairline bg-white p-6 text-sm shadow-card sm:grid-cols-3">
         <div>
           <p className="text-xs text-elara-muted">Email</p>
           <p>{guest.email || '—'} ({guest.emailVerified ? 'Verified' : 'Unverified'})</p>

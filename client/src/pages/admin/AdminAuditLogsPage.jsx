@@ -102,17 +102,17 @@ function AdminAuditLogsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="font-ui text-[10px] uppercase tracking-[0.15em] text-elara-gold">Compliance & history</p>
+        <p className="font-ui text-sm font-medium text-elara-gold">Compliance & history</p>
         <h2 className="font-display text-3xl text-elara-dark">Audit logs</h2>
       </div>
 
-      <section aria-label="Audit log filters" className="grid gap-3 border elara-hairline bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
+      <section aria-label="Audit log filters" className="grid gap-3 rounded-xl border elara-hairline bg-white p-4 shadow-card sm:grid-cols-2 lg:grid-cols-4">
         <label className="flex flex-col gap-1">
-          <span className="font-ui text-[10px] uppercase tracking-[0.12em] text-elara-muted">Entity type</span>
+          <span className="font-ui text-xs font-medium text-elara-muted">Entity type</span>
           <select
             value={entityType}
             onChange={(e) => updateParams({ entityType: e.target.value })}
-            className="h-10 rounded-sm border border-elara-forest/20 bg-white px-3 text-sm"
+            className="h-10 rounded-lg border border-elara-forest/20 bg-white px-3 text-sm"
           >
             <option value="">All entities</option>
             <option value="BOOKING">Booking</option>
@@ -121,13 +121,13 @@ function AdminAuditLogsPage() {
           </select>
         </label>
         <label className="flex flex-col gap-1">
-          <span className="font-ui text-[10px] uppercase tracking-[0.12em] text-elara-muted">Actor user ID</span>
+          <span className="font-ui text-xs font-medium text-elara-muted">Actor user ID</span>
           <input
             type="text"
             placeholder="Filter by actor ID"
             value={actorUserId}
             onChange={(e) => updateParams({ actorUserId: e.target.value })}
-            className="h-10 rounded-sm border border-elara-forest/20 px-3 text-sm"
+            className="h-10 rounded-lg border border-elara-forest/20 px-3 text-sm"
           />
         </label>
         <div className="sm:col-span-2">

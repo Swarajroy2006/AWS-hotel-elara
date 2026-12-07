@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
+import {
+  ArchiveIcon,
+  ArrowCounterClockwiseIcon,
+  FloppyDiskIcon,
+  MagnifyingGlassIcon,
+  PencilSimpleIcon,
+  PlusIcon,
+  TrashIcon,
+  XIcon,
+} from '@phosphor-icons/react';
 import Button from '../../components/common/Button.jsx';
+import StatusBadge from '../../components/admin/StatusBadge.jsx';
 import ConfirmActionDialog from '../../components/admin/ConfirmActionDialog.jsx';
 import AssetImage from '../../components/common/AssetImage.jsx';
 import {
@@ -188,7 +199,10 @@ function AdminRoomsPage() {
           <h2 className="mt-1 font-display text-3xl text-elara-dark">Rooms and suites</h2>
           <p className="mt-1 text-sm text-elara-muted">Archived rooms retain their historical bookings.</p>
         </div>
-        <Button type="button" onClick={openNewRoom} variant="primary" size="sm">Add a room</Button>
+        <Button type="button" onClick={openNewRoom} variant="primary" size="sm">
+          <PlusIcon className="h-4 w-4" aria-hidden="true" />
+          Add a room
+        </Button>
       </header>
 
       {error && (
@@ -294,20 +308,34 @@ function AdminRoomsPage() {
                 />
                 Feature this room
               </label>
-              <div className="flex gap-3 md:col-span-2">
+              <div className="flex flex-wrap gap-3 md:col-span-2">
                 <Button type="submit" variant="primary" size="md" disabled={saving || uploadingImage}>
+                  <FloppyDiskIcon className="h-4 w-4" aria-hidden="true" />
                   {saving ? 'Saving…' : 'Save room'}
                 </Button>
                 <Button type="button" onClick={() => { setEditingRoom(null); setRoomForm(EMPTY_ROOM); setRoomFormOpen(false); }} variant="outline" size="md">
+                  <XIcon className="h-4 w-4" aria-hidden="true" />
                   Close
                 </Button>
               </div>
             </form>
           ) : null}
 
-          <div className="flex flex-col gap-3 sm:flex-row">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <label htmlFor="room-search" className="sr-only">Search rooms</label>
-            <input id="room-search" value={roomSearch} onChange={(event) => setRoomSearch(event.target.value)} placeholder="Search rooms" className="w-full rounded-lg border border-elara-forest/20 bg-white px-3.5 py-2.5 text-sm sm:max-w-sm" />
+            <div className="relative w-full sm:max-w-sm">
+              <MagnifyingGlassIcon
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-elara-muted"
+                aria-hidden="true"
+              />
+              <input
+                id="room-search"
+                value={roomSearch}
+                onChange={(event) => setRoomSearch(event.target.value)}
+                placeholder="Search rooms"
+                className="w-full rounded-lg border border-elara-forest/20 bg-white py-2.5 pl-10 pr-3.5 text-sm text-elara-dark transition-colors focus:border-elara-forest focus:outline-none"
+              />
+            </div>
             <span className="self-center text-sm text-elara-muted">{visibleRooms.length} rooms</span>
           </div>
           <div className="overflow-x-auto rounded-xl border elara-hairline bg-white shadow-card">
@@ -319,28 +347,48 @@ function AdminRoomsPage() {
                   <th className="px-4 py-3">Rate</th>
                   <th className="px-4 py-3">Capacity</th>
                   <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Actions</th>
+                  <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y elara-hairline">
                 {visibleRooms.map((room) => (
-                  <tr key={room.roomId}>
+                  <tr key={room.roomId} className="transition-colors hover:bg-elara-ivory/40">
                     <td className="px-4 py-4 font-medium text-elara-dark">{room.name}</td>
                     <td className="px-4 py-4 text-elara-muted">{room.category}</td>
                     <td className="px-4 py-4 text-elara-dark">{formatCurrency(room.pricePerNight)} / night</td>
-                    <td className="px-4 py-4 text-elara-muted">{room.maxOccupancy}</td>
-                    <td className="px-4 py-4 text-elara-muted">{room.status.toLowerCase()}</td>
-                    <td className="space-x-3 px-4 py-4">
-                      {room.status === 'ACTIVE' && (
-                        <button type="button" onClick={() => openEditRoom(room)} className="text-elara-forest underline">Edit</button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => changeRoomStatus(room)}
-                        className={room.status === 'ACTIVE' ? 'text-red-800 underline' : 'text-elara-forest underline'}
-                      >
-                        {room.status === 'ACTIVE' ? 'Archive' : 'Restore'}
-                      </button>
+                    <td className="px-4 py-4 text-elara-muted">{room.maxOccupancy} guests</td>
+                    <td className="px-4 py-4">
+                      <StatusBadge status={room.status} />
+                    </td>
+                    <td className="px-4 py-4 text-right">
+                      <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                        {room.status === 'ACTIVE' && (
+                          <button
+                            type="button"
+                            onClick={() => openEditRoom(room)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border elara-hairline bg-white px-3 py-1.5 font-ui text-xs font-medium text-elara-forest transition-colors hover:border-elara-forest/30 hover:bg-elara-ivory"
+                          >
+                            <PencilSimpleIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Edit</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => changeRoomStatus(room)}
+                          className={
+                            room.status === 'ACTIVE'
+                              ? 'inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1.5 font-ui text-xs font-medium text-red-800 transition-colors hover:bg-red-50'
+                              : 'inline-flex items-center gap-1.5 rounded-lg border border-elara-forest/30 bg-white px-3 py-1.5 font-ui text-xs font-medium text-elara-forest transition-colors hover:bg-elara-ivory'
+                          }
+                        >
+                          {room.status === 'ACTIVE' ? (
+                            <ArchiveIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                          ) : (
+                            <ArrowCounterClockwiseIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                          <span>{room.status === 'ACTIVE' ? 'Archive' : 'Restore'}</span>
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -354,10 +402,15 @@ function AdminRoomsPage() {
               <h3 className="font-display text-xl text-elara-dark">Room photographs</h3>
               <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {(editingRoom.images || []).map((image) => (
-                  <figure key={image.key} className="relative">
-                    <AssetImage src={image.url} alt={`${editingRoom.name} room`} loading="lazy" className="aspect-[4/3] w-full object-cover" />
-                    <button type="button" onClick={() => removeImage(editingRoom, image)} className="mt-2 text-sm text-red-800 underline">
-                      Delete image
+                  <figure key={image.key} className="relative overflow-hidden rounded-lg border elara-hairline bg-elara-ivory/30 p-2">
+                    <AssetImage src={image.url} alt={`${editingRoom.name} room`} loading="lazy" className="aspect-[4/3] w-full rounded-md object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => removeImage(editingRoom, image)}
+                      className="mt-2 inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-800 transition-colors hover:bg-red-50"
+                    >
+                      <TrashIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Delete image</span>
                     </button>
                   </figure>
                 ))}

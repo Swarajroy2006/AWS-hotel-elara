@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { ArrowLeftIcon, ArrowRightIcon, CalendarBlankIcon } from '@phosphor-icons/react';
 import Button from '../../components/common/Button.jsx';
 import DateRangeFilter from '../../components/admin/DateRangeFilter.jsx';
 import EmptyState from '../../components/admin/EmptyState.jsx';
@@ -81,12 +82,13 @@ function AdminAvailabilityPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="font-ui text-[10px] uppercase tracking-[0.15em] text-elara-gold">Inventory calendar (UTC)</p>
+          <p className="font-ui text-sm font-medium text-elara-gold">Inventory calendar (UTC)</p>
           <h2 className="font-display text-3xl text-elara-dark">Room availability</h2>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" size="sm" onClick={() => shiftRange(-7)}>
-            ← Prev 7 days
+            <ArrowLeftIcon className="h-3.5 w-3.5" aria-hidden="true" />
+            Prev 7 days
           </Button>
           <Button
             type="button"
@@ -94,15 +96,17 @@ function AdminAvailabilityPage() {
             size="sm"
             onClick={() => updateParams({ from: todayUtc, to: addDays(todayUtc, 14) })}
           >
+            <CalendarBlankIcon className="h-3.5 w-3.5" aria-hidden="true" />
             Today
           </Button>
           <Button type="button" variant="outline" size="sm" onClick={() => shiftRange(7)}>
-            Next 7 days →
+            Next 7 days
+            <ArrowRightIcon className="h-3.5 w-3.5" aria-hidden="true" />
           </Button>
         </div>
       </div>
 
-      <section aria-label="Availability filters" className="flex flex-wrap items-end gap-4 border elara-hairline bg-white p-4">
+      <section aria-label="Availability filters" className="flex flex-wrap items-end gap-4 rounded-xl border elara-hairline bg-white p-4 shadow-card">
         <DateRangeFilter
           from={from}
           to={to}
@@ -112,11 +116,11 @@ function AdminAvailabilityPage() {
           onToChange={(val) => updateParams({ to: val })}
         />
         <label className="flex flex-col gap-1">
-          <span className="font-ui text-[10px] uppercase tracking-[0.12em] text-elara-muted">Room</span>
+          <span className="font-ui text-xs font-medium text-elara-muted">Room</span>
           <select
             value={roomId}
             onChange={(e) => updateParams({ roomId: e.target.value })}
-            className="h-10 rounded-sm border border-elara-forest/20 bg-white px-3 text-sm"
+            className="h-10 rounded-lg border border-elara-forest/20 bg-white px-3 text-sm"
           >
             <option value="">All active rooms</option>
             {allRooms.map((r) => (
@@ -144,7 +148,7 @@ function AdminAvailabilityPage() {
         <EmptyState title="No rooms to display" message="Adjust the room filter or date range." />
       ) : (
         <>
-          <div className="hidden overflow-x-auto border elara-hairline bg-white md:block">
+          <div className="hidden overflow-x-auto rounded-xl border elara-hairline bg-white shadow-card md:block">
             <table className="w-full border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-elara-forest/15 bg-elara-ivory/60">

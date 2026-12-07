@@ -18,6 +18,7 @@ import {
   UserIcon,
   UsersIcon,
   XIcon,
+  ArrowUpRightIcon,
 } from '@phosphor-icons/react';
 import { HOTEL_INFO } from '../constants/hotelInfo.js';
 import { ROUTES } from '../constants/routes.js';
@@ -225,8 +226,12 @@ function AdminLayout({ children }) {
             <span className="hidden max-w-48 truncate rounded-full bg-elara-ivory px-3 py-1 text-xs text-elara-muted sm:inline">
               {user?.email}
             </span>
-            <Link to={ROUTES.HOME} className="font-ui text-sm font-medium text-elara-forest hover:underline">
-              Exit console
+            <Link
+              to={ROUTES.HOME}
+              className="inline-flex items-center gap-1.5 rounded-lg border elara-hairline bg-white px-3 py-1.5 font-ui text-xs font-medium text-elara-forest transition-colors hover:border-elara-forest/30 hover:bg-elara-ivory"
+            >
+              <span>Exit console</span>
+              <ArrowUpRightIcon className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           </div>
         </header>

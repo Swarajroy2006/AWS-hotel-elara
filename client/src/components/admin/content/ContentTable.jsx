@@ -1,3 +1,4 @@
+import { PencilSimpleIcon } from '@phosphor-icons/react';
 import ContentStatusBadge from './ContentStatusBadge.jsx';
 import PublishButton from './PublishButton.jsx';
 import ArchiveButton from './ArchiveButton.jsx';
@@ -13,16 +14,16 @@ export function ContentTable({
 }) {
   if (!items.length) {
     return (
-      <div className="rounded-sm border elara-hairline bg-white p-8 text-center text-sm text-elara-muted">
+      <div className="rounded-xl border elara-hairline bg-white p-8 text-center text-sm text-elara-muted shadow-card">
         No editorial items match the current filter.
       </div>
     );
   }
 
   return (
-    <div className="overflow-x-auto rounded-sm border elara-hairline bg-white">
+    <div className="overflow-x-auto rounded-xl border elara-hairline bg-white shadow-card">
       <table className="min-w-full divide-y divide-stone-200 text-left text-sm">
-        <thead className="bg-elara-cream/50 font-ui text-[11px] uppercase tracking-[0.12em] text-elara-muted">
+        <thead className="bg-elara-ivory font-ui text-xs font-medium text-elara-muted">
           <tr>
             <th className="px-4 py-3">Title / Name</th>
             <th className="px-4 py-3">Category / Meta</th>
@@ -67,9 +68,10 @@ export function ContentTable({
                     <button
                       type="button"
                       onClick={() => onEdit(item)}
-                      className="rounded-sm border elara-hairline bg-white px-3 py-1.5 font-ui text-xs uppercase tracking-[0.1em] text-elara-dark hover:bg-elara-cream"
+                      className="inline-flex items-center gap-1.5 rounded-lg border elara-hairline bg-white px-3 py-1.5 font-ui text-xs font-medium text-elara-dark transition-colors hover:border-elara-forest/30 hover:bg-elara-ivory"
                     >
-                      Edit
+                      <PencilSimpleIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Edit</span>
                     </button>
                     <PublishButton
                       status={item.status}

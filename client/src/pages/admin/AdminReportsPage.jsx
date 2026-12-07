@@ -95,11 +95,11 @@ function AdminReportsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="font-ui text-[10px] uppercase tracking-[0.15em] text-elara-gold">Financial reporting (UTC)</p>
+        <p className="font-ui text-sm font-medium text-elara-gold">Financial reporting (UTC)</p>
         <h2 className="font-display text-3xl text-elara-dark">Revenue report</h2>
       </div>
 
-      <section aria-label="Revenue report filters" className="flex flex-wrap items-end gap-4 border elara-hairline bg-white p-4">
+      <section aria-label="Revenue report filters" className="flex flex-wrap items-end gap-4 rounded-xl border elara-hairline bg-white p-4 shadow-card">
         <DateRangeFilter
           from={from}
           to={to}
@@ -109,11 +109,11 @@ function AdminReportsPage() {
           onToChange={(val) => updateParams({ to: val })}
         />
         <label className="flex flex-col gap-1">
-          <span className="font-ui text-[10px] uppercase tracking-[0.12em] text-elara-muted">Group by</span>
+          <span className="font-ui text-xs font-medium text-elara-muted">Group by</span>
           <select
             value={groupBy}
             onChange={(e) => updateParams({ groupBy: e.target.value })}
-            className="h-10 rounded-sm border border-elara-forest/20 bg-white px-3 text-sm"
+            className="h-10 rounded-lg border border-elara-forest/20 bg-white px-3 text-sm"
           >
             <option value="day">Day</option>
             <option value="week">Week</option>
@@ -123,11 +123,11 @@ function AdminReportsPage() {
           </select>
         </label>
         <label className="flex flex-col gap-1">
-          <span className="font-ui text-[10px] uppercase tracking-[0.12em] text-elara-muted">Room</span>
+          <span className="font-ui text-xs font-medium text-elara-muted">Room</span>
           <select
             value={roomId}
             onChange={(e) => updateParams({ roomId: e.target.value })}
-            className="h-10 rounded-sm border border-elara-forest/20 bg-white px-3 text-sm"
+            className="h-10 rounded-lg border border-elara-forest/20 bg-white px-3 text-sm"
           >
             <option value="">All rooms</option>
             {rooms.map((r) => (
@@ -146,25 +146,25 @@ function AdminReportsPage() {
       ) : report ? (
         <>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <article className="border-b-2 border-elara-gold bg-white p-5">
+            <article className="rounded-xl border border-b-2 elara-hairline border-b-elara-gold bg-white p-5 shadow-card">
               <p className="text-xs text-elara-muted">Gross booked</p>
               <p className="mt-2 font-display text-3xl text-elara-dark">
                 {formatCurrency(report.summary.grossBookedInr, 'INR')}
               </p>
             </article>
-            <article className="border-b-2 border-elara-gold bg-white p-5">
+            <article className="rounded-xl border border-b-2 elara-hairline border-b-elara-gold bg-white p-5 shadow-card">
               <p className="text-xs text-elara-muted">Captured revenue</p>
               <p className="mt-2 font-display text-3xl text-elara-dark">
                 {formatCurrency(report.summary.capturedRevenueInr, 'INR')}
               </p>
             </article>
-            <article className="border-b-2 border-elara-gold bg-white p-5">
+            <article className="rounded-xl border border-b-2 elara-hairline border-b-elara-gold bg-white p-5 shadow-card">
               <p className="text-xs text-elara-muted">Refunded</p>
               <p className="mt-2 font-display text-3xl text-elara-dark">
                 {formatCurrency(report.summary.refundedAmountInr, 'INR')}
               </p>
             </article>
-            <article className="border-b-2 border-elara-forest bg-white p-5">
+            <article className="rounded-xl border border-b-2 elara-hairline border-b-elara-forest bg-white p-5 shadow-card">
               <p className="text-xs text-elara-muted">Net revenue</p>
               <p className="mt-2 font-display text-3xl text-elara-forest">
                 {formatCurrency(report.summary.netRevenueInr, 'INR')}

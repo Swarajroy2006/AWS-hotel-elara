@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import {
+  ArrowLeftIcon,
+  ReceiptIcon,
+  SignInIcon,
+  SignOutIcon,
+  UserIcon,
+  XCircleIcon,
+} from '@phosphor-icons/react';
 import Button from '../../components/common/Button.jsx';
 import BookingTimeline from '../../components/admin/BookingTimeline.jsx';
 import ConfirmActionDialog from '../../components/admin/ConfirmActionDialog.jsx';
@@ -123,8 +131,9 @@ function AdminBookingDetailPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <Link to={ROUTES.ADMIN_BOOKINGS} className="font-ui text-xs uppercase tracking-[0.12em] text-elara-forest hover:underline">
-            ← Back to bookings
+          <Link to={ROUTES.ADMIN_BOOKINGS} className="inline-flex items-center gap-1.5 font-ui text-xs font-medium text-elara-forest hover:underline">
+            <ArrowLeftIcon className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Back to bookings</span>
           </Link>
           <div className="mt-2 flex flex-wrap items-center gap-3">
             <h2 className="font-display text-3xl text-elara-dark">Booking {booking.bookingId}</h2>
@@ -139,21 +148,25 @@ function AdminBookingDetailPage() {
         <div className="flex flex-wrap gap-2">
           {canCheckIn && (
             <Button type="button" size="sm" onClick={() => openDialog('check-in')}>
+              <SignInIcon className="h-4 w-4" aria-hidden="true" />
               Check in
             </Button>
           )}
           {canCheckOut && (
             <Button type="button" size="sm" onClick={() => openDialog('check-out')}>
+              <SignOutIcon className="h-4 w-4" aria-hidden="true" />
               Check out
             </Button>
           )}
           {canRefund && (
             <Button type="button" variant="outline" size="sm" onClick={() => openDialog('refund')}>
+              <ReceiptIcon className="h-4 w-4" aria-hidden="true" />
               Issue refund
             </Button>
           )}
           {canCancel && (
             <Button type="button" variant="outline" size="sm" onClick={() => openDialog('cancel')}>
+              <XCircleIcon className="h-4 w-4" aria-hidden="true" />
               Cancel booking
             </Button>
           )}
@@ -172,7 +185,7 @@ function AdminBookingDetailPage() {
       )}
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <section className="border elara-hairline bg-white p-6">
+        <section className="rounded-xl border elara-hairline bg-white p-6 shadow-card">
           <h3 className="font-display text-2xl text-elara-dark">Guest & stay</h3>
           <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
             <div>
@@ -193,8 +206,9 @@ function AdminBookingDetailPage() {
               <dt className="text-xs text-elara-muted">Guest profile</dt>
               <dd>
                 {booking.userId ? (
-                  <Link to={ROUTES.getAdminGuestDetail(booking.userId)} className="text-elara-forest hover:underline">
-                    View guest account
+                  <Link to={ROUTES.getAdminGuestDetail(booking.userId)} className="inline-flex items-center gap-1.5 text-elara-forest hover:underline">
+                    <UserIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>View guest account</span>
                   </Link>
                 ) : (
                   '—'
@@ -220,7 +234,7 @@ function AdminBookingDetailPage() {
           </dl>
         </section>
 
-        <section className="border elara-hairline bg-white p-6">
+        <section className="rounded-xl border elara-hairline bg-white p-6 shadow-card">
           <h3 className="font-display text-2xl text-elara-dark">Payment & refunds</h3>
           <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
             <div>
