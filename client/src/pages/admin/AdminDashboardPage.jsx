@@ -9,6 +9,7 @@ import {
   UsersIcon,
 } from '@phosphor-icons/react';
 import Button from '../../components/common/Button.jsx';
+import LoadingSkeleton from '../../components/admin/LoadingSkeleton.jsx';
 import { ROUTES } from '../../constants/routes.js';
 import { getAdminDashboard } from '../../services/api/adminService.js';
 
@@ -91,7 +92,18 @@ function AdminDashboardPage() {
       )}
 
       {loading ? (
-        <p role="status" className="py-16 text-center text-sm text-elara-muted">Loading live hotel data…</p>
+        <div className="space-y-6" aria-busy="true">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-hidden="true">
+            {Array.from({ length: 4 }).map((_, index) => (
+              <div key={index} className="rounded-xl border elara-hairline bg-white p-5 shadow-card sm:p-6">
+                <div className="h-4 w-24 animate-pulse rounded bg-elara-cream/80 motion-reduce:animate-none" />
+                <div className="mt-3 h-9 w-16 animate-pulse rounded bg-elara-ivory motion-reduce:animate-none" />
+                <div className="mt-2 h-3 w-32 animate-pulse rounded bg-elara-ivory/80 motion-reduce:animate-none" />
+              </div>
+            ))}
+          </div>
+          <LoadingSkeleton rows={4} label="Loading live hotel data…" />
+        </div>
       ) : (
         <section className="space-y-8">
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

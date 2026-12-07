@@ -8,6 +8,10 @@ import {
   uploadContentImage,
 } from './s3-service.js';
 import {
+  deleteContentImageFromCloudinary,
+  uploadContentImageToCloudinary,
+} from './cloudinary-service.js';
+import {
   CONTENT_STATUSES,
   CONTENT_TYPES,
   contentListQuerySchema,
@@ -891,9 +895,24 @@ function isAssetReferencedByItem(item, assetId) {
   return false;
 }
 
+async function deleteStoredContentImage(asset, contentType, contentId) {
+  if (asset?.provider === 'cloudinary') {
+    await deleteContentImageFromCloudinary(
+      asset.publicId || asset.key,
+      contentType,
+      contentId
+    );
+    return;
+  }
+  if (asset?.key && !asset.key.startsWith('/images/')) {
+    await deleteContentImage(asset.key);
+  }
+}
+
 export async function uploadAndAttachContentAsset(
   repository,
-  { rawType, contentId, file, altText = '', field = 'image', actorUserId }
+  { rawType, contentId, file, altText = '', field = 'image', actorUserId },
+  { uploadDiningImage = uploadContentImageToCloudinary } = {}
 ) {
   const contentType = normalizeContentType(rawType);
   const current = await repository.getContent(contentType, contentId);
@@ -901,7 +920,10 @@ export async function uploadAndAttachContentAsset(
     throw new AppError(404, 'Editorial content item not found.', 'CONTENT_NOT_FOUND');
   }
 
-  const asset = await uploadContentImage(contentType, contentId, file, actorUserId, { altText });
+  const isDiningImage = ['DINING_OVERVIEW', 'DINING_ITEM'].includes(contentType);
+  const asset = isDiningImage
+    ? await uploadDiningImage(contentType, contentId, file, actorUserId, { altText })
+    : await uploadContentImage(contentType, contentId, file, actorUserId, { altText });
   try {
     const updatedItem = await repository.attachContentAsset(contentType, contentId, asset, {
       field,
@@ -914,7 +936,7 @@ export async function uploadAndAttachContentAsset(
     };
   } catch (metadataError) {
     try {
-      await deleteContentImage(asset.key);
+      await deleteStoredContentImage(asset, contentType, contentId);
     } catch (cleanupError) {
       logger.error('content.asset_upload_metadata_and_cleanup_failed', {
         key: asset.key,
@@ -967,17 +989,15 @@ export async function removeContentAsset(
     actorUserId,
   });
 
-  if (asset.key && !asset.key.startsWith('/images/')) {
-    try {
-      await deleteContentImage(asset.key);
-    } catch (storageError) {
-      logger.error('content.asset_storage_delete_failed', {
-        assetId,
-        key: asset.key,
-        error: errorFields(storageError),
-      });
-      throw storageError;
-    }
+  try {
+    await deleteStoredContentImage(asset, contentType, contentId);
+  } catch (storageError) {
+    logger.error('content.asset_storage_delete_failed', {
+      assetId,
+      key: asset.key,
+      error: errorFields(storageError),
+    });
+    throw storageError;
   }
 
   invalidateCacheForType(contentType);

@@ -1,6 +1,7 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { ROUTES } from '../constants/routes.js';
+import LoadingScreen from '../components/common/LoadingScreen.jsx';
 
 export function ProtectedRoute({ admin = false }) {
   const { user, loading, isAdmin, authError } = useAuth();
@@ -8,9 +9,11 @@ export function ProtectedRoute({ admin = false }) {
 
   if (loading) {
     return (
-      <div className="elara-container py-24 text-center" role="status">
-        Verifying your account…
-      </div>
+      <LoadingScreen
+        title="Verifying your account…"
+        subtitle="Checking your Hotel Elara session"
+        fullScreen
+      />
     );
   }
   if (!user) {

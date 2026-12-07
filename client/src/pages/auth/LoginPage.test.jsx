@@ -85,6 +85,24 @@ describe('LoginPage OTP flow', () => {
     expect(refreshUser).toHaveBeenCalled();
   });
 
+  it('allows switching OTP channel between Email and Mobile', async () => {
+    const user = userEvent.setup();
+    authService.sendLoginOtp.mockResolvedValue({ message: 'SMS code sent', resendAfterSeconds: 30 });
+    renderWithProviders(<LoginPage />);
+
+    const mobileBtn = screen.getByRole('button', { name: 'Mobile' });
+    expect(screen.getByRole('button', { name: 'Email' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(mobileBtn);
+    expect(mobileBtn).toHaveAttribute('aria-pressed', 'true');
+
+    await user.type(screen.getByLabelText(/email or mobile/i), '+919876543210');
+    await user.click(screen.getByRole('button', { name: /send sign-in code/i }));
+    expect(authService.sendLoginOtp).toHaveBeenCalledWith({
+      channel: 'sms',
+      contact: '+919876543210',
+    });
+  });
+
   it('shows provider errors without losing the form', async () => {
     const user = userEvent.setup();
     authService.sendLoginOtp.mockRejectedValue({ response: { data: { error: { message: 'Provider unavailable' } } } });

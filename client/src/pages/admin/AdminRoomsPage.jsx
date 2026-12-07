@@ -11,6 +11,7 @@ import {
 } from '@phosphor-icons/react';
 import Button from '../../components/common/Button.jsx';
 import ModalDialog from '../../components/common/ModalDialog.jsx';
+import LoadingSkeleton from '../../components/admin/LoadingSkeleton.jsx';
 import StatusBadge from '../../components/admin/StatusBadge.jsx';
 import { ALL_ROOM_AMENITIES } from '../../constants/roomCatalog.js';
 import ConfirmActionDialog from '../../components/admin/ConfirmActionDialog.jsx';
@@ -251,7 +252,7 @@ function AdminRoomsPage() {
       )}
 
       {loading ? (
-        <p role="status" className="py-16 text-center text-sm text-elara-muted">Loading live room inventory…</p>
+        <LoadingSkeleton rows={6} label="Loading live room inventory…" />
       ) : (
         <section className="space-y-6">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">

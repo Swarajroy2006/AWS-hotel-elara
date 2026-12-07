@@ -154,9 +154,62 @@ export function Footer() {
           </section>
         </div>
 
-        <p className="pt-6 text-xs leading-relaxed text-elara-ivory/60">
-          © 2026 Hotel Elara | Team 04 – Six Of A Kind | Academic AWS Internship Project
-        </p>
+        <div className="flex flex-col justify-between gap-5 pt-6 md:flex-row md:items-center">
+          <p className="text-xs leading-relaxed text-elara-ivory/60">
+            © 2026 Hotel Elara | Team 04 – Six Of A Kind | Academic AWS Internship Project
+          </p>
+
+          <div className="flex flex-wrap items-center gap-3" aria-label="Academic partner logos">
+            <a
+              href={INSTITUTIONS.college.website}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={INSTITUTIONS.college.name}
+              className="inline-flex h-10 items-center rounded-lg bg-white/95 px-3 py-1.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-white motion-reduce:transform-none"
+            >
+              <img
+                src={INSTITUTIONS.college.logo}
+                alt="Techno India logo"
+                width={96}
+                height={28}
+                className="h-7 w-auto object-contain"
+                loading="lazy"
+              />
+            </a>
+            <a
+              href={INSTITUTIONS.college.website}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="BCA Department, Techno India"
+              className="inline-flex h-10 items-center rounded-lg bg-white/95 px-3 py-1.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-white motion-reduce:transform-none"
+            >
+              <img
+                src={INSTITUTIONS.college.departmentLogo}
+                alt="BCA department logo"
+                width={96}
+                height={28}
+                className="h-7 w-auto object-contain"
+                loading="lazy"
+              />
+            </a>
+            <a
+              href={INSTITUTIONS.university.website}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={INSTITUTIONS.university.name}
+              className="inline-flex h-10 items-center rounded-lg bg-white/95 px-3 py-1.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-white motion-reduce:transform-none"
+            >
+              <img
+                src={INSTITUTIONS.university.logo}
+                alt="MAKAUT logo"
+                width={96}
+                height={28}
+                className="h-7 w-auto object-contain"
+                loading="lazy"
+              />
+            </a>
+          </div>
+        </div>
       </div>
     </footer>
   );

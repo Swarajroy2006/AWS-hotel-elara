@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { CaretRightIcon, ListIcon, UserIcon, XIcon } from '@phosphor-icons/react';
+import { CaretRightIcon, ListIcon, ShieldCheckIcon, UserIcon, XIcon } from '@phosphor-icons/react';
 import { PUBLIC_NAV_LINKS, ROUTES } from '../../constants/routes.js';
 import { HOTEL_INFO } from '../../constants/hotelInfo.js';
 import { cn } from '../../utils/cn.js';
@@ -164,12 +164,13 @@ export function Navbar() {
           <Link
             to={ROUTES.ADMIN_LOGIN}
             className={cn(
-              'font-ui text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-elara-gold',
+              'inline-flex items-center gap-1.5 font-ui text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-elara-gold',
               overHero
                 ? 'text-elara-ivory/75 hover:text-elara-gold-light'
                 : 'text-elara-muted hover:text-elara-forest'
             )}
           >
+            <ShieldCheckIcon className="h-4 w-4" aria-hidden="true" />
             Admin Login
           </Link>
           <Button
@@ -300,8 +301,9 @@ export function Navbar() {
           <Link
             to={ROUTES.ADMIN_LOGIN}
             onClick={closeMobileMenu}
-            className="mt-6 inline-flex min-h-11 items-center px-4 font-ui text-sm font-medium text-elara-muted transition-colors hover:text-elara-forest"
+            className="mt-6 inline-flex min-h-11 items-center gap-2 px-4 font-ui text-sm font-medium text-elara-muted transition-colors hover:text-elara-forest"
           >
+            <ShieldCheckIcon className="h-4 w-4" aria-hidden="true" />
             Admin Login
           </Link>
         </nav>

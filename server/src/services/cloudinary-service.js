@@ -2,10 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { v2 as cloudinary } from 'cloudinary';
 import { environment } from '../config/environment.js';
 import { AppError } from '../utils/app-error.js';
-import { validateRoomImage } from './s3-service.js';
+import { contentFolderForType, validateRoomImage } from './s3-service.js';
 
 const PROFILE_FOLDER = 'hotel-elara/profile-photos';
 const ROOM_IMAGE_FOLDER = 'hotel-elara/room-images';
+const CONTENT_IMAGE_FOLDER = 'hotel-elara/content';
 const URL_TTL_SECONDS = 20 * 60;
 
 function assertConfigured(config = environment, client = cloudinary, purpose = 'Profile photo') {
@@ -39,6 +40,18 @@ export function roomImagePublicId(roomId) {
     throw new AppError(400, 'The room identifier is invalid.', 'INVALID_ASSET_OWNER');
   }
   return `${ROOM_IMAGE_FOLDER}/${roomId}/${randomUUID()}`;
+}
+
+export function contentImagePublicId(contentType, contentId) {
+  const folder = contentFolderForType(contentType);
+  if (
+    typeof contentId !== 'string' ||
+    !/^[A-Za-z0-9._-]{1,128}$/.test(contentId) ||
+    contentId.includes('..')
+  ) {
+    throw new AppError(400, 'The content identifier is invalid.', 'INVALID_ASSET_OWNER');
+  }
+  return `${CONTENT_IMAGE_FOLDER}/${folder}/${contentId}/${randomUUID()}`;
 }
 
 export function privateProfilePhotoUrl(photo, { now = Date.now() } = {}) {
@@ -127,6 +140,89 @@ export async function deleteRoomImageFromCloudinary(
     });
   } catch (error) {
     throw providerError('The room image could not be deleted.', 'CLOUDINARY_DELETE_FAILED', error);
+  }
+}
+
+export async function uploadContentImageToCloudinary(
+  contentType,
+  contentId,
+  file,
+  uploadedBy,
+  { altText = '', client = cloudinary, config = environment } = {}
+) {
+  assertConfigured(config, client, 'Dining image');
+  validateRoomImage(file, config);
+  const publicId = contentImagePublicId(contentType, contentId);
+  const folder = publicId.slice(0, publicId.lastIndexOf('/'));
+
+  try {
+    const result = await new Promise((resolve, reject) => {
+      const stream = client.uploader.upload_stream({
+        folder,
+        public_id: publicId.slice(publicId.lastIndexOf('/') + 1),
+        resource_type: 'image',
+        type: 'upload',
+        overwrite: false,
+      }, (error, value) => (error ? reject(error) : resolve(value)));
+      stream.end(file.buffer);
+    });
+    if (!result?.public_id || !result?.secure_url) {
+      throw new Error('Cloudinary returned incomplete image metadata.');
+    }
+
+    const now = new Date().toISOString();
+    return {
+      assetId: result.asset_id || randomUUID(),
+      key: result.public_id,
+      publicId: result.public_id,
+      provider: 'cloudinary',
+      contentType: 'CONTENT_ASSET',
+      ownerContentType: contentType,
+      ownerContentId: contentId,
+      mimeType: file.mimetype,
+      size: result.bytes || file.buffer.length,
+      width: result.width || null,
+      height: result.height || null,
+      format: result.format || null,
+      altText: String(altText || '').trim().slice(0, 240),
+      visibility: 'public',
+      uploadedBy: uploadedBy || null,
+      url: result.secure_url,
+      createdAt: now,
+      updatedAt: now,
+    };
+  } catch (error) {
+    throw providerError('The dining image could not be uploaded.', 'CLOUDINARY_UPLOAD_FAILED', error);
+  }
+}
+
+export async function deleteContentImageFromCloudinary(
+  publicId,
+  contentType,
+  contentId,
+  { client = cloudinary, config = environment } = {}
+) {
+  assertConfigured(config, client, 'Dining image');
+  const folder = contentFolderForType(contentType);
+  const safeContentId = String(contentId || '');
+  const expectedPrefix = `${CONTENT_IMAGE_FOLDER}/${folder}/${safeContentId}/`;
+  if (
+    !/^[A-Za-z0-9._-]{1,128}$/.test(safeContentId) ||
+    safeContentId.includes('..') ||
+    typeof publicId !== 'string' ||
+    !publicId.startsWith(expectedPrefix) ||
+    !/^[0-9a-f-]{36}$/.test(publicId.slice(expectedPrefix.length))
+  ) {
+    throw new AppError(400, 'The dining image identifier is invalid.', 'INVALID_ASSET_KEY');
+  }
+  try {
+    await client.uploader.destroy(publicId, {
+      resource_type: 'image',
+      type: 'upload',
+      invalidate: true,
+    });
+  } catch (error) {
+    throw providerError('The dining image could not be deleted.', 'CLOUDINARY_DELETE_FAILED', error);
   }
 }
 

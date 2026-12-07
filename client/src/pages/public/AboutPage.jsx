@@ -40,7 +40,6 @@ const TEAM_MEMBERS = [
   {
     name: 'Sworno Das',
     role: 'Member',
-    rank: 2,
     rollNumber: '30942724049',
     email: '30942724049.bca@ticollage.org',
     image: swornoPhoto,
@@ -300,11 +299,6 @@ function AboutPage() {
                       <p className="mt-1 text-sm text-elara-muted">{member.role}</p>
                     </div>
                     <div className="flex shrink-0 flex-col items-end gap-1">
-                      {member.rank && (
-                        <span className="rounded-full bg-elara-cream px-2.5 py-1 text-[11px] font-medium text-elara-dark">
-                          Rank {member.rank}
-                        </span>
-                      )}
                       <span className="font-ui text-xs tabular-nums text-elara-muted">
                         {member.rollNumber}
                       </span>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import Button from '../../components/common/Button.jsx';
+import LoadingSkeleton from '../../components/admin/LoadingSkeleton.jsx';
 import ConfirmActionDialog from '../../components/admin/ConfirmActionDialog.jsx';
 import { ROUTES } from '../../constants/routes.js';
 import { useAuth } from '../../context/AuthContext.jsx';
@@ -776,7 +777,7 @@ function GuestAccountPage() {
           </div>
 
           {loadingBookings ? (
-            <p className="rounded-xl border elara-hairline bg-white py-12 text-center text-sm text-elara-muted" role="status">Loading your stays…</p>
+            <LoadingSkeleton rows={3} label="Loading your stays…" />
           ) : bookings.length === 0 ? (
             <div className="rounded-xl border elara-hairline bg-white py-12 text-center shadow-card">
               <p className="font-display text-xl text-elara-dark">No bookings yet</p>

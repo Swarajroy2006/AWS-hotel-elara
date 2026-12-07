@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../../test/test-utils.jsx';
 import AppRouter from '../../routes/AppRouter.jsx';
@@ -257,10 +257,10 @@ describe('AdminContentPage', () => {
     const galleryInput = screen.getByLabelText('Add restaurant gallery photo');
     const file = new File(['pngbytes'], 'dining.png', { type: 'image/png' });
     await user.upload(heroInput, file);
-    await user.click(screen.getAllByRole('button', { name: 'Upload' })[0]);
+    await user.click(within(heroInput.closest('.space-y-3')).getByRole('button', { name: 'Upload' }));
 
     await user.upload(galleryInput, file);
-    await user.click(screen.getAllByRole('button', { name: 'Upload' })[1]);
+    await user.click(within(galleryInput.closest('.space-y-3')).getByRole('button', { name: 'Upload' }));
 
     await waitFor(() => {
       expect(onUploadAsset).toHaveBeenNthCalledWith(1, item, file, {

@@ -356,6 +356,18 @@ export async function getContentImageUrl(
   { client = s3Client, config = environment, signer = getSignedUrl } = {}
 ) {
   if (!asset?.key) return null;
+  if (asset.provider === 'cloudinary') {
+    let url;
+    try {
+      url = new URL(asset.url);
+    } catch {
+      throw new AppError(400, 'The Cloudinary image URL is invalid.', 'INVALID_ASSET_URL');
+    }
+    if (url.protocol !== 'https:' || url.hostname !== 'res.cloudinary.com') {
+      throw new AppError(400, 'The Cloudinary image URL is invalid.', 'INVALID_ASSET_URL');
+    }
+    return url.toString();
+  }
   if (asset.key.startsWith('/images/')) {
     const match = asset.key.match(/^\/images\/([^/]+)$/);
     if (!match || !config.aws?.region || !config.s3?.bucketName) return asset.key;
