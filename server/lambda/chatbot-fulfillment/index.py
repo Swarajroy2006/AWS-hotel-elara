@@ -451,17 +451,9 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     request_attributes = event.get("requestAttributes") or {}
     invocation_source = event.get("invocationSource")
 
-    # Log only non-sensitive hook metadata for diagnosis. Never log user text or slot values.
-    print(
-        "Elaryn hook invoked: "
-        f"source={invocation_source} intent={intent_name} intent_state={intent.get('state', 'unknown')}"
-    )
-
-    # Lex invokes the initial dialog hook for several intents before slot collection.
-    # For an incomplete intent, let Lex continue its native slot collection.
-    # For optional-slot intents that are already ready, fulfill here: their configured
-    # initial post-hook step otherwise ends the conversation before FulfillmentCodeHook.
-    if invocation_source == "DialogCodeHook" and intent.get("state") != "ReadyForFulfillment":
+    # Existing Lex intents use an initial dialog code hook before slot collection.
+    # Delegate that stage to Lex unchanged; run hotel logic only during fulfillment.
+    if invocation_source == "DialogCodeHook":
         return {
             "sessionState": {
                 "dialogAction": {"type": "Delegate"},
