@@ -302,6 +302,9 @@ export function validateProductionEnvironment(config = environment) {
   if (config.dataStore !== 'dynamodb') invalid.push('DATA_STORE=dynamodb');
   if (!config.aws.region) invalid.push('AWS_REGION');
   if (!config.dynamodb.tableName) invalid.push('DYNAMODB_TABLE_NAME');
+  if (!config.lex.botId) invalid.push('LEX_BOT_ID');
+  if (!config.lex.botAliasId) invalid.push('LEX_BOT_ALIAS_ID');
+  if (!config.lex.localeId) invalid.push('LEX_LOCALE_ID');
   if (Buffer.byteLength(config.auth.hmacSecret) < 32) invalid.push('AUTH_HMAC_SECRET (at least 32 bytes)');
   if (
     !config.clientOrigins.length ||
