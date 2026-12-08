@@ -28,13 +28,24 @@ jobs:
           cache: npm
 
       - name: Install dependencies
+        id: install
         run: npm ci
 
       - name: Run tests
         run: npm test
 
       - name: Build client
+        if: always() && steps.install.outcome == 'success'
         run: npm run build
 
       - name: Lint client and server
+        if: always() && steps.install.outcome == 'success'
         run: npm run lint
+
+      - name: Validate Lex Lambda Python handler
+        if: always() && steps.install.outcome == 'success'
+        run: python -m py_compile server/lambda/chatbot-fulfillment/index.py
+
+      - name: Test Lex Lambda date and availability follow-up flow
+        if: always() && steps.install.outcome == 'success'
+        run: python -m unittest discover -s server/lambda/chatbot-fulfillment -p 'test_*.py'
