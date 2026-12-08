@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { defaultProvider } from '@aws-sdk/credential-provider-node';
 import { SignatureV4 } from '@smithy/signature-v4';
 import { environment } from '../../config/environment.js';
@@ -6,10 +6,9 @@ import { AppError } from '../../utils/app-error.js';
 
 const credentialsProvider = defaultProvider();
 
-class NodeSha256 {
+export class NodeSha256 {
   constructor(secret) {
-    this.hash = createHash('sha256');
-    if (secret) this.hash.update(secret);
+    this.hash = secret ? createHmac('sha256', secret) : createHash('sha256');
   }
 
   update(data) {
@@ -84,8 +83,16 @@ export async function recognizeText({ sessionId, text, isAuthenticated = false, 
     });
 
     if (!response.ok) {
+      const errorType = response.headers.get('x-amzn-errortype') || '';
       await response.body?.cancel();
       if (response.status === 403) {
+        if (errorType.startsWith('InvalidSignatureException')) {
+          throw new AppError(
+            503,
+            'The concierge API could not authenticate its AWS request. Verify its signing configuration.',
+            'LEX_SIGNATURE_INVALID'
+          );
+        }
         throw new AppError(
           503,
           'The concierge AWS identity is not permitted to call this Lex alias. Grant lex:RecognizeText on the configured Elaryn2Test alias.',

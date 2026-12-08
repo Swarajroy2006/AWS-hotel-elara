@@ -86,7 +86,7 @@ The API host separately needs `lex:RecognizeText` on the test alias. A narrowly 
 - Action: `lex:RecognizeText`
 - Resource: `arn:aws:lex:us-east-1:971528888670:bot-alias/5WTVMGPODH/FIVJNMT9RP`
 
-That policy is **not attached** because the connected Vercel account showed no project linked to this repository and the actual Express runtime principal has not been confirmed. Do not attach it to the Lex service role or an arbitrary IAM role. First identify the real hosting platform and runtime identity; use a supported short-lived OIDC/STS federation mechanism where available. Until that is configured, the AWS Lex test alias can be exercised directly, but the website's Lex API connection is not live.
+That policy is attached to the verified local development identity `HotelElaraBackend`, which is configured in `server/.env`. The deployed Express principal is still unconfirmed because the connected Vercel account showed no project linked to this repository. Do not attach the policy to the Lex service role or an arbitrary IAM role. First identify the actual hosting platform and runtime identity; use a supported short-lived OIDC/STS federation mechanism where available. Until that is configured, the AWS Lex test alias can be exercised locally, but the deployed website's Lex API connection is not live.
 
 Keep the regions separate: `LEX_REGION=us-east-1`; preserve the existing `AWS_REGION` / DynamoDB region configuration for the hotel application in `ap-south-1`.
 
@@ -147,7 +147,7 @@ GitHub Actions run #39 (run ID `47896075545`) on branch commit `e540f15`:
 - Python Lambda `py_compile`: passed.
 - Tests: 171 passed, 6 failed. The six remaining failures are in existing OTP/authentication, editorial image upload, and observability tests; the chatbot API tests pass.
 
-The current test alias has been exercised directly through Lex Runtime. A fresh direct check returned five room cards from DynamoDB through Lambda. This is not a website end-to-end test; the Express hosting runtime identity still blocks website activation. The new branch-only follow-up/date handler changes are not in the deployed Lambda package until the deployment steps above are run.
+The current test alias has been exercised directly through Lex Runtime. A fresh direct check returned five room cards from DynamoDB through Lambda. This is not a deployed website end-to-end test; the Express hosting runtime identity still blocks production activation. The new branch-only follow-up/date handler changes are not in the deployed Lambda package until the deployment steps above are run.
 
 ## Remaining before merge / website activation
 
