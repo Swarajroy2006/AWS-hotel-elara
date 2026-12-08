@@ -281,12 +281,14 @@ export function BookingInvoiceModal({ invoice, onClose }) {
                       {invoice.bookingId}
                     </dd>
                   </div>
-                  <div>
-                    <dt className="block text-elara-muted">Razorpay transaction ID</dt>
-                    <dd className="mt-0.5 break-all font-mono text-[11px] font-medium text-elara-dark">
-                      {razorpayTransactionId || 'No transaction recorded'}
-                    </dd>
-                  </div>
+                  {razorpayTransactionId && (
+                    <div>
+                      <dt className="block text-elara-muted">Razorpay transaction ID</dt>
+                      <dd className="mt-0.5 break-all font-mono text-[11px] font-medium text-elara-dark">
+                        {razorpayTransactionId}
+                      </dd>
+                    </div>
+                  )}
                 </dl>
               </div>
             </section>

@@ -22,6 +22,8 @@ import adminRoutes from './routes/admin-routes.js';
 import assetRoutes from './routes/asset-routes.js';
 import contactRoutes from './routes/contact-routes.js';
 import contentRoutes from './routes/content-routes.js';
+import chatbotRoutes from './routes/chatbot-routes.js';
+import { recognizeText as defaultChatbotService } from './chatbot/services/lex-runtime.js';
 import { sendContactInquiry as defaultSendContactInquiry } from './services/email-service.js';
 import { defaultRefundProvider } from './services/refund-provider.js';
 import { AppError } from './utils/app-error.js';
@@ -45,6 +47,7 @@ export function createApp({
   testEmailOtpService = defaultTestEmailOtpService,
   sendContactInquiry = defaultSendContactInquiry,
   refundProvider = defaultRefundProvider,
+  chatbotService = defaultChatbotService,
 } = {}) {
   const app = express();
   app.disable('x-powered-by');
@@ -57,6 +60,7 @@ export function createApp({
   app.locals.testEmailOtpService = testEmailOtpService;
   app.locals.sendContactInquiry = sendContactInquiry;
   app.locals.refundProvider = refundProvider;
+  app.locals.chatbotService = chatbotService;
   app.locals.metrics = { requests: 0, errors: 0, byStatus: {}, totalLatencyMs: 0 };
 
   app.use((request, response, next) => {
@@ -212,6 +216,7 @@ export function createApp({
   app.use('/api/assets', assetRoutes);
   app.use('/api/contact', contactRoutes);
   app.use('/api/content', contentRoutes);
+  app.use('/api/chatbot', chatbotRoutes);
   app.use('/api/admin', adminRoutes);
 
   app.use((_request, _response, next) => {

@@ -76,7 +76,7 @@ export async function planDiningImageMigration(repository) {
         await readFile(path.join(imagesDirectory, replacement.filename));
       } catch (error) {
         if (error.code === 'ENOENT') {
-          throw new Error(`Dining content ${item.contentId} references missing image ${replacement.filename}.`);
+          throw new Error(`Dining content ${item.contentId} references missing image ${replacement.filename}.`, { cause: error });
         }
         throw error;
       }

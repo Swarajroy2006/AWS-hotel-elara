@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import Navbar from '../components/navigation/Navbar.jsx';
 import Footer from '../components/layout/Footer.jsx';
+import ElarynChatWidget from '../components/chatbot/ElarynChatWidget.jsx';
 
 /**
  * Public website layout wrapping navigation, main landmark, and architectural footer.
@@ -36,6 +37,7 @@ function PublicLayout({ children }) {
         {children ?? <Outlet />}
       </main>
       <Footer />
+      <ElarynChatWidget />
     </div>
   );
 }
