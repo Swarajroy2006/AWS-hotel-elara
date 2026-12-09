@@ -26,9 +26,9 @@ function lexMessage(lexResponse) {
 }
 
 function fulfillmentPayload(lexResponse, turnId) {
-  const intentState = lexResponse.sessionState?.intent?.state;
-  if (!['Fulfilled', 'Failed'].includes(intentState)) return null;
-
+  // Lambda may return a correlated validation or fallback response from the
+  // DialogCodeHook while Lex keeps the intent InProgress. Only the per-turn
+  // identifier determines whether this session attribute belongs to this request.
   const raw = lexResponse.sessionState?.sessionAttributes?.elarynResponse;
   if (typeof raw !== 'string') return null;
 
