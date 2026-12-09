@@ -104,10 +104,10 @@ function HomePage() {
           className="absolute inset-0 bg-gradient-to-r from-elara-dark/90 via-elara-dark/65 to-elara-dark/25"
         />
 
-        <div className="elara-container relative z-10 text-elara-ivory">
-          <div className="max-w-2xl">
+        <div className="elara-container relative z-10 text-center text-elara-ivory">
+          <div className="mx-auto max-w-2xl">
             <p className="font-ui text-sm font-medium text-elara-gold-light">
-              Salt Lake City, Kolkata
+              Salt Lake City · Kolkata
             </p>
             <h1 className="mt-4">
               <img
@@ -115,17 +115,17 @@ function HomePage() {
                 alt="Hotel Elara, Salt Lake City, Kolkata"
                 width={576}
                 height={172}
-                className="h-auto w-full max-w-md object-contain sm:max-w-lg"
+                className="mx-auto h-auto w-full max-w-md object-contain sm:max-w-lg"
               />
             </h1>
             <p className="mt-4 font-editorial italic text-2xl text-elara-gold-light sm:text-3xl">
               {settings?.tagline || HOTEL_INFO.tagline}
             </p>
-            <p className="mt-4 max-w-xl text-base leading-relaxed text-elara-ivory/88 sm:text-lg">
+            <p className="mx-auto mt-4 max-w-xl text-base leading-relaxed text-elara-ivory/88 sm:text-lg">
               {settings?.heroSubcopy || HOTEL_INFO.heroSubcopy}
             </p>
 
-            <div className="mt-8 flex flex-col gap-3.5 sm:flex-row sm:items-center">
+            <div className="mt-8 flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-center">
               <Button to={ROUTES.ROOMS} variant="gold" size="lg" className="w-full sm:w-auto">
                 Explore rooms
               </Button>
