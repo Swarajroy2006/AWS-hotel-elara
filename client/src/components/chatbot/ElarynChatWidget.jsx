@@ -173,6 +173,7 @@ export default function ElarynChatWidget() {
   ]);
   const listRef = useRef(null);
   const inputRef = useRef(null);
+  const launcherRef = useRef(null);
 
   useEffect(() => {
     const list = listRef.current;
@@ -225,16 +226,23 @@ export default function ElarynChatWidget() {
     void sendMessage(draft);
   }
 
+  const panelPositionClass = size === 'maximized'
+    ? CHAT_SIZE_CLASSES.maximized
+    : `absolute bottom-[calc(100%+0.5rem)] right-0 ${CHAT_SIZE_CLASSES[size]}`;
+
   return (
     <div className="fixed bottom-3 right-3 z-[80] flex flex-col items-end">
-      {open && (
-        <section
-          id="elaryn-chat-panel"
-          aria-label="Elaryn 2.0 virtual concierge"
-          className={`mb-2 flex flex-col overflow-hidden rounded-2xl border elara-hairline bg-elara-ivory shadow-float ${
-            size === 'maximized' ? CHAT_SIZE_CLASSES[size] : `relative ${CHAT_SIZE_CLASSES[size]}`
-          }`}
-        >
+      <section
+        id="elaryn-chat-panel"
+        aria-label="Elaryn 2.0 virtual concierge"
+        aria-hidden={!open}
+        inert={open ? undefined : ''}
+        className={`flex flex-col overflow-hidden rounded-2xl border elara-hairline bg-elara-ivory shadow-float transition-[opacity,transform] duration-300 ease-out motion-reduce:transition-none ${
+          open
+            ? 'translate-y-0 scale-100 opacity-100'
+            : 'pointer-events-none translate-y-3 scale-95 opacity-0'
+        } ${panelPositionClass}`}
+      >
           <header className="relative z-20 flex items-center justify-between gap-3 bg-elara-forest px-4 py-3 text-elara-ivory">
             <div>
               <img src={elarynLogo} alt="Elaryn 2.0" className="h-10 w-36 object-contain object-left" />
@@ -260,6 +268,7 @@ export default function ElarynChatWidget() {
                 onClick={() => {
                   setOpen(false);
                   setSizeMenuOpen(false);
+                  launcherRef.current?.focus();
                 }}
                 aria-label="Close Elaryn 2.0 chat"
                 className="inline-flex h-10 w-10 items-center justify-center rounded-full text-elara-ivory transition hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-elara-gold"
@@ -341,10 +350,10 @@ export default function ElarynChatWidget() {
             <span>Powered by Hotel Elara</span>
             <Link to="/contact" className="text-elara-forest underline underline-offset-2">Contact concierge</Link>
           </div>
-        </section>
-      )}
+      </section>
 
       <button
+        ref={launcherRef}
         type="button"
         onClick={() => {
           setOpen((current) => !current);
