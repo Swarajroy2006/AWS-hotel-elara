@@ -167,7 +167,7 @@ export default function ElarynChatWidget() {
     {
       id: 'welcome',
       role: 'assistant',
-      text: 'Welcome to Hotel Elara. I’m Elaryn 2.0, your virtual concierge. I can help you explore rooms, check dates, and find hotel information.',
+      text: 'Welcome to Hotel Elara. I’m Elaryn 2.0, your virtual assistant. I can help you explore rooms, check dates, and find hotel information.',
       suggestions: QUICK_PROMPTS,
     },
   ]);
@@ -214,7 +214,7 @@ export default function ElarynChatWidget() {
       ]);
     } catch (requestError) {
       const text = requestError.response?.data?.error?.message
-        || 'The concierge is temporarily unavailable. Please try again or contact the hotel directly.';
+        || 'The virtual assistant is temporarily unavailable. Please try again or contact the hotel directly.';
       setError(text);
     } finally {
       setSending(false);
@@ -234,7 +234,7 @@ export default function ElarynChatWidget() {
     <div className="fixed bottom-3 right-3 z-[80] flex flex-col items-end">
       <section
         id="elaryn-chat-panel"
-        aria-label="Elaryn 2.0 virtual concierge"
+        aria-label="Elaryn 2.0 virtual assistant"
         aria-hidden={!open}
         inert={open ? undefined : ''}
         className={`flex flex-col overflow-hidden rounded-2xl border elara-hairline bg-elara-ivory shadow-float transition-[opacity,transform] duration-300 ease-out motion-reduce:transition-none ${
@@ -248,7 +248,7 @@ export default function ElarynChatWidget() {
               <img src={elarynLogo} alt="Elaryn 2.0" className="h-10 w-36 object-contain object-left" />
               {size !== 'compact' && (
                 <p className="text-[10px] tracking-wide text-elara-ivory/75">
-                  HOTEL ELARA VIRTUAL CONCIERGE
+                  HOTEL ELARA VIRTUAL ASSISTANT
                 </p>
               )}
             </div>

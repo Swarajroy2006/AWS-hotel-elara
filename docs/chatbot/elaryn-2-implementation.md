@@ -1,4 +1,4 @@
-# Elaryn 2.0 — Hotel Elara integrated virtual concierge
+# Elaryn 2.0 — Hotel Elara integrated virtual assistant
 
 ## AWS deployment identity
 
