@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckIcon, DotsThreeVerticalIcon, PaperPlaneTiltIcon, XIcon } from '@phosphor-icons/react';
+import {
+  ArrowSquareOutIcon,
+  CheckIcon,
+  DeviceMobileIcon,
+  DotsThreeVerticalIcon,
+  PaperPlaneTiltIcon,
+  RectangleIcon,
+  XIcon,
+} from '@phosphor-icons/react';
 import { sendElarynMessage } from '../../services/chatbot/chatbotService.js';
 import elarynLogo from '../../assets/images/logo/Elaryn 2.0 Chatbot Logo.png';
 import elarynIcon from '../../assets/images/logo/Elaryn-logo.svg';
@@ -13,9 +21,9 @@ const QUICK_PROMPTS = [
 ];
 
 const CHAT_SIZES = [
-  { value: 'compact', label: 'Compact' },
-  { value: 'standard', label: 'Standard' },
-  { value: 'maximized', label: 'Maximized' },
+  { value: 'compact', label: 'Compact', icon: DeviceMobileIcon },
+  { value: 'standard', label: 'Standard', icon: RectangleIcon },
+  { value: 'maximized', label: 'Maximized', icon: ArrowSquareOutIcon },
 ];
 
 const CHAT_SIZE_CLASSES = {
@@ -268,25 +276,26 @@ export default function ElarynChatWidget() {
                   <p className="px-2 py-1 font-ui text-[10px] font-medium tracking-wide text-elara-muted">
                     CHAT SIZE
                   </p>
-                  {CHAT_SIZES.map((option) => (
+                  {CHAT_SIZES.map(({ value, label, icon: SizeIcon }) => (
                     <button
-                      key={option.value}
+                      key={value}
                       type="button"
                       onClick={() => {
-                        setSize(option.value);
+                        setSize(value);
                         setSizeMenuOpen(false);
                       }}
-                      aria-pressed={size === option.value}
+                      aria-pressed={size === value}
                       className={`flex w-full items-center justify-between rounded-lg px-2 py-2 text-left text-xs transition ${
-                        size === option.value
+                        size === value
                           ? 'bg-elara-cream/70 font-medium text-elara-forest'
                           : 'text-elara-charcoal hover:bg-elara-cream/50'
                       }`}
                     >
-                      {option.label}
-                      {size === option.value && (
-                        <CheckIcon className="h-4 w-4 text-elara-gold" aria-hidden="true" />
-                      )}
+                      <span className="flex items-center gap-3">
+                        <SizeIcon className="h-4 w-4 text-elara-muted" aria-hidden="true" />
+                        {label}
+                      </span>
+                      {size === value && <CheckIcon className="h-4 w-4 text-elara-gold" aria-hidden="true" />}
                     </button>
                   ))}
                 </div>
