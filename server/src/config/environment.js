@@ -100,6 +100,12 @@ export const environment = Object.freeze({
   aws: {
     region: process.env.AWS_REGION || '',
   },
+  lex: {
+    region: (process.env.LEX_REGION || 'us-east-1').trim(),
+    botId: (process.env.LEX_BOT_ID || '').trim(),
+    botAliasId: (process.env.LEX_BOT_ALIAS_ID || '').trim(),
+    localeId: (process.env.LEX_LOCALE_ID || 'en_US').trim(),
+  },
   dataStore: process.env.DATA_STORE || (nodeEnv === 'production' ? 'dynamodb' : 'memory'),
   dynamodb: {
     tableName: process.env.DYNAMODB_TABLE_NAME || '',
@@ -296,6 +302,9 @@ export function validateProductionEnvironment(config = environment) {
   if (config.dataStore !== 'dynamodb') invalid.push('DATA_STORE=dynamodb');
   if (!config.aws.region) invalid.push('AWS_REGION');
   if (!config.dynamodb.tableName) invalid.push('DYNAMODB_TABLE_NAME');
+  if (!config.lex.botId) invalid.push('LEX_BOT_ID');
+  if (!config.lex.botAliasId) invalid.push('LEX_BOT_ALIAS_ID');
+  if (!config.lex.localeId) invalid.push('LEX_LOCALE_ID');
   if (Buffer.byteLength(config.auth.hmacSecret) < 32) invalid.push('AUTH_HMAC_SECRET (at least 32 bytes)');
   if (
     !config.clientOrigins.length ||
