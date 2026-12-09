@@ -46,6 +46,7 @@ test('production startup requires a Brevo API key instead of SMTP credentials fo
     clientOrigins: ['https://hotel.example.com'],
     aws: { region: 'ap-south-1' },
     dynamodb: { tableName: 'hotel-elara-main' },
+    lex: { ...environment.lex, botId: 'test-bot-id', botAliasId: 'test-alias-id' },
     auth: { hmacSecret: 'a'.repeat(32) },
     email: { ...environment.email, provider: 'brevo-api', brevoApiKey: 'test-api-key' },
     smtp: { ...environment.smtp, provider: 'brevo-api', host: '', from: 'hotel@example.com', user: '', pass: '' },
