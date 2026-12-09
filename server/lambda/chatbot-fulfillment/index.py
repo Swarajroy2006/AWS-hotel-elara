@@ -618,7 +618,7 @@ def _resume_active_booking_flow(
                 },
             }
     elif slot_name == "NumberOfGuests":
-        guest_match = re.fullmatch(r"(\\d{1,2})(?:\\s+guests?)?", transcript, re.IGNORECASE)
+        guest_match = re.fullmatch(r"(\d{1,2})(?:\s+guests?)?", transcript, re.IGNORECASE)
         if guest_match:
             guests = guest_match.group(1)
             slots[slot_name] = {
@@ -660,14 +660,19 @@ def _resume_active_booking_flow(
         )
 
     # All required fields were recovered from the user's latest message.
+    # Delegate the restored intent so Lex proceeds to its configured fulfillment hook.
     attributes["elarynActiveSlots"] = json.dumps(slots, ensure_ascii=False, separators=(",", ":"))
-    return _dialog_response(
-        {"type": "ElicitIntent"},
-        attributes,
-        "I've recovered those details. Please continue by telling me what you'd like to do next.",
-        intent_name,
-        turn_id,
-    )
+    return {
+        "sessionState": {
+            "dialogAction": {"type": "Delegate"},
+            "intent": {
+                "name": intent_name,
+                "state": "ReadyForFulfillment",
+                "slots": slots,
+            },
+            "sessionAttributes": attributes,
+        }
+    }
 
 
 def _handle_dialog_code_hook(
