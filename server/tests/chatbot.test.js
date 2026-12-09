@@ -145,6 +145,33 @@ test('chat endpoint ignores stale or uncorrelated Lambda session attributes', as
   assert.equal(body.rooms, undefined);
 });
 
+test('chat endpoint returns correlated DialogCodeHook validation while Lex intent remains in progress', async (context) => {
+  const baseUrl = await startApi(context, async (input) => ({
+    messages: [{ content: 'Check-in must be a future date.' }],
+    sessionState: {
+      intent: { name: 'RoomAvailabilityIntent', state: 'InProgress', slots: { CheckInDate: null } },
+      dialogAction: { type: 'ElicitSlot', slotToElicit: 'CheckInDate' },
+      sessionAttributes: {
+        elarynResponse: JSON.stringify({
+          message: 'Check-in must be a future date.',
+          intent: 'RoomAvailabilityIntent',
+          turnId: input.turnId,
+        }),
+      },
+    },
+  }));
+
+  const response = await fetch(`${baseUrl}/chatbot/messages`, postOptions({
+    sessionId: 'elaryn-dialog-validation-001',
+    message: 'Yesterday',
+  }));
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(body.intent, 'RoomAvailabilityIntent');
+  assert.equal(body.message, 'Check-in must be a future date.');
+});
+
 test('chat endpoint keeps the follow-up intent returned by Lambda for a Lex fallback turn', async (context) => {
   const baseUrl = await startApi(context, async (input) => ({
     messages: [{ content: 'Your check-in date is 2026-12-09. What is your check-out date?' }],
