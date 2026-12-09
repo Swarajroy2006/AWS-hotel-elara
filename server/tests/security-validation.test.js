@@ -13,6 +13,7 @@ test('production startup requires DynamoDB, secure origins, auth, SMTP, and S3 c
     clientOrigins: ['https://hotel.example.com'],
     aws: { region: 'ap-south-1' },
     dynamodb: { tableName: 'hotel-elara-main' },
+    lex: { ...environment.lex, botId: 'test-bot-id', botAliasId: 'test-alias-id' },
     auth: { hmacSecret: 'a'.repeat(32) },
     email: { ...environment.email, provider: 'ses', brevoApiKey: '' },
     smtp: { host: 'smtp.example.com', from: 'hotel@example.com', user: 'smtp-user', pass: 'smtp-pass' },
