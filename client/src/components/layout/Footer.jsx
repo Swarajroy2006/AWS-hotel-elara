@@ -10,6 +10,7 @@ import {
 import { ACADEMIC_PROJECT, INSTITUTIONS } from '../../constants/academicInfo.js';
 import { HOTEL_INFO } from '../../constants/hotelInfo.js';
 import { ROUTES } from '../../constants/routes.js';
+import awsLogo from '../../assets/images/logo/Amazon-Web-Services-AWS-Logo.png';
 
 const QUICK_LINKS = [
   { label: 'Home', to: ROUTES.HOME },
@@ -159,7 +160,7 @@ export function Footer() {
             © 2026 Hotel Elara | Team 04 – Six Of A Kind | Academic AWS Internship Project
           </p>
 
-          <div className="flex flex-wrap items-center gap-3" aria-label="Academic partner logos">
+          <div className="flex flex-wrap items-center gap-3" aria-label="Institution and internship logos">
             <a
               href={INSTITUTIONS.college.website}
               target="_blank"
@@ -204,6 +205,22 @@ export function Footer() {
                 alt="MAKAUT logo"
                 width={96}
                 height={28}
+                className="h-7 w-auto object-contain"
+                loading="lazy"
+              />
+            </a>
+            <a
+              href="https://aws.amazon.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Amazon Web Services"
+              className="inline-flex h-10 items-center rounded-lg bg-white/95 px-3 py-1.5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-white motion-reduce:transform-none"
+            >
+              <img
+                src={awsLogo}
+                alt="Amazon Web Services logo"
+                width={56}
+                height={34}
                 className="h-7 w-auto object-contain"
                 loading="lazy"
               />

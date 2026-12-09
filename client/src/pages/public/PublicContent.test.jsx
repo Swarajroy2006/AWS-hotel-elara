@@ -6,6 +6,7 @@ import DiningPage from './DiningPage.jsx';
 import HomePage from './HomePage.jsx';
 import ContactPage from './ContactPage.jsx';
 import AboutPage from './AboutPage.jsx';
+import Footer from '../../components/layout/Footer.jsx';
 import * as hotelService from '../../services/api/hotelService.js';
 import * as roomsService from '../../services/api/roomsService.js';
 
@@ -28,8 +29,15 @@ describe('Public editorial pages', () => {
     vi.clearAllMocks();
   });
 
-  it('shows the overlapping team portraits and a link to the detailed team section', () => {
+  it('identifies the AWS internship and links the team portrait strip to team details', () => {
     renderWithProviders(<AboutPage />);
+
+    expect(
+      screen.getByText(
+        'An Amazon Web Services (AWS) internship project focused on cloud computing and web application development.'
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Amazon Web Services logo' })).toBeInTheDocument();
 
     const teamPortraits = screen.getByRole('list', { name: 'Team 04 members' });
     expect(within(teamPortraits).getAllByRole('img')).toHaveLength(6);
@@ -37,6 +45,14 @@ describe('Public editorial pages', () => {
       'href',
       '#team-showcase'
     );
+  });
+
+  it('shows the AWS logo in the footer and links to AWS', () => {
+    renderWithProviders(<Footer />);
+
+    const awsLink = screen.getByTitle('Amazon Web Services');
+    expect(awsLink).toHaveAttribute('href', 'https://aws.amazon.com/');
+    expect(within(awsLink).getByRole('img', { name: 'Amazon Web Services logo' })).toBeInTheDocument();
   });
 
   it('renders API-returned facilities and does not fall back to fixtures on API error', async () => {

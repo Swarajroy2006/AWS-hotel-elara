@@ -9,7 +9,6 @@ import {
   DevicesIcon,
   EnvelopeIcon,
   GithubLogoIcon,
-  GraduationCapIcon,
   LinkedinLogoIcon,
   MapPinIcon,
   PhoneIcon,
@@ -19,6 +18,7 @@ import { ACADEMIC_PROJECT, INSTITUTIONS } from '../../constants/academicInfo.js'
 import { HOTEL_INFO } from '../../constants/hotelInfo.js';
 import SectionHeader from '../../components/common/SectionHeader.jsx';
 import AssetImage from '../../components/common/AssetImage.jsx';
+import awsLogo from '../../assets/images/logo/Amazon-Web-Services-AWS-Logo.png';
 import subhrajeetPhoto from '../../assets/images/members/Subhraajit Biswas.jpeg';
 import sonamPhoto from '../../assets/images/members/sonamkumari.jpeg';
 import suchismitaPhoto from '../../assets/images/members/Suchismita-Das.jpeg';
@@ -143,10 +143,24 @@ function AboutPage() {
         />
         <div className="elara-container relative grid items-center gap-10 py-14 sm:py-20 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16 lg:py-24">
           <div className="max-w-2xl">
-            <span className="inline-flex items-center gap-2 rounded-full border border-elara-gold/30 bg-elara-forest/50 px-3.5 py-1 font-ui text-xs font-medium text-elara-gold-light">
-              <GraduationCapIcon className="h-3.5 w-3.5" aria-hidden="true" />
-              {ACADEMIC_PROJECT.internship} · {ACADEMIC_PROJECT.semester}
-            </span>
+            <div className="flex w-fit max-w-full items-center gap-3">
+              <img
+                src={awsLogo}
+                alt="Amazon Web Services logo"
+                width={53}
+                height={32}
+                className="h-8 w-auto shrink-0 object-contain"
+              />
+              <span className="h-8 w-px shrink-0 bg-elara-gold/60" aria-hidden="true" />
+              <span className="min-w-0">
+                <span className="block text-sm font-medium text-elara-ivory">
+                  {ACADEMIC_PROJECT.internship}
+                </span>
+                <span className="mt-0.5 block text-xs text-elara-ivory/65">
+                  {ACADEMIC_PROJECT.semester}
+                </span>
+              </span>
+            </div>
             <h1 className="mt-5 font-display text-4xl font-normal leading-tight sm:text-5xl lg:text-6xl">
               About {ACADEMIC_PROJECT.name}
             </h1>
