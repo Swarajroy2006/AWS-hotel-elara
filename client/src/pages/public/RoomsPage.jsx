@@ -123,21 +123,21 @@ function RoomsPage() {
   }, [category, maxPrice, guests, bedType, selectedAmenities]);
 
   return (
-    <div className="pt-28 pb-20 sm:pt-32">
+    <div className="pt-24 pb-16 sm:pt-28 sm:pb-20">
       {/* Page Hero Header */}
-      <section className="border-b elara-hairline pb-12">
+      <section className="border-b elara-hairline pb-10 sm:pb-12">
         <div className="elara-container">
           <p className="elara-eyebrow">Rooms & Suites</p>
           <div className="mt-3 flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
             <div className="max-w-2xl">
-              <h1 className="font-display text-4xl font-normal text-elara-dark sm:text-5xl">
+              <h1 className="font-display text-3xl font-normal leading-tight text-elara-dark sm:text-5xl">
                 Quiet residences crafted for restorative stays.
               </h1>
-              <p className="mt-4 text-base leading-relaxed text-elara-muted">
+              <p className="mt-4 text-sm leading-relaxed text-elara-muted sm:text-base">
                 Filter by suite category, guest capacity, bedding, or private amenities to find the sanctuary suited to your rhythm.
               </p>
             </div>
-            <div className="rounded-xl border elara-hairline bg-white px-5 py-3.5 text-xs shadow-card">
+            <div className="w-full rounded-xl border elara-hairline bg-white px-5 py-3.5 text-xs shadow-card sm:w-fit">
               <p className="font-ui font-medium text-elara-gold">
                 Active search window
               </p>
@@ -173,13 +173,13 @@ function RoomsPage() {
               ))}
             </div>
 
-            <div className="flex items-center gap-3 self-start lg:self-auto">
+            <div className="flex w-full flex-wrap items-center gap-3 self-start lg:w-auto lg:self-auto">
               <button
                 type="button"
                 aria-expanded={mobileFiltersOpen}
                 aria-controls="rooms-filter-panel"
                 onClick={() => setMobileFiltersOpen((open) => !open)}
-                className="inline-flex items-center gap-2 rounded-lg border border-elara-forest/25 bg-white px-4 py-2 font-ui text-xs font-medium text-elara-dark lg:hidden"
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-elara-forest/25 bg-white px-4 py-2 font-ui text-xs font-medium text-elara-dark lg:hidden"
               >
                 <SlidersHorizontalIcon className="h-3.5 w-3.5 text-elara-gold" aria-hidden="true" />
                 Filters {activeFilterCount > 0 && `(${activeFilterCount})`}
@@ -192,7 +192,7 @@ function RoomsPage() {
                 id="sort-rooms"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value)}
-                className="rounded-lg border border-elara-forest/20 bg-white px-3.5 py-2 font-ui text-xs font-medium text-elara-dark"
+                className="min-h-11 min-w-0 flex-1 rounded-lg border border-elara-forest/20 bg-white px-3.5 py-2 font-ui text-xs font-medium text-elara-dark sm:flex-none"
               >
                 <option value="featured">Sort: Featured</option>
                 <option value="price-asc">Price: Low to High</option>
@@ -207,7 +207,7 @@ function RoomsPage() {
             <aside
               id="rooms-filter-panel"
               aria-label="Room filters"
-              className={`lg:col-span-3 space-y-6 rounded-xl border elara-hairline bg-white p-6 shadow-card h-fit ${
+              className={`h-fit space-y-6 rounded-xl border elara-hairline bg-white p-4 shadow-card sm:p-6 lg:col-span-3 ${
                 mobileFiltersOpen ? 'block' : 'hidden lg:block'
               }`}
             >

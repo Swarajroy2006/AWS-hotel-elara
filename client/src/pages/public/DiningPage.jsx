@@ -61,11 +61,11 @@ function DiningPage() {
     : (dining.menuItems || []).filter((item) => item.category === selectedCategory);
 
   return (
-    <div className="pt-28 pb-20 sm:pt-32">
+    <div className="pt-24 pb-16 sm:pt-28 sm:pb-20">
       {/* Restaurant Introduction */}
-      <section className="border-b elara-hairline pb-14">
-        <div className="elara-container grid items-center gap-12 lg:grid-cols-12">
-          <div className="lg:col-span-6 space-y-6">
+      <section className="border-b elara-hairline pb-10 sm:pb-14">
+        <div className="elara-container grid items-center gap-8 lg:grid-cols-12 lg:gap-12">
+          <div className="space-y-6 lg:col-span-6">
             <SectionHeader
               eyebrow="Dining & Conservatory"
               title={dining.restaurantName}
@@ -77,18 +77,18 @@ function DiningPage() {
               </p>
               <p className="mt-1.5 font-medium text-elara-dark">{dining.cuisine}</p>
             </div>
-            <div className="flex flex-wrap gap-3">
-              <Button to={ROUTES.CONTACT} variant="primary" size="md">
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+              <Button to={ROUTES.CONTACT} variant="primary" size="md" className="w-full sm:w-auto">
                 Request table inquiry
               </Button>
-              <Button to={ROUTES.ROOMS} variant="outline" size="md">
+              <Button to={ROUTES.ROOMS} variant="outline" size="md" className="w-full sm:w-auto">
                 View suites
               </Button>
             </div>
           </div>
 
-          <div className="lg:col-span-6 grid grid-cols-12 gap-4">
-            <div className="col-span-7 overflow-hidden rounded-xl border elara-hairline aspect-[4/5] bg-elara-cream shadow-card">
+          <div className="grid grid-cols-1 gap-4 lg:col-span-6 sm:grid-cols-12">
+            <div className="overflow-hidden rounded-xl border elara-hairline aspect-[4/3] bg-elara-cream shadow-card sm:col-span-7 sm:aspect-[4/5]">
               {dining.heroImage ? (
                 <AssetImage
                   src={dining.heroImage}
@@ -104,8 +104,8 @@ function DiningPage() {
                 </p>
               )}
             </div>
-            <div className="col-span-5 flex flex-col gap-4">
-              <div className="overflow-hidden rounded-xl border elara-hairline aspect-square bg-elara-cream shadow-card">
+            <div className="grid grid-cols-2 gap-4 sm:col-span-5 sm:grid-cols-1">
+              <div className="overflow-hidden rounded-xl border elara-hairline aspect-[4/3] bg-elara-cream shadow-card sm:aspect-square">
                 {dining.secondaryImages?.[0] ? (
                   <AssetImage
                     src={dining.secondaryImages[0]}
@@ -119,7 +119,7 @@ function DiningPage() {
                   </p>
                 )}
               </div>
-              <div className="overflow-hidden rounded-xl border elara-hairline aspect-square bg-elara-cream shadow-card">
+              <div className="overflow-hidden rounded-xl border elara-hairline aspect-[4/3] bg-elara-cream shadow-card sm:aspect-square">
                 {dining.secondaryImages?.[1] ? (
                   <AssetImage
                     src={dining.secondaryImages[1]}
@@ -139,9 +139,9 @@ function DiningPage() {
       </section>
 
       {/* Opening Hours */}
-      <section className="bg-elara-dark text-elara-ivory py-12">
+      <section className="bg-elara-dark py-10 text-elara-ivory sm:py-12">
         <div className="elara-container">
-            <div className="flex items-center gap-2.5 mb-6">
+          <div className="mb-6 flex items-center gap-2.5">
             <ClockIcon className="h-4 w-4 text-elara-gold" aria-hidden="true" />
             <h2 className="font-ui text-sm font-medium text-elara-gold-light">
               Service hours
@@ -164,7 +164,7 @@ function DiningPage() {
       </section>
 
       {/* Menu Categories & Cards */}
-      <section className="pt-16">
+      <section className="pt-12 sm:pt-16">
         <div className="elara-container">
           <div className="flex flex-col justify-between gap-6 border-b elara-hairline pb-8 md:flex-row md:items-end">
             <div>
@@ -193,7 +193,7 @@ function DiningPage() {
             </div>
           </div>
 
-          <div className="mt-10 grid gap-6 md:grid-cols-2">
+          <div className="mt-8 grid gap-4 md:mt-10 md:grid-cols-2 md:gap-6">
             {visibleItems.length ? visibleItems.map((item) => (
               <article
                 key={item.id}

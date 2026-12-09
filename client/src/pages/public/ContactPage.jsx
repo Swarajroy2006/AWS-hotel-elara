@@ -107,8 +107,8 @@ function ContactPage() {
   };
 
   return (
-    <div className="pt-28 pb-20 sm:pt-32">
-      <section className="border-b elara-hairline pb-12">
+    <div className="pt-24 pb-16 sm:pt-28 sm:pb-20">
+      <section className="border-b elara-hairline pb-10 sm:pb-12">
         <div className="elara-container">
           <SectionHeader
             eyebrow="Concierge & Inquiries"
@@ -118,14 +118,14 @@ function ContactPage() {
         </div>
       </section>
 
-      <section className="pt-12">
-        <div className="elara-container grid gap-12 lg:grid-cols-12">
+      <section className="pt-10 sm:pt-12">
+        <div className="elara-container grid gap-8 lg:grid-cols-12 lg:gap-12">
           {/* Contact Form */}
           <div className="lg:col-span-7">
             <form
               onSubmit={handleSubmit}
               noValidate
-              className="rounded-xl border elara-hairline bg-white p-6 shadow-card sm:p-10 space-y-6"
+              className="space-y-5 rounded-xl border elara-hairline bg-white p-5 shadow-card sm:p-8 sm:space-y-6"
             >
               <div>
                 <h2 className="font-display text-2xl text-elara-dark">Send a message</h2>
@@ -288,8 +288,8 @@ function ContactPage() {
           </div>
 
           {/* Address, Direct Contacts & Location */}
-          <aside className="lg:col-span-5 space-y-6">
-            <div className="rounded-xl border elara-hairline bg-white p-6 shadow-card sm:p-8 space-y-5">
+          <aside className="space-y-6 lg:col-span-5">
+            <div className="space-y-5 rounded-xl border elara-hairline bg-white p-5 shadow-card sm:p-8">
               <h2 className="font-display text-2xl text-elara-dark">Property coordinates</h2>
               {settingsError && (
                 <p role="alert" className="text-xs text-red-800">{settingsError}</p>
@@ -297,34 +297,34 @@ function ContactPage() {
               <div className="space-y-4 text-sm text-elara-charcoal">
                 <div className="flex items-start gap-3">
                   <MapPinIcon className="mt-0.5 h-4 w-4 shrink-0 text-elara-gold" aria-hidden="true" />
-                  <div>
+                  <div className="min-w-0">
                     <p className="font-medium text-elara-dark">{propertyInfo.hotelName || HOTEL_INFO.name}</p>
                     <p className="text-elara-muted">{propertyInfo.address.street}</p>
-                    <p className="text-elara-muted">
+                    <p className="break-words text-elara-muted">
                       {propertyInfo.address.city}-{propertyInfo.address.postalCode},{' '}
                       {propertyInfo.address.region}
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex min-w-0 items-start gap-3">
                   <PhoneIcon className="h-4 w-4 shrink-0 text-elara-gold" aria-hidden="true" />
                   <a
                     href={`tel:${propertyInfo.contact.phone.replace(/[^\d+]/g, '')}`}
-                    className="transition-colors hover:text-elara-forest focus-visible:outline focus-visible:outline-2 focus-visible:outline-elara-gold"
+                    className="min-w-0 break-all transition-colors hover:text-elara-forest focus-visible:outline focus-visible:outline-2 focus-visible:outline-elara-gold"
                   >
                     {propertyInfo.contact.phone}
                   </a>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex min-w-0 items-start gap-3">
                   <EnvelopeIcon className="h-4 w-4 shrink-0 text-elara-gold" aria-hidden="true" />
                   <a
                     href={`mailto:${propertyInfo.contact.conciergeEmail}`}
-                    className="transition-colors hover:text-elara-forest focus-visible:outline focus-visible:outline-2 focus-visible:outline-elara-gold"
+                    className="min-w-0 break-all transition-colors hover:text-elara-forest focus-visible:outline focus-visible:outline-2 focus-visible:outline-elara-gold"
                   >
                     {propertyInfo.contact.conciergeEmail}
                   </a>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex items-start gap-3">
                   <ClockIcon className="h-4 w-4 shrink-0 text-elara-gold" aria-hidden="true" />
                   <span>
                     Check-in {propertyInfo.hours.checkIn} · Check-out {propertyInfo.hours.checkOut}
@@ -346,11 +346,11 @@ function ContactPage() {
                         href={item.href}
                         target={isExternal ? '_blank' : undefined}
                         rel={isExternal ? 'noopener noreferrer' : undefined}
-                        className="inline-flex items-center gap-2 rounded-full border border-elara-forest/15 bg-elara-ivory/75 px-3.5 py-2 text-sm text-elara-dark transition-colors hover:border-elara-gold hover:bg-white hover:text-elara-forest"
+                        className="inline-flex max-w-full flex-wrap items-center gap-2 rounded-full border border-elara-forest/15 bg-elara-ivory/75 px-3.5 py-2 text-sm text-elara-dark transition-colors hover:border-elara-gold hover:bg-white hover:text-elara-forest"
                       >
                         <SocialIcon className="h-4 w-4 shrink-0 text-elara-forest" aria-hidden="true" />
                         <span>{item.label}</span>
-                        <span className="text-xs text-elara-muted">{item.handle}</span>
+                        <span className="break-all text-xs text-elara-muted">{item.handle}</span>
                         {isExternal && (
                           <ArrowUpRightIcon className="h-3.5 w-3.5 text-elara-muted" aria-hidden="true" />
                         )}
@@ -362,7 +362,7 @@ function ContactPage() {
             </div>
 
             {/* Location & Directions */}
-            <div className="rounded-xl border elara-hairline bg-elara-cream/70 p-6 sm:p-8">
+            <div className="rounded-xl border elara-hairline bg-elara-cream/70 p-5 sm:p-8">
               <p className="font-ui text-xs font-medium text-elara-gold">
                 Location &amp; directions
               </p>

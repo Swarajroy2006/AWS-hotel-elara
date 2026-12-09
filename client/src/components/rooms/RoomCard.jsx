@@ -28,17 +28,17 @@ export function RoomCard({ room }) {
       </Link>
 
       <div className="flex flex-1 flex-col p-5 sm:p-6">
-        <div className="flex items-start justify-between gap-4">
-          <div>
+        <div className="flex items-start justify-between gap-2 sm:gap-4">
+          <div className="min-w-0 flex-1">
             <p className="font-ui text-xs font-medium text-elara-gold">{room.category}</p>
-            <h3 className="mt-1 font-display text-2xl font-normal leading-snug text-elara-dark">
+            <h3 className="mt-1 break-words font-display text-xl font-normal leading-snug text-elara-dark sm:text-2xl">
               <Link to={detailsUrl} className="transition-colors hover:text-elara-forest">
                 {room.name}
               </Link>
             </h3>
           </div>
           <div className="shrink-0 text-right">
-            <span className="font-display text-xl text-elara-forest">
+            <span className="font-display text-lg text-elara-forest sm:text-xl">
               {formatCurrency(room.pricePerNight)}
             </span>
             <span className="block font-ui text-xs text-elara-muted">per night</span>
