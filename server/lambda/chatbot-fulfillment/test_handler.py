@@ -160,5 +160,193 @@ class AvailabilityFollowupTests(unittest.TestCase):
         self.assertNotIn("elarynPendingCheckOut", attributes)
 
 
+
+def _slot(value: str) -> dict[str, Any]:
+    return {
+        "shape": "Scalar",
+        "value": {
+            "originalValue": value,
+            "interpretedValue": value,
+            "resolvedValues": [value],
+        },
+    }
+
+
+class Issue36DialogValidationTests(unittest.TestCase):
+    def setUp(self):
+        self.today = dt.date(2026, 12, 8)
+        self.today_patch = patch.object(HANDLER, "_hotel_today", return_value=self.today)
+        self.today_patch.start()
+        self.addCleanup(self.today_patch.stop)
+
+    def _dialog_event(self, intent_name, slots, attributes=None):
+        return {
+            "invocationSource": "DialogCodeHook",
+            "sessionState": {
+                "intent": {
+                    "name": intent_name,
+                    "state": "InProgress",
+                    "slots": slots,
+                },
+                "sessionAttributes": attributes or {},
+            },
+            "requestAttributes": {"elaraTurnId": "issue36-turn-001"},
+            "inputTranscript": "",
+        }
+
+    def test_checkin_past_is_rejected_immediately_and_reelicited(self):
+        response = HANDLER.handler(
+            self._dialog_event(
+                "RoomAvailabilityIntent",
+                {"CheckInDate": _slot("2026-12-08"), "CheckOutDate": None, "NumberOfGuests": None},
+            ),
+            None,
+        )
+        self.assertEqual(response["sessionState"]["dialogAction"], {
+            "type": "ElicitSlot",
+            "slotToElicit": "CheckInDate",
+        })
+        self.assertEqual(response["messages"][0]["content"], "Check-in must be a future date.")
+        self.assertIsNone(response["sessionState"]["intent"]["slots"]["CheckInDate"])
+
+    def test_checkout_equal_to_checkin_is_rejected_immediately(self):
+        response = HANDLER.handler(
+            self._dialog_event(
+                "RoomAvailabilityIntent",
+                {
+                    "CheckInDate": _slot("2026-12-09"),
+                    "CheckOutDate": _slot("2026-12-09"),
+                    "NumberOfGuests": None,
+                },
+            ),
+            None,
+        )
+        self.assertEqual(response["sessionState"]["dialogAction"]["slotToElicit"], "CheckOutDate")
+        self.assertEqual(response["messages"][0]["content"], "Check-out must be later than check-in.")
+        self.assertIsNone(response["sessionState"]["intent"]["slots"]["CheckOutDate"])
+
+    def test_checkout_before_checkin_is_rejected_immediately(self):
+        response = HANDLER.handler(
+            self._dialog_event(
+                "ReservationIntent",
+                {
+                    "CheckInDate": _slot("2026-12-10"),
+                    "CheckOutDate": _slot("2026-12-09"),
+                    "NumberOfGuests": None,
+                    "RoomCategory": None,
+                },
+            ),
+            None,
+        )
+        self.assertEqual(response["sessionState"]["dialogAction"]["slotToElicit"], "CheckOutDate")
+        self.assertEqual(response["messages"][0]["content"], "Check-out must be later than check-in.")
+
+    def test_stay_over_31_nights_is_rejected_immediately(self):
+        response = HANDLER.handler(
+            self._dialog_event(
+                "RoomAvailabilityIntent",
+                {
+                    "CheckInDate": _slot("2026-12-09"),
+                    "CheckOutDate": _slot("2027-01-10"),
+                    "NumberOfGuests": None,
+                },
+            ),
+            None,
+        )
+        self.assertEqual(response["sessionState"]["dialogAction"]["slotToElicit"], "CheckOutDate")
+        self.assertEqual(response["messages"][0]["content"], "Maximum stay duration is 31 nights.")
+
+    def test_guest_count_above_12_is_rejected_immediately(self):
+        response = HANDLER.handler(
+            self._dialog_event(
+                "RoomAvailabilityIntent",
+                {
+                    "CheckInDate": _slot("2026-12-09"),
+                    "CheckOutDate": _slot("2026-12-10"),
+                    "NumberOfGuests": _slot("13"),
+                },
+            ),
+            None,
+        )
+        self.assertEqual(response["sessionState"]["dialogAction"]["slotToElicit"], "NumberOfGuests")
+        self.assertEqual(response["messages"][0]["content"], "Please enter a guest count between 1 and 12.")
+
+    def test_exactly_31_nights_remains_allowed(self):
+        nights = HANDLER._get_nights("2026-12-09", "2027-01-09")
+        self.assertEqual(len(nights), 31)
+
+    def test_32_nights_is_rejected_by_final_fulfillment_validation(self):
+        with self.assertRaisesRegex(ValueError, "Maximum stay duration is 31 nights"):
+            HANDLER._get_nights("2026-12-09", "2027-01-10")
+
+    def test_fallback_intent_prompts_again_instead_of_ending_silently(self):
+        response = HANDLER.handler(
+            self._dialog_event("FallbackIntent", {}),
+            None,
+        )
+        self.assertEqual(response["sessionState"]["dialogAction"]["type"], "ElicitIntent")
+        self.assertIn("I didn't understand that request.", response["messages"][0]["content"])
+        self.assertIn("elarynResponse", response["sessionState"]["sessionAttributes"])
+
+    def test_fallback_inside_guest_elicitation_reprompts_the_same_slot(self):
+        saved_slots = {
+            "CheckInDate": _slot("2026-12-09"),
+            "CheckOutDate": _slot("2026-12-10"),
+            "NumberOfGuests": None,
+        }
+        attributes = {
+            "elarynActiveIntent": "RoomAvailabilityIntent",
+            "elarynActiveSlots": json.dumps(saved_slots),
+            "elarynActiveSlot": "NumberOfGuests",
+        }
+        event = self._dialog_event("FallbackIntent", {}, attributes)
+        event["inputTranscript"] = "13"
+        response = HANDLER.handler(event, None)
+        self.assertEqual(response["sessionState"]["dialogAction"]["slotToElicit"], "NumberOfGuests")
+        self.assertEqual(response["messages"][0]["content"], "Please enter a guest count between 1 and 12.")
+
+    def test_fallback_can_recover_a_valid_day_first_date(self):
+        saved_slots = {
+            "CheckInDate": None,
+            "CheckOutDate": None,
+            "NumberOfGuests": None,
+        }
+        attributes = {
+            "elarynActiveIntent": "RoomAvailabilityIntent",
+            "elarynActiveSlots": json.dumps(saved_slots),
+            "elarynActiveSlot": "CheckInDate",
+        }
+        event = self._dialog_event("FallbackIntent", {}, attributes)
+        event["inputTranscript"] = "09/12/2026"
+        response = HANDLER.handler(event, None)
+        self.assertEqual(response["sessionState"]["dialogAction"]["slotToElicit"], "CheckOutDate")
+        restored = json.loads(response["sessionState"]["sessionAttributes"]["elarynActiveSlots"])
+        self.assertEqual(
+            restored["CheckInDate"]["value"]["interpretedValue"],
+            "2026-12-09",
+        )
+
+    def test_changing_to_another_intent_clears_abandoned_booking_state(self):
+        attributes = {
+            "elarynActiveIntent": "RoomAvailabilityIntent",
+            "elarynActiveSlots": json.dumps({"CheckInDate": _slot("2026-12-09")}),
+            "elarynActiveSlot": "CheckOutDate",
+            "elarynPendingAvailability": "true",
+            "elarynPendingCheckIn": "2026-12-09",
+        }
+        response = HANDLER.handler(
+            self._dialog_event("HotelInformationIntent", {}, attributes),
+            None,
+        )
+        self.assertEqual(response["sessionState"]["dialogAction"]["type"], "Delegate")
+        updated = response["sessionState"]["sessionAttributes"]
+        self.assertNotIn("elarynActiveIntent", updated)
+        self.assertNotIn("elarynActiveSlots", updated)
+        self.assertNotIn("elarynActiveSlot", updated)
+        self.assertNotIn("elarynPendingAvailability", updated)
+        self.assertNotIn("elarynPendingCheckIn", updated)
+
+
+
 if __name__ == "__main__":
     unittest.main()
