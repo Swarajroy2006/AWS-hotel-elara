@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { renderWithProviders } from '../../test/test-utils.jsx';
 import FacilitiesPage from './FacilitiesPage.jsx';
 import DiningPage from './DiningPage.jsx';
 import HomePage from './HomePage.jsx';
 import ContactPage from './ContactPage.jsx';
+import AboutPage from './AboutPage.jsx';
 import * as hotelService from '../../services/api/hotelService.js';
 import * as roomsService from '../../services/api/roomsService.js';
 
@@ -25,6 +26,17 @@ vi.mock('../../services/api/roomsService.js', () => ({
 describe('Public editorial pages', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('shows the overlapping team portraits and a link to the detailed team section', () => {
+    renderWithProviders(<AboutPage />);
+
+    const teamPortraits = screen.getByRole('list', { name: 'Team 04 members' });
+    expect(within(teamPortraits).getAllByRole('img')).toHaveLength(6);
+    expect(screen.getByRole('link', { name: 'Meet the team' })).toHaveAttribute(
+      'href',
+      '#team-showcase'
+    );
   });
 
   it('renders API-returned facilities and does not fall back to fixtures on API error', async () => {
