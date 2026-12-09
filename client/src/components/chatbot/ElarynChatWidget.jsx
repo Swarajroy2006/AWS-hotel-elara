@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { CheckIcon, DotsThreeVerticalIcon, PaperPlaneTiltIcon, XIcon } from '@phosphor-icons/react';
 import { sendElarynMessage } from '../../services/chatbot/chatbotService.js';
+import elarynLogo from '../../assets/images/logo/Elaryn 2.0 Chatbot Logo.png';
+import elarynIcon from '../../assets/images/logo/Elaryn-logo.svg';
 
 const QUICK_PROMPTS = [
   'Show me rooms',
@@ -8,6 +11,18 @@ const QUICK_PROMPTS = [
   'What time is check-in?',
   'Tell me about your facilities',
 ];
+
+const CHAT_SIZES = [
+  { value: 'compact', label: 'Compact' },
+  { value: 'standard', label: 'Standard' },
+  { value: 'maximized', label: 'Maximized' },
+];
+
+const CHAT_SIZE_CLASSES = {
+  compact: 'h-[min(460px,calc(100dvh-112px))] w-[min(320px,calc(100vw-24px))]',
+  standard: 'h-[min(560px,calc(100dvh-112px))] w-[min(500px,calc(100vw-24px))]',
+  maximized: 'fixed inset-x-3 top-3 bottom-20 h-auto w-auto md:inset-x-[5vw] md:top-8 md:bottom-20',
+};
 
 function createSessionId() {
   if (typeof window === 'undefined') return 'server-session';
@@ -39,21 +54,21 @@ function MessageExtras({ message, onSuggestionClick }) {
       {Array.isArray(message.rooms) && message.rooms.length > 0 && (
         <div className="mt-3 space-y-2">
           {message.rooms.map((room) => (
-            <article key={room.roomId} className="rounded-lg border border-[#e6e0d4] bg-white p-3">
+            <article key={room.roomId} className="rounded-lg border elara-hairline bg-white p-3">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="font-medium text-[#18382e]">{room.name}</p>
-                  <p className="mt-0.5 text-xs text-[#686b64]">
+                  <p className="font-medium text-elara-forest">{room.name}</p>
+                  <p className="mt-0.5 text-xs text-elara-muted">
                     {room.category} · {room.bedType || 'Bed preference flexible'} · up to {room.maxOccupancy} guests
                   </p>
                 </div>
-                <span className="whitespace-nowrap text-right text-sm font-semibold text-[#9a7840]">
+                <span className="whitespace-nowrap text-right text-sm font-semibold text-elara-gold">
                   {room.priceLabel}
                 </span>
               </div>
               <Link
                 to={`/rooms/${encodeURIComponent(room.roomId)}`}
-                className="mt-2 inline-flex text-xs font-semibold text-[#18382e] underline underline-offset-4"
+                className="mt-2 inline-flex text-xs font-semibold text-elara-forest underline underline-offset-4"
               >
                 View room
               </Link>
@@ -65,15 +80,15 @@ function MessageExtras({ message, onSuggestionClick }) {
       {Array.isArray(message.bookings) && message.bookings.length > 0 && (
         <div className="mt-3 space-y-2">
           {message.bookings.map((booking) => (
-            <article key={booking.bookingId} className="rounded-lg border border-[#e6e0d4] bg-white p-3 text-xs">
-              <p className="font-semibold text-[#18382e]">{booking.bookingId}</p>
-              <p className="mt-1 text-[#686b64]">
+            <article key={booking.bookingId} className="rounded-lg border elara-hairline bg-white p-3 text-xs">
+              <p className="font-semibold text-elara-forest">{booking.bookingId}</p>
+              <p className="mt-1 text-elara-muted">
                 {booking.checkIn} to {booking.checkOut} · {booking.status}
               </p>
-              <p className="mt-1 font-medium text-[#9a7840]">{booking.total}</p>
+              <p className="mt-1 font-medium text-elara-gold">{booking.total}</p>
             </article>
           ))}
-          <Link to="/account" className="inline-flex text-xs font-semibold text-[#18382e] underline underline-offset-4">
+          <Link to="/account" className="inline-flex text-xs font-semibold text-elara-forest underline underline-offset-4">
             Open Guest Account
           </Link>
         </div>
@@ -82,7 +97,7 @@ function MessageExtras({ message, onSuggestionClick }) {
       {message.requiresLogin && (
         <Link
           to="/login"
-          className="mt-3 inline-flex rounded-md bg-[#18382e] px-3 py-2 text-xs font-semibold text-white"
+          className="mt-3 inline-flex rounded-md bg-elara-forest px-3 py-2 text-xs font-semibold text-white"
         >
           Sign in to continue
         </Link>
@@ -95,7 +110,7 @@ function MessageExtras({ message, onSuggestionClick }) {
               key={suggestion}
               type="button"
               onClick={() => onSuggestionClick(suggestion)}
-              className="rounded-full border border-[#d8cfbf] px-2.5 py-1 text-[11px] text-[#365347] transition hover:bg-[#eee9df] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9a7840]"
+              className="rounded-full border border-elara-gold/40 px-2.5 py-1 text-[11px] text-elara-forest transition hover:bg-elara-cream focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-elara-gold"
             >
               {suggestion}
             </button>
@@ -110,22 +125,32 @@ function MessageBubble({ item, onSuggestionClick }) {
   const isUser = item.role === 'user';
   return (
     <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
-      <div
-        className={`max-w-[90%] rounded-2xl px-3.5 py-3 text-sm leading-relaxed ${
-          isUser
-            ? 'rounded-br-md bg-[#18382e] text-white'
-            : 'rounded-bl-md border border-[#e8e1d6] bg-[#faf8f3] text-[#30352f]'
-        }`}
-      >
-        <p className="whitespace-pre-line">{item.text}</p>
-        {!isUser && <MessageExtras message={item} onSuggestionClick={onSuggestionClick} />}
-      </div>
+      {isUser ? (
+        <div className="max-w-[90%] rounded-2xl rounded-br-md bg-elara-forest px-3.5 py-3 text-sm leading-relaxed text-white">
+          <p className="whitespace-pre-line">{item.text}</p>
+        </div>
+      ) : (
+        <div className="flex max-w-[96%] items-start gap-2">
+          <img
+            src={elarynIcon}
+            alt=""
+            aria-hidden="true"
+            className="mt-1 h-7 w-7 shrink-0 rounded-full border elara-hairline bg-white object-contain p-0.5"
+          />
+          <div className="min-w-0 rounded-2xl rounded-bl-md border elara-hairline bg-white px-3.5 py-3 text-sm leading-relaxed text-elara-charcoal">
+            <p className="whitespace-pre-line">{item.text}</p>
+            <MessageExtras message={item} onSuggestionClick={onSuggestionClick} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
 export default function ElarynChatWidget() {
   const [open, setOpen] = useState(false);
+  const [size, setSize] = useState('compact');
+  const [sizeMenuOpen, setSizeMenuOpen] = useState(false);
   const [sessionId] = useState(initialSessionId);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -134,7 +159,7 @@ export default function ElarynChatWidget() {
     {
       id: 'welcome',
       role: 'assistant',
-      text: 'Welcome to Hotel Elara. I’m Elaryn, your virtual concierge. I can help you explore rooms, check dates, and find hotel information.',
+      text: 'Welcome to Hotel Elara. I’m Elaryn 2.0, your virtual concierge. I can help you explore rooms, check dates, and find hotel information.',
       suggestions: QUICK_PROMPTS,
     },
   ]);
@@ -193,32 +218,86 @@ export default function ElarynChatWidget() {
   }
 
   return (
-    <div className="fixed bottom-4 right-4 z-[80] flex flex-col items-end sm:bottom-6 sm:right-6">
+    <div className="fixed bottom-3 right-3 z-[80] flex flex-col items-end">
       {open && (
         <section
           id="elaryn-chat-panel"
-          aria-label="Elaryn virtual concierge"
-          className="mb-3 flex h-[min(620px,calc(100dvh-112px))] w-[min(390px,calc(100vw-32px))] flex-col overflow-hidden rounded-2xl border border-[#d9d2c5] bg-white shadow-[0_18px_60px_rgba(11,34,26,0.24)]"
+          aria-label="Elaryn 2.0 virtual concierge"
+          className={`mb-2 flex flex-col overflow-hidden rounded-2xl border elara-hairline bg-elara-ivory shadow-float ${
+            size === 'maximized' ? CHAT_SIZE_CLASSES[size] : `relative ${CHAT_SIZE_CLASSES[size]}`
+          }`}
         >
-          <header className="flex items-center justify-between bg-[#18382e] px-4 py-3.5 text-white">
+          <header className="relative z-20 flex items-center justify-between gap-3 bg-elara-forest px-4 py-3 text-elara-ivory">
             <div>
-              <p className="font-serif text-lg">Elaryn</p>
-              <p className="text-[11px] tracking-wide text-[#d9d0bd]">HOTEL ELARA VIRTUAL CONCIERGE</p>
+              <img src={elarynLogo} alt="Elaryn 2.0" className="h-10 w-36 object-contain object-left" />
+              {size !== 'compact' && (
+                <p className="text-[10px] tracking-wide text-elara-ivory/75">
+                  HOTEL ELARA VIRTUAL CONCIERGE
+                </p>
+              )}
             </div>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              aria-label="Close Elaryn chat"
-              className="rounded-full px-3 py-2 text-lg text-white/90 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-            >
-              ×
-            </button>
+            <div className="relative flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setSizeMenuOpen((current) => !current)}
+                aria-expanded={sizeMenuOpen}
+                aria-controls="elaryn-chat-size-menu"
+                aria-label="Chat size options"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full text-elara-ivory transition hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-elara-gold"
+              >
+                <DotsThreeVerticalIcon className="h-5 w-5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  setSizeMenuOpen(false);
+                }}
+                aria-label="Close Elaryn 2.0 chat"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full text-elara-ivory transition hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-elara-gold"
+              >
+                <XIcon className="h-5 w-5" aria-hidden="true" />
+              </button>
+              {sizeMenuOpen && (
+                <div
+                  id="elaryn-chat-size-menu"
+                  role="group"
+                  aria-label="Chat size"
+                  className="absolute right-12 top-12 z-30 w-40 rounded-xl border elara-hairline bg-white p-2 text-elara-charcoal shadow-float"
+                >
+                  <p className="px-2 py-1 font-ui text-[10px] font-medium tracking-wide text-elara-muted">
+                    CHAT SIZE
+                  </p>
+                  {CHAT_SIZES.map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      onClick={() => {
+                        setSize(option.value);
+                        setSizeMenuOpen(false);
+                      }}
+                      aria-pressed={size === option.value}
+                      className={`flex w-full items-center justify-between rounded-lg px-2 py-2 text-left text-xs transition ${
+                        size === option.value
+                          ? 'bg-elara-cream/70 font-medium text-elara-forest'
+                          : 'text-elara-charcoal hover:bg-elara-cream/50'
+                      }`}
+                    >
+                      {option.label}
+                      {size === option.value && (
+                        <CheckIcon className="h-4 w-4 text-elara-gold" aria-hidden="true" />
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </header>
 
-          <div ref={listRef} role="log" aria-live="polite" aria-relevant="additions" className="flex-1 space-y-3 overflow-y-auto bg-[#f6f3ec] p-3.5">
+          <div ref={listRef} role="log" aria-live="polite" aria-relevant="additions" className="flex-1 space-y-4 overflow-y-auto bg-elara-ivory p-4">
             {messages.map((item) => <MessageBubble key={item.id} item={item} onSuggestionClick={sendMessage} />)}
             {sending && (
-              <p className="text-xs text-[#77796f]" role="status">Elaryn is typing…</p>
+              <p className="pl-9 text-xs text-[#77796f]" role="status">Elaryn 2.0 is typing…</p>
             )}
           </div>
 
@@ -228,8 +307,8 @@ export default function ElarynChatWidget() {
             </p>
           )}
 
-          <form onSubmit={handleSubmit} className="flex items-center gap-2 border-t border-[#e8e1d6] bg-white p-3">
-            <label className="sr-only" htmlFor="elaryn-chat-input">Message Elaryn</label>
+          <form onSubmit={handleSubmit} className="flex items-center gap-2 border-t elara-hairline bg-white px-3 py-2">
+            <label className="sr-only" htmlFor="elaryn-chat-input">Message Elaryn 2.0</label>
             <input
               ref={inputRef}
               id="elaryn-chat-input"
@@ -237,34 +316,46 @@ export default function ElarynChatWidget() {
               onChange={(event) => setDraft(event.target.value)}
               maxLength={1024}
               placeholder="Ask about rooms or your stay…"
-              className="min-w-0 flex-1 rounded-full border border-[#ded7ca] px-4 py-3 text-sm outline-none transition focus:border-[#9a7840] focus:ring-2 focus:ring-[#9a7840]/20"
+              className="min-w-0 flex-1 rounded-lg border border-elara-forest/15 bg-elara-ivory px-3 py-3 text-sm text-elara-charcoal outline-none placeholder:text-elara-muted focus:border-elara-gold focus:ring-2 focus:ring-elara-gold/20"
               disabled={sending}
             />
             <button
               type="submit"
               disabled={sending || !draft.trim()}
-              className="rounded-full bg-[#18382e] px-4 py-3 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+              aria-label="Send message"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-elara-forest text-white transition hover:bg-elara-dark disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Send
+              <PaperPlaneTiltIcon className="h-5 w-5" weight="fill" aria-hidden="true" />
             </button>
           </form>
-          <div className="flex items-center justify-between border-t border-[#f0ece5] px-4 py-2 text-[10px] text-[#74766f]">
-            <span>Secure hotel chat</span>
-            <Link to="/contact" className="underline underline-offset-2">Contact concierge</Link>
+          <div className="flex items-center justify-center gap-3 border-t elara-hairline bg-elara-cream/50 px-4 py-1.5 text-[10px] text-elara-muted">
+            <span>Powered by Hotel Elara</span>
+            <Link to="/contact" className="text-elara-forest underline underline-offset-2">Contact concierge</Link>
           </div>
         </section>
       )}
 
       <button
         type="button"
-        onClick={() => setOpen((current) => !current)}
+        onClick={() => {
+          setOpen((current) => !current);
+          setSizeMenuOpen(false);
+        }}
         aria-expanded={open}
         aria-controls="elaryn-chat-panel"
-        aria-label={open ? 'Close chat with Elaryn' : 'Chat with Elaryn'}
-        className="flex h-14 items-center gap-3 rounded-full bg-[#18382e] px-5 text-sm font-semibold text-white shadow-[0_10px_28px_rgba(11,34,26,0.25)] transition hover:-translate-y-0.5 hover:bg-[#102a22] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#9a7840]"
+        aria-label={open ? 'Close chat with Elaryn 2.0' : 'Chat with Elaryn 2.0'}
+        className="flex h-12 w-12 items-center justify-center rounded-xl bg-elara-forest shadow-float transition hover:-translate-y-0.5 hover:bg-elara-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-elara-gold"
       >
-        <span aria-hidden="true" className="text-xl">✦</span>
-        <span>{open ? 'Close concierge' : 'Chat with Elaryn'}</span>
+        {open ? (
+          <XIcon className="h-6 w-6 text-elara-ivory" aria-hidden="true" />
+        ) : (
+          <img
+            src={elarynIcon}
+            alt=""
+            aria-hidden="true"
+            className="h-10 w-10 object-contain"
+          />
+        )}
       </button>
     </div>
   );
