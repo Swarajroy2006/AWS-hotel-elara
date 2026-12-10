@@ -43,6 +43,12 @@ const otpLimiter = createRateLimiter({
   standardHeaders: "draft-8",
   legacyHeaders: false,
 });
+const loginOtpSendLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+});
 const profilePhotoLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   limit: 8,
@@ -278,7 +284,7 @@ router.post(
 
 router.post(
   "/login/send-otp",
-  otpLimiter,
+  loginOtpSendLimiter,
   asyncHandler(async (request, response) => {
     const result = await authService(request).sendLoginOtp(
       authRepository(request),
