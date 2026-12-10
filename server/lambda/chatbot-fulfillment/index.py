@@ -385,6 +385,7 @@ def _availability_followup(
             return {
                 "intent": "RoomAvailabilityIntent",
                 "message": "Please enter your check-in date using DD/MM/YYYY or YYYY-MM-DD, for example 09/12/2026.",
+                "dateSlot": "CheckInDate",
             }, False
         if dt.date.fromisoformat(parsed_date) <= today:
             return {
@@ -393,11 +394,13 @@ def _availability_followup(
                     f"Check-in must be a future date. Today at Hotel Elara is {today.isoformat()}. "
                     "Please enter a future date using DD/MM/YYYY or YYYY-MM-DD."
                 ),
+                "dateSlot": "CheckInDate",
             }, False
         attributes["elarynPendingCheckIn"] = parsed_date
         return {
             "intent": "RoomAvailabilityIntent",
             "message": f"Your check-in date is {parsed_date}. What is your check-out date?",
+            "dateSlot": "CheckOutDate",
         }, False
 
     if not check_out:
@@ -405,11 +408,13 @@ def _availability_followup(
             return {
                 "intent": "RoomAvailabilityIntent",
                 "message": "Please enter your check-out date using DD/MM/YYYY or YYYY-MM-DD.",
+                "dateSlot": "CheckOutDate",
             }, False
         if dt.date.fromisoformat(parsed_date) <= dt.date.fromisoformat(check_in):
             return {
                 "intent": "RoomAvailabilityIntent",
                 "message": f"Check-out must be after check-in ({check_in}). Please enter a later date.",
+                "dateSlot": "CheckOutDate",
             }, False
         attributes["elarynPendingCheckOut"] = parsed_date
         return {
@@ -564,6 +569,11 @@ def _dialog_response(
     slots: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     payload = {"message": message, "intent": intent_name, "turnId": turn_id}
+    if dialog_action.get("type") == "ElicitSlot" and dialog_action.get("slotToElicit") in {
+        "CheckInDate",
+        "CheckOutDate",
+    }:
+        payload["dateSlot"] = dialog_action["slotToElicit"]
     attributes["elarynResponse"] = json.dumps(
         payload,
         ensure_ascii=False,
@@ -697,9 +707,13 @@ def _handle_dialog_code_hook(
                 payload_intent,
                 turn_id,
             )
-            if payload.get("rooms") is not None:
+            if payload.get("rooms") is not None or payload.get("dateSlot") is not None:
                 parsed = json.loads(attributes["elarynResponse"])
-                parsed.update({key: payload[key] for key in ("rooms", "checkIn", "checkOut") if key in payload})
+                parsed.update({
+                    key: payload[key]
+                    for key in ("rooms", "checkIn", "checkOut", "dateSlot")
+                    if key in payload
+                })
                 attributes["elarynResponse"] = json.dumps(parsed, ensure_ascii=False, separators=(",", ":"), default=_json_default)
                 response["sessionState"]["sessionAttributes"] = attributes
             return response

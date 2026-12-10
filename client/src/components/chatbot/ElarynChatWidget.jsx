@@ -56,9 +56,35 @@ function initialSessionId() {
   }
 }
 
-function MessageExtras({ message, onSuggestionClick }) {
+function hotelToday() {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const dateParts = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return `${dateParts.year}-${dateParts.month}-${dateParts.day}`;
+}
+
+function nextCalendarDate(date) {
+  const [year, month, day] = date.split('-').map(Number);
+  const next = new Date(Date.UTC(year, month - 1, day + 1));
+  return next.toISOString().slice(0, 10);
+}
+
+function MessageExtras({ message, onSuggestionClick, onDateSubmit, minDate }) {
   return (
     <>
+      {message.dateSlot && (
+        <DatePrompt
+          key={message.id}
+          dateSlot={message.dateSlot}
+          minDate={minDate}
+          onSubmit={(date) => onDateSubmit(date, message.id)}
+        />
+      )}
+
       {Array.isArray(message.rooms) && message.rooms.length > 0 && (
         <div className="mt-3 space-y-2">
           {message.rooms.map((room) => (
@@ -129,7 +155,43 @@ function MessageExtras({ message, onSuggestionClick }) {
   );
 }
 
-function MessageBubble({ item, onSuggestionClick }) {
+function DatePrompt({ dateSlot, minDate, onSubmit }) {
+  const [date, setDate] = useState('');
+  const label = dateSlot === 'CheckInDate' ? 'check-in' : 'check-out';
+
+  function handleSubmit(event) {
+    event.preventDefault();
+    if (date) onSubmit(date);
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="mt-3 rounded-xl border border-elara-gold/35 bg-elara-cream/55 p-3">
+      <label className="block text-xs font-medium text-elara-forest" htmlFor={`elaryn-${dateSlot}`}>
+        Choose your {label} date
+      </label>
+      <div className="mt-2 flex items-center gap-2">
+        <input
+          id={`elaryn-${dateSlot}`}
+          type="date"
+          value={date}
+          min={minDate}
+          onChange={(event) => setDate(event.target.value)}
+          required
+          className="min-w-0 flex-1 rounded-lg border border-elara-forest/20 bg-white px-2 py-2 text-sm text-elara-charcoal focus:border-elara-gold focus:outline-none focus:ring-2 focus:ring-elara-gold/20"
+        />
+        <button
+          type="submit"
+          disabled={!date}
+          className="shrink-0 rounded-lg bg-elara-forest px-3 py-2 text-xs font-medium text-white transition hover:bg-elara-dark disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-elara-gold"
+        >
+          Send date
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function MessageBubble({ item, onSuggestionClick, onDateSubmit, minDate }) {
   const isUser = item.role === 'user';
   return (
     <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
@@ -147,7 +209,12 @@ function MessageBubble({ item, onSuggestionClick }) {
           />
           <div className="min-w-0 rounded-2xl rounded-bl-md border elara-hairline bg-white px-3.5 py-3 text-sm leading-relaxed text-elara-charcoal">
             <p className="whitespace-pre-line">{item.text}</p>
-            <MessageExtras message={item} onSuggestionClick={onSuggestionClick} />
+            <MessageExtras
+              message={item}
+              onSuggestionClick={onSuggestionClick}
+              onDateSubmit={onDateSubmit}
+              minDate={minDate}
+            />
           </div>
         </div>
       )}
@@ -163,6 +230,7 @@ export default function ElarynChatWidget() {
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+  const [selectedCheckInDate, setSelectedCheckInDate] = useState('');
   const [messages, setMessages] = useState([
     {
       id: 'welcome',
@@ -184,7 +252,7 @@ export default function ElarynChatWidget() {
     if (open) inputRef.current?.focus();
   }, [open]);
 
-  async function sendMessage(rawMessage) {
+  async function sendMessage(rawMessage, datePromptId) {
     const message = rawMessage.trim();
     if (!message || sending) return;
 
@@ -198,6 +266,19 @@ export default function ElarynChatWidget() {
 
     try {
       const result = await sendElarynMessage({ sessionId, message });
+      const datePrompt = datePromptId
+        ? messages.find((item) => item.id === datePromptId)
+        : [...messages].reverse().find((item) => item.dateSlot);
+      if (datePrompt) {
+        if (datePrompt.dateSlot === 'CheckInDate') {
+          setSelectedCheckInDate(datePromptId ? message : '');
+        } else if (datePrompt.dateSlot === 'CheckOutDate') {
+          setSelectedCheckInDate('');
+        }
+        setMessages((current) => current.map((item) => (
+          item.id === datePrompt.id ? { ...item, dateSlot: undefined } : item
+        )));
+      }
       setMessages((current) => [
         ...current,
         {
@@ -210,8 +291,10 @@ export default function ElarynChatWidget() {
           suggestions: result.suggestions,
           requiresLogin: result.requiresLogin,
           intent: result.intent,
+          dateSlot: result.dateSlot,
         },
       ]);
+      if (result.dateSlot === 'CheckInDate') setSelectedCheckInDate('');
     } catch (requestError) {
       const text = requestError.response?.data?.error?.message
         || 'The virtual assistant is temporarily unavailable. Please try again or contact the hotel directly.';
@@ -229,6 +312,9 @@ export default function ElarynChatWidget() {
   const panelPositionClass = size === 'maximized'
     ? CHAT_SIZE_CLASSES.maximized
     : `absolute bottom-[calc(100%+0.5rem)] right-0 ${CHAT_SIZE_CLASSES[size]}`;
+  const checkOutMinDate = selectedCheckInDate
+    ? nextCalendarDate(selectedCheckInDate)
+    : nextCalendarDate(hotelToday());
 
   return (
     <div className="fixed bottom-3 right-3 z-[80] flex flex-col items-end">
@@ -313,7 +399,15 @@ export default function ElarynChatWidget() {
           </header>
 
           <div ref={listRef} role="log" aria-live="polite" aria-relevant="additions" className="flex-1 space-y-4 overflow-y-auto bg-elara-ivory p-4">
-            {messages.map((item) => <MessageBubble key={item.id} item={item} onSuggestionClick={sendMessage} />)}
+            {messages.map((item) => (
+              <MessageBubble
+                key={item.id}
+                item={item}
+                onSuggestionClick={sendMessage}
+                onDateSubmit={(date, promptId) => sendMessage(date, promptId)}
+                minDate={item.dateSlot === 'CheckOutDate' ? checkOutMinDate : nextCalendarDate(hotelToday())}
+              />
+            ))}
             {sending && (
               <p className="pl-9 text-xs text-[#77796f]" role="status">Elaryn 2.0 is typing…</p>
             )}

@@ -109,6 +109,7 @@ class AvailabilityFollowupTests(unittest.TestCase):
         )
         self.assertFalse(complete)
         self.assertIn("check-out", first["message"].casefold())
+        self.assertEqual(first["dateSlot"], "CheckOutDate")
         self.assertEqual(attributes["elarynPendingCheckIn"], "2026-12-09")
 
         second, complete = HANDLER._availability_followup(
@@ -116,6 +117,7 @@ class AvailabilityFollowupTests(unittest.TestCase):
         )
         self.assertFalse(complete)
         self.assertIn("guests", second["message"].casefold())
+        self.assertNotIn("dateSlot", second)
         self.assertEqual(attributes["elarynPendingCheckOut"], "2026-12-10")
 
         with patch.object(
@@ -158,6 +160,7 @@ class AvailabilityFollowupTests(unittest.TestCase):
         )
         self.assertFalse(complete)
         self.assertIn("must be after check-in", result["message"].casefold())
+        self.assertEqual(result["dateSlot"], "CheckOutDate")
         self.assertNotIn("elarynPendingCheckOut", attributes)
 
 
@@ -288,6 +291,18 @@ class Issue36DialogValidationTests(unittest.TestCase):
         self.assertEqual(response["sessionState"]["dialogAction"]["type"], "ElicitIntent")
         self.assertIn("I didn't understand that request.", response["messages"][0]["content"])
         self.assertIn("elarynResponse", response["sessionState"]["sessionAttributes"])
+
+    def test_pending_availability_fallback_returns_checkin_date_picker_metadata(self):
+        response = HANDLER.handler(
+            self._dialog_event(
+                "FallbackIntent",
+                {},
+                {"elarynPendingAvailability": "true"},
+            ),
+            None,
+        )
+        payload = json.loads(response["sessionState"]["sessionAttributes"]["elarynResponse"])
+        self.assertEqual(payload["dateSlot"], "CheckInDate")
 
     def test_fallback_inside_guest_elicitation_reprompts_the_same_slot(self):
         saved_slots = {

@@ -61,6 +61,11 @@ router.post(
       authenticated: isAuthenticated,
     };
 
+    const slotToElicit = lexResponse.sessionState?.dialogAction?.slotToElicit;
+    const dateSlot = payload?.dateSlot
+      || (slotToElicit === 'CheckInDate' || slotToElicit === 'CheckOutDate' ? slotToElicit : undefined);
+    if (dateSlot === 'CheckInDate' || dateSlot === 'CheckOutDate') result.dateSlot = dateSlot;
+
     for (const key of ['rooms', 'facilities', 'suggestions', 'requiresLogin', 'bookingAction']) {
       if (payload && payload[key] !== undefined) result[key] = payload[key];
     }
