@@ -2,6 +2,7 @@ import nodemailer from 'nodemailer';
 import { environment } from '../config/environment.js';
 import { AppError } from '../utils/app-error.js';
 import { formatCurrency } from '../utils/currency.js';
+import { formatDateDDMMYYYY, formatDateTextDDMMYYYY } from '../utils/dates.js';
 import { logger } from '../utils/logger.js';
 import { metricsRegistry } from '../observability/metrics.js';
 import { recordProviderOutcome } from '../observability/health.js';
@@ -476,8 +477,8 @@ export async function sendBookingConfirmation({ to, firstName, booking }) {
     ...(booking.invoiceId ? [['Invoice ID', booking.invoiceId]] : []),
     ...(razorpayTxnId ? [['Razorpay transaction ID', razorpayTxnId]] : []),
     ['Room(s)', roomSummary],
-    ['Check-in', booking.checkIn],
-    ['Check-out', booking.checkOut],
+    ['Check-in', formatDateDDMMYYYY(booking.checkIn)],
+    ['Check-out', formatDateDDMMYYYY(booking.checkOut)],
     ['Guests', booking.guestCount],
     ...(booking.pricing?.discountAmount
       ? [['Promo discount', `-${formatCurrency(booking.pricing.discountAmount, currency)}`]]
@@ -490,7 +491,7 @@ export async function sendBookingConfirmation({ to, firstName, booking }) {
       : []),
     ['Total', formatCurrency(totalAmount, currency)],
     ...(booking.cancellationPolicy?.summary
-      ? [['Cancellation policy', booking.cancellationPolicy.summary]]
+      ? [['Cancellation policy', formatDateTextDDMMYYYY(booking.cancellationPolicy.summary)]]
       : []),
   ];
   const template = wrapTemplate({
@@ -513,8 +514,8 @@ export async function sendBookingModification({ to, firstName, booking }) {
     bodyRows: [
       ['Booking reference', booking.bookingId],
       ['Room(s)', roomSummary],
-      ['Check-in', booking.checkIn],
-      ['Check-out', booking.checkOut],
+      ['Check-in', formatDateDDMMYYYY(booking.checkIn)],
+      ['Check-out', formatDateDDMMYYYY(booking.checkOut)],
       ['Guests', booking.guestCount],
       ['Updated total', formatCurrency(totalAmount, currency)],
     ],
@@ -531,11 +532,11 @@ export async function sendBookingReminder({ to, firstName, booking }) {
     bodyRows: [
       ['Booking reference', booking.bookingId],
       ['Room(s)', roomSummary],
-      ['Check-in', `${booking.checkIn} (from 14:00)`],
-      ['Check-out', `${booking.checkOut} (by 11:00)`],
+      ['Check-in', `${formatDateDDMMYYYY(booking.checkIn)} (from 14:00)`],
+      ['Check-out', `${formatDateDDMMYYYY(booking.checkOut)} (by 11:00)`],
       ['Guests', booking.guestCount],
       ...(booking.cancellationPolicy?.summary
-        ? [['Cancellation policy', booking.cancellationPolicy.summary]]
+        ? [['Cancellation policy', formatDateTextDDMMYYYY(booking.cancellationPolicy.summary)]]
         : []),
     ],
   });
@@ -552,8 +553,8 @@ export async function sendBookingCancellation({ to, firstName, booking }) {
     bodyRows: [
       ['Booking reference', booking.bookingId],
       ['Room(s)', roomSummary],
-      ['Check-in', booking.checkIn],
-      ['Check-out', booking.checkOut],
+      ['Check-in', formatDateDDMMYYYY(booking.checkIn)],
+      ['Check-out', formatDateDDMMYYYY(booking.checkOut)],
       ...(booking.cancellation?.penaltyAmount > 0
         ? [['Cancellation fee', formatCurrency(booking.cancellation.penaltyAmount, currency)]]
         : []),
@@ -568,7 +569,7 @@ export async function sendBookingStatusUpdate({ to, firstName, booking, status }
     subject: `Booking update - ${roomSummary}`,
     title: 'Booking status updated',
     intro: `Dear ${firstName || 'Guest'}, your booking status is now ${status}.`,
-    bodyRows: [['Room(s)', roomSummary], ['Check-in', booking.checkIn], ['Check-out', booking.checkOut], ['Status', status]],
+    bodyRows: [['Room(s)', roomSummary], ['Check-in', formatDateDDMMYYYY(booking.checkIn)], ['Check-out', formatDateDDMMYYYY(booking.checkOut)], ['Status', status]],
   });
   return sendEmail({ to, subject: template.subject, text: template.text, html: template.html });
 }

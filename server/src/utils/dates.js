@@ -2,6 +2,30 @@ import { AppError } from './app-error.js';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+
+/** Formats an ISO calendar date for Hotel Elara's DD/MM/YYYY guest-facing convention. */
+export function formatDateDDMMYYYY(value) {
+  if (typeof value !== 'string') return value;
+  const match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(value);
+  if (!match) return value;
+  const [, year, month, day] = match;
+  const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+  if (
+    date.getUTCFullYear() !== Number(year)
+    || date.getUTCMonth() !== Number(month) - 1
+    || date.getUTCDate() !== Number(day)
+  ) return value;
+  return `${day}/${month}/${year}`;
+}
+
+/** Converts ISO calendar dates embedded in policy text to DD/MM/YYYY. */
+export function formatDateTextDDMMYYYY(value) {
+  if (typeof value !== 'string') return value;
+  return value.replace(/\\b(\\d{4})-(\\d{2})-(\\d{2})\\b/g, (_, year, month, day) => (
+    formatDateDDMMYYYY(`${year}-${month}-${day}`)
+  ));
+}
+
 export function getNights(checkIn, checkOut) {
   if (
     typeof checkIn !== 'string' ||

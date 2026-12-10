@@ -36,10 +36,10 @@ describe('BookingSearchBar accessibility and availability flow', () => {
     expect(checkOut).toHaveAttribute('name', 'checkOut');
 
     await user.clear(checkOut);
-    await user.type(checkOut, '2020-01-01');
+    await user.type(checkOut, '01/01/2020');
     await user.click(screen.getByRole('button', { name: /search rooms/i }));
 
-    expect(screen.getByText(/check-out must be at least one night after check-in/i)).toBeInTheDocument();
+    expect(screen.getByText(/date must be on or after the minimum allowed date/i)).toBeInTheDocument();
     expect(checkOut).toHaveAttribute('aria-invalid', 'true');
     expect(checkOut).toHaveFocus();
   });

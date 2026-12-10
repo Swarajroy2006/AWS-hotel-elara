@@ -31,8 +31,8 @@ describe('ElarynChatWidget date picker', () => {
     await user.click(screen.getByRole('button', { name: 'Check room availability' }));
 
     const checkInInput = await screen.findByLabelText('Choose your check-in date');
-    expect(checkInInput).toHaveAttribute('type', 'date');
-    fireEvent.change(checkInInput, { target: { value: '2099-01-10' } });
+    expect(checkInInput).toHaveAttribute('type', 'text');
+    fireEvent.change(checkInInput, { target: { value: '10/01/2099' } });
     await user.click(screen.getByRole('button', { name: 'Send date' }));
 
     await waitFor(() => {
@@ -42,6 +42,56 @@ describe('ElarynChatWidget date picker', () => {
       });
     });
 
-    expect(await screen.findByLabelText('Choose your check-out date')).toHaveAttribute('min', '2099-01-11');
+    expect(screen.getByTestId('elaryn-CheckOutDate-calendar')).toHaveAttribute('min', '2099-01-11');
   });
+
+  it('preserves the selected check-in when Lex rejects a typed checkout date', async () => {
+    const user = userEvent.setup();
+    sendElarynMessage
+      .mockResolvedValueOnce({
+        message: 'What date would you like to check in?',
+        intent: 'RoomAvailabilityIntent',
+        dateSlot: 'CheckInDate',
+      })
+      .mockResolvedValueOnce({
+        message: 'What date would you like to check out?',
+        intent: 'RoomAvailabilityIntent',
+        dateSlot: 'CheckOutDate',
+      })
+      .mockResolvedValueOnce({
+        message: 'Check-out must be later than check-in.',
+        intent: 'RoomAvailabilityIntent',
+        dateSlot: 'CheckOutDate',
+      });
+
+    renderWithProviders(<ElarynChatWidget />);
+    await user.click(screen.getByRole('button', { name: 'Chat with Elaryn 2.0' }));
+    await user.click(screen.getByRole('button', { name: 'Check room availability' }));
+
+    const checkInInput = await screen.findByLabelText('Choose your check-in date');
+    fireEvent.change(checkInInput, { target: { value: '10/01/2099' } });
+    await user.click(screen.getByRole('button', { name: 'Send date' }));
+
+    await waitFor(() => {
+      expect(sendElarynMessage).toHaveBeenLastCalledWith({
+        sessionId: expect.any(String),
+        message: '2099-01-10',
+      });
+    });
+
+    const messageInput = screen.getByPlaceholderText('Ask about rooms or your stay…');
+    await user.type(messageInput, '09/01/2099');
+    await user.click(screen.getByRole('button', { name: 'Send message' }));
+
+    await waitFor(() => {
+      expect(sendElarynMessage).toHaveBeenLastCalledWith({
+        sessionId: expect.any(String),
+        message: '09/01/2099',
+      });
+    });
+
+    expect(await screen.findByLabelText('Choose your check-out date')).toHaveValue('');
+    expect(screen.getByTestId('elaryn-CheckOutDate-calendar')).toHaveAttribute('min', '2099-01-11');
+  });
+
 });
