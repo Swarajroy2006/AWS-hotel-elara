@@ -8,7 +8,7 @@ Hotel Elara is a React/Vite hotel website and Express API. Room discovery, booki
 - Local media is imported from `client/src/assets/images` and bundled by Vite. Existing room records using `/images/<filename>` remain supported. After S3 assets are uploaded, `VITE_USE_S3_ASSETS=true` switches website images to the private-bucket presign endpoint.
 - Local development can use a seeded in-memory repository. `DATA_STORE=memory` is for development/tests only and is rejected in production.
 - Production auth records, user profiles, OTP challenges, sessions, bookings, room inventory, and reservations use the existing DynamoDB single-table design.
-- Registration verifies email with a six-digit OTP delivered through Nodemailer SMTP. Mobile OTP is sent during registration only when `AUTH_REQUIRE_MOBILE_VERIFICATION=true`; IndiaHost remains available for mobile verification and the SMS test flow.
+- Registration verifies email with a six-digit OTP. Email delivery supports Amazon SES SMTP, Brevo SMTP, or the Brevo transactional email API. Mobile OTP is sent through the configured SMS gateway API (the repository currently includes an IndiaHost adapter) when `AUTH_REQUIRE_MOBILE_VERIFICATION=true`; production routing must use the applicable DLT-registered entity/header/content-template setup.
 - The `/testotp` SMS test page is loopback-only in development and admin-only in production. Production sends can target any valid Indian mobile number and require `INDIAHOST_OTP_TEST_PAGE_ENABLED=true`.
 - AWS resources are provisioned separately from application code. The test-only Elaryn 2.0 Amazon Lex V2 + Lambda fulfillment stack is configured in `us-east-1`; local development has a verified identity with scoped `lex:RecognizeText` access, while the deployed website runtime still needs its own verified IAM identity before the chat widget can connect. See `docs/chatbot/elaryn-2-implementation.md`.
 - Razorpay Standard Checkout is implemented in Payments Test Mode only. Confirmations require server-side payment verification; live keys are rejected and no real-money flow is implemented.
@@ -55,15 +55,15 @@ to format supported files before committing. Pull requests are validated by the 
 Actions `CI` status check, which installs dependencies, runs tests, builds the client,
 and lints both packages.
 
-### Amazon SES email delivery
+### Email delivery: Amazon SES and Brevo
 
-Email OTP and booking notifications use the selected server-side provider: Amazon SES SMTP (default), Brevo SMTP, or Brevo's transactional email API. Guest registration verifies the primary email with an OTP, and guest sign-in defaults to email OTP while retaining password sign-in as an alternative. SES SMTP credentials must be generated separately in AWS, are server-side secrets, and must not be confused with AWS access keys. Set `EMAIL_PROVIDER=ses`, `SMTP_HOST=email-smtp.ap-south-1.amazonaws.com`, `SMTP_PORT=587`, `SMTP_SECURE=false`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM=no-reply@hotelelara.xyz`, and `SMTP_FROM_NAME=Hotel Elara` to use SES.
+Email OTP and supported transactional notifications use one selected server-side provider: Amazon SES SMTP (default), Brevo SMTP, or Brevo's transactional email API. Guest registration verifies the primary email with an OTP, and guest sign-in defaults to email OTP while retaining password sign-in as an alternative. SES SMTP credentials must be generated separately in AWS, are server-side secrets, and must not be confused with AWS access keys. Set `EMAIL_PROVIDER=ses`, `SMTP_HOST=email-smtp.ap-south-1.amazonaws.com`, `SMTP_PORT=587`, `SMTP_SECURE=false`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM=no-reply@hotelelara.xyz`, and `SMTP_FROM_NAME=Hotel Elara` to use SES.
 
 - Verify the `hotelelara.xyz` SES domain identity and DKIM records in `ap-south-1`.
 - Configure and verify the custom MAIL FROM domain, such as `mail.hotelelara.xyz`, in SES.
 - Request production access before sending outside the SES sandbox.
 - SES can accept a message while delivery to an inbox remains unconfirmed; application success means Nodemailer reports the recipient as accepted.
-- Email delivery does not replace or alter the existing IndiaHost DLT mobile OTP implementation.
+- Mobile OTP is a separate SMS API flow. The current adapter is IndiaHost; configure an approved DLT header and content template through the SMS provider. Do not assume provider DLT compliance without verifying its registration and routing details.
 
 ## Environment variables
 
@@ -170,11 +170,10 @@ Bookings snapshot the nightly price and guest/room details. A DynamoDB transacti
 - The development room seed is not production inventory. Import real room records into DynamoDB before enabling production traffic.
 
 
-## College academic report
+## Complete project documentation
 
-A complete report draft for the college assignment **Chatbot using Amazon Lex and AWS Lambda** is available in the documentation folder:
+The complete academic report and consolidated engineering documentation are maintained in one Markdown file:
 
-- [College project report](./docs/college-project-report.md)
-- [Contents and formatting guide](./docs/college-report-contents-and-writing-guide.md)
+- [Hotel Elara — Full Project Documentation](./docs/HOTEL-ELARA-FULL-DOCUMENTATION.md)
 
-The report treats Hotel Elara as the hotel platform and Elaryn as the Lex/Lambda chatbot feature. It identifies branch/deployment status and future features separately from completed platform features. The team must insert actual screenshots, names, LOC/KLOC measurements, test results, signatures and references before submission.
+It includes the BCA report, full technology stack, SES email delivery, Brevo API/SMTP, SMS OTP API and DLT deployment requirements, architecture, database, API, AWS setup, chatbot implementation notes, operations, testing and appendices. Add actual team details, screenshots, measured LOC/KLOC, test evidence and signatures before college submission.
