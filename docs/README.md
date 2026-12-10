@@ -1,28 +1,13 @@
 # Hotel Elara Documentation
 
-This directory contains project, architecture, database, API, AWS, chatbot and operations documentation.
+## Single source of complete documentation
 
-## Start here
+The complete academic report and consolidated technical documentation are maintained in one Markdown file:
 
-1. [Project overview](./project-overview.md)
-2. [System architecture](./architecture/overview.md)
-3. [Data flow and booking lifecycle](./architecture/data-flow.md)
-4. [DynamoDB schema and access patterns](./database/schema.md)
-5. [API guide](./api/guide.md)
-6. [Full endpoint inventory](./api/endpoints.md)
-7. [OpenAPI contract](./api/openapi.json)
-8. [AWS setup](./aws/setup.md)
-9. [Elaryn chatbot status](./chatbot/elaryn-2-implementation.md)
-10. [Operations runbook](./operations/runbook.md)
-11. [Release status](./release-status.md)
+- [HOTEL-ELARA-FULL-DOCUMENTATION.md](./HOTEL-ELARA-FULL-DOCUMENTATION.md)
 
-## Existing detailed guides
+It includes the project report, all technology-stack details, Amazon SES, Brevo API/SMTP, SMS OTP API and DLT requirements, architecture, data model, API guide, AWS setup, S3 and Cloudinary, Lex/Lambda chatbot, operations, testing and appendices.
 
-- [DynamoDB and S3 CloudFormation template](./aws/dynamodb-s3.yml)
-- [S3 asset storage setup](./aws/s3-asset-storage-setup.md)
-- [Cloudinary profile photos](./cloudinary-profile-photos.md)
-- [Original observability runbook](./operations/observability-runbook.md)
+The supporting source files and machine-readable OpenAPI/CloudFormation assets remain in the repository for implementation and deployment. The consolidated Markdown file is the single reading/submission document.
 
-## Source of truth
-
-A checked-in template does not prove a resource is deployed. A direct Lex test does not prove the hosted React widget is live. Branch-only code is not a main-branch feature.
+> Status note: Elaryn 2.0 remains on a separate feature branch until merged and deployed. A configuration file or local test is not proof of a production integration. SMS production delivery requires verified provider credentials and DLT-compliant header/template routing.
