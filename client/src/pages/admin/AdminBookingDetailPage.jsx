@@ -22,7 +22,7 @@ import {
   getAdminBookingDetail,
   refundAdminBooking,
 } from '../../services/api/adminService.js';
-import { formatCurrency } from '../../utils/formatters.js';
+import { formatCurrency, formatDateDDMMYYYY, formatDateTimeDDMMYYYY } from '../../utils/formatters.js';
 
 function AdminBookingDetailPage() {
   const { bookingId } = useParams();
@@ -141,7 +141,7 @@ function AdminBookingDetailPage() {
             <StatusBadge status={booking.payment?.status} />
           </div>
           <p className="mt-1 text-xs text-elara-muted">
-            Created {booking.createdAt ? new Date(booking.createdAt).toLocaleString() : '—'}
+            Created {formatDateTimeDDMMYYYY(booking.createdAt)}
           </p>
         </div>
 
@@ -225,11 +225,11 @@ function AdminBookingDetailPage() {
             </div>
             <div>
               <dt className="text-xs text-elara-muted">Check-in (UTC)</dt>
-              <dd>{booking.checkIn}</dd>
+              <dd>{formatDateDDMMYYYY(booking.checkIn)}</dd>
             </div>
             <div>
               <dt className="text-xs text-elara-muted">Check-out (exclusive, UTC)</dt>
-              <dd>{booking.checkOut} ({booking.nightCount} nights)</dd>
+              <dd>{formatDateDDMMYYYY(booking.checkOut)} ({booking.nightCount} nights)</dd>
             </div>
           </dl>
         </section>
@@ -272,7 +272,7 @@ function AdminBookingDetailPage() {
           </dl>
           {booking.cancellation && (
             <div className="mt-4 border-t border-elara-forest/15 pt-3 text-xs text-elara-muted">
-              Cancelled on {new Date(booking.cancellation.at).toLocaleString()} • Reason: {booking.cancellation.reason}
+              Cancelled on {formatDateTimeDDMMYYYY(booking.cancellation.at)} • Reason: {booking.cancellation.reason}
             </div>
           )}
         </section>

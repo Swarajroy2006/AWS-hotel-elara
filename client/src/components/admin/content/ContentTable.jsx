@@ -2,6 +2,7 @@ import { PencilSimpleIcon } from '@phosphor-icons/react';
 import ContentStatusBadge from './ContentStatusBadge.jsx';
 import PublishButton from './PublishButton.jsx';
 import ArchiveButton from './ArchiveButton.jsx';
+import { formatDateTimeDDMMYYYY } from '../../../utils/formatters.js';
 
 export function ContentTable({
   items = [],
@@ -60,7 +61,7 @@ export function ContentTable({
                 </td>
                 <td className="px-4 py-3 tabular-nums text-elara-muted">{item.sortOrder ?? 0}</td>
                 <td className="px-4 py-3 text-xs text-elara-muted">
-                  <div>{item.updatedAt ? new Date(item.updatedAt).toLocaleDateString() : '—'}</div>
+                  <div>{formatDateTimeDDMMYYYY(item.updatedAt)}</div>
                   {item.updatedBy && <div className="truncate max-w-28">{item.updatedBy}</div>}
                 </td>
                 <td className="px-4 py-3 text-right">

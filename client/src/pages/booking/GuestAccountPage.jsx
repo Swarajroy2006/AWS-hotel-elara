@@ -33,13 +33,10 @@ import {
   uploadProfilePhoto,
   removeProfilePhoto,
 } from '../../services/api/authService.js';
-import { formatCurrency } from '../../utils/formatters.js';
+import { formatCurrency, formatDateDDMMYYYY } from '../../utils/formatters.js';
 
 const today = () => new Date().toISOString().slice(0, 10);
-const formatDate = (value) =>
-  new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' }).format(
-    new Date(`${value}T00:00:00.000Z`)
-  );
+const formatDate = formatDateDDMMYYYY;
 const maskEmail = (value) => {
   if (!value) return 'Not added';
   const [name, domain] = value.split('@');
