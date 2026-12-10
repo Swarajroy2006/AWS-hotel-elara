@@ -168,3 +168,13 @@ Bookings snapshot the nightly price and guest/room details. A DynamoDB transacti
 - In-process observability metrics (`server/src/observability/metric-registry.js`) and grouped errors (`ErrorAggregator`) are runtime-local and reset on serverless or Node.js instance restarts; structured JSON logs (`http.request`, `metric.recorded`, `error.aggregated`, `alert.triggered`) are emitted for external log-based monitoring.
 - Importing profile data does not migrate passwords. Users must reset passwords and reverify contact details.
 - The development room seed is not production inventory. Import real room records into DynamoDB before enabling production traffic.
+
+
+## College academic report
+
+A complete report draft for the college assignment **Chatbot using Amazon Lex and AWS Lambda** is available in the documentation folder:
+
+- [College project report](./docs/college-project-report.md)
+- [Contents and formatting guide](./docs/college-report-contents-and-writing-guide.md)
+
+The report treats Hotel Elara as the hotel platform and Elaryn as the Lex/Lambda chatbot feature. It identifies branch/deployment status and future features separately from completed platform features. The team must insert actual screenshots, names, LOC/KLOC measurements, test results, signatures and references before submission.
