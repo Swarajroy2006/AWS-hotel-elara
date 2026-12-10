@@ -112,4 +112,25 @@ describe('LoginPage OTP flow', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Provider unavailable');
     expect(screen.getByLabelText(/email or mobile/i)).toHaveValue('guest@example.com');
   });
+
+  it('offers account creation when the email has no registered account', async () => {
+    const user = userEvent.setup();
+    authService.sendLoginOtp.mockRejectedValue({
+      response: {
+        data: {
+          error: {
+            code: 'ACCOUNT_NOT_FOUND',
+            message: 'No account found for this email or mobile number. Create an account first.',
+          },
+        },
+      },
+    });
+    renderWithProviders(<LoginPage />);
+
+    await user.type(screen.getByLabelText(/email or mobile/i), 'new@example.com');
+    await user.click(screen.getByRole('button', { name: /send sign-in code/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('No account found');
+    expect(screen.getByRole('link', { name: 'Create account' })).toHaveAttribute('href', '/register');
+  });
 });

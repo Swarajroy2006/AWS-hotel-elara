@@ -3,7 +3,6 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../../test/test-utils.jsx';
 import AppRouter from '../../routes/AppRouter.jsx';
-import AdminContentPage from './AdminContentPage.jsx';
 import ContentForm from '../../components/admin/content/ContentForm.jsx';
 import ContentImageUploader from '../../components/admin/content/ContentImageUploader.jsx';
 import * as adminService from '../../services/api/adminService.js';
@@ -46,13 +45,6 @@ vi.mock('../../services/api/adminService.js', () => ({
   uploadAdminContentAsset: vi.fn(),
   deleteAdminContentAsset: vi.fn(),
 }));
-
-const adminAuth = {
-  user: { userId: 'admin-1', email: 'admin@elara.test', role: 'ADMIN' },
-  loading: false,
-  isAdmin: true,
-  signOut: vi.fn(),
-};
 
 const sampleDining = [
   {

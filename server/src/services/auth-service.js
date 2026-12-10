@@ -682,6 +682,13 @@ export function createAuthService({
     const { password } = input;
     const validPassword = await verifyPassword(user?.passwordHash, password);
     const nowEpoch = Math.floor(Date.now() / 1000);
+    if (!admin && !user) {
+      throw new AppError(
+        404,
+        'No account found for this email or mobile number. Create an account first.',
+        'ACCOUNT_NOT_FOUND'
+      );
+    }
     if (!user || !validPassword) {
       if (user) {
         await repository.recordFailedLogin(user.userId, {
@@ -735,6 +742,13 @@ export function createAuthService({
     const user = channel === 'email'
       ? await repository.getUserByEmail(normalizedContact)
       : await repository.getUserByPhone(normalizedContact);
+    if (!user) {
+      throw new AppError(
+        404,
+        'No account found for this email or mobile number. Create an account first.',
+        'ACCOUNT_NOT_FOUND'
+      );
+    }
     const eligible = (
       user &&
       user.accountStatus === 'ACTIVE' &&

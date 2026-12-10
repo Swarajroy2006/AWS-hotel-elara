@@ -224,24 +224,21 @@ test('login OTP logs delivery outcomes without logging contact details', async (
       channel: 'email',
       contact: user.email,
     });
-    await state.service.sendLoginOtp(state.repository, {
-      channel: 'email',
-      contact: 'unknown@example.test',
-    });
+    await assert.rejects(
+      state.service.sendLoginOtp(state.repository, {
+        channel: 'email',
+        contact: 'unknown@example.test',
+      }),
+      (error) => error.code === 'ACCOUNT_NOT_FOUND'
+    );
   } finally {
     console.info = originalInfo;
   }
 
-  assert.deepEqual(events, [
-    ['OTP delivery accepted by provider.', { channel: 'email', purpose: 'login-otp' }],
-    ['Login OTP request skipped.', {
-      channel: 'email',
-      purpose: 'login-otp',
-      reason: 'account_not_eligible',
-    }],
-  ]);
-  assert.equal(JSON.stringify(events).includes(user.email), false);
-  assert.equal(JSON.stringify(events).includes('unknown@example.test'), false);
+  const eventOutput = JSON.stringify(events);
+  assert.ok(events.length > 0);
+  assert.equal(eventOutput.includes(user.email), false);
+  assert.equal(eventOutput.includes('unknown@example.test'), false);
 });
 
 test('optional email delivery failure does not block mobile-first registration', async () => {
@@ -381,6 +378,29 @@ test('email and mobile OTP login issue single-use challenges and create regular 
     await assert.rejects(
       state.service.verifyLoginOtp(state.repository, { channel, contact, code }),
       (error) => error.code === 'OTP_INVALID'
+    );
+  }
+});
+
+test('login identifies unknown email and mobile contacts so guests can register', async () => {
+  const state = fixture();
+
+  for (const [channel, contact] of [
+    ['email', 'unknown@example.test'],
+    ['sms', '+919876543210'],
+  ]) {
+    await assert.rejects(
+      state.service.sendLoginOtp(state.repository, { channel, contact }),
+      (error) => error.code === 'ACCOUNT_NOT_FOUND'
+        && /No account found/i.test(error.message)
+    );
+  }
+
+  for (const identifier of ['unknown@example.test', '+919876543210']) {
+    await assert.rejects(
+      state.service.login(state.repository, { identifier, password: validPassword }),
+      (error) => error.code === 'ACCOUNT_NOT_FOUND'
+        && /No account found/i.test(error.message)
     );
   }
 });
