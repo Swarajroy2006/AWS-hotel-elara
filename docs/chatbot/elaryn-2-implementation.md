@@ -9,7 +9,7 @@
 | AWS Region / locale | `us-east-1` / `en_US` |
 | Test alias | `Elaryn2Test` (`FIVJNMT9RP`) |
 | Alias status | `Available` |
-| Alias target version | `10` |
+| Alias target version | `11` |
 | Lambda function | `HotelElara-Elaryn2-Fulfillment` |
 | Lambda runtime | Python 3.12 |
 | Lambda region | `us-east-1` |
@@ -122,16 +122,16 @@ The deployed Lambda contains the date and room-search follow-up state machine, s
 - Code SHA-256: `RvSxby9IRvzdx1a1j/hGBJPc/2v3teCqM/UwrWxv/g4=`
 - Runtime: Python 3.12
 
-The published Lex test alias `Elaryn2Test` now targets bot version `10`. Its alias ID remains `FIVJNMT9RP`, so the website's existing `LEX_BOT_ALIAS_ID` value does not need to change. Version 9 remains available as a rollback target. The separate `TestBotAlias` continues to target Draft for console testing. The check-in/check-out slot prompts are intentionally short because the React chat widget presents a native date picker; the picker sends ISO `YYYY-MM-DD` values to Lex.
+The published Lex test alias `Elaryn2Test` now targets bot version `11`. Its alias ID remains `FIVJNMT9RP`, so the website's existing `LEX_BOT_ALIAS_ID` value does not need to change. Version 10 remains available as a rollback target. The separate `TestBotAlias` continues to target Draft for console testing. Check-in/check-out prompts specify `DD/MM/YYYY` for consistent user-facing date convention. The React client must continue sending ISO `YYYY-MM-DD` values to Lex and the API after formatting the selected calendar date for display.
 
 The 31-night maximum applies to the chatbot's search/validation path. The existing website booking quote and booking services remain authoritative for final availability, rates, taxes, fees, promotions, cancellation terms, holds, and booking creation.
 
 ## Verification and release status
 
 Verified in AWS on December 9, 2026:
-1. Bot `Elaryn-2-0` is `Available`; published alias `Elaryn2Test` is `Available` and points to bot version 10. Version 9 remains available as a rollback target.
+1. Bot `Elaryn-2-0` is `Available`; published alias `Elaryn2Test` is `Available` and points to bot version 11. Version 10 remains available as a rollback target.
 2. `Elaryn2Test` (published version 9) and `TestBotAlias` (Draft) both point to the `HotelElara-Elaryn2-Fulfillment` Lambda ARN. Lambda resource permissions remain restricted to these two aliases.
-3. All 11 custom intents in bot version 9 have active fulfillment hooks. The `RoomAvailabilityIntent`, `ReservationIntent`, and `FallbackIntent` have their intent-level dialog code hook enabled. The required slots for availability/reservation have successful-capture hooks enabled. Their date prompts contain no manual format instructions because the website provides a date picker, which sends ISO `YYYY-MM-DD` values.
+3. All 11 custom intents in bot version 9 have active fulfillment hooks. The `RoomAvailabilityIntent`, `ReservationIntent`, and `FallbackIntent` have their intent-level dialog code hook enabled. The required slots for availability/reservation have successful-capture hooks enabled. Their date prompts specify `DD/MM/YYYY`; the frontend date picker must display that format while preserving ISO `YYYY-MM-DD` values in the API contract.
 4. Lambda reports `State=Active` and `LastUpdateStatus=Successful`. Its execution role still has read-only DynamoDB `Query` access and CloudWatch logging only; no booking-write or payment permission was added.
 5. Direct Lex Runtime tests against the published v9 alias passed:
    - Past check-in returns `Check-in must be a future date.` and re-elicits `CheckInDate`.
