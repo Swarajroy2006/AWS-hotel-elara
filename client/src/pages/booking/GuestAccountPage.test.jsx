@@ -55,14 +55,14 @@ const sampleBookings = [
         type: 'BOOKING_CREATED',
         label: 'Reservation hold created',
         description: 'Held 1 room for 2 nights.',
-        timestamp: new Date().toISOString(),
+        timestamp: '2026-12-01T10:00:00.000Z',
       },
       {
         eventId: 'ev-2',
         type: 'PAYMENT_FAILED',
         label: 'Demo payment failed',
         description: 'Simulated failure.',
-        timestamp: new Date().toISOString(),
+        timestamp: '2026-12-02T10:00:00.000Z',
       },
     ],
   },
@@ -121,7 +121,7 @@ vi.mock('../../services/api/bookingsService.js', () => ({
   getBookingInvoice: vi.fn(async () => ({
     invoiceId: 'INV-ELARA-202612-BKFAILED',
     bookingId: 'bk-failed-hold-1',
-    issuedAt: new Date().toISOString(),
+    issuedAt: '2026-12-07T10:00:00.000Z',
     status: 'PENDING_PAYMENT',
     simulatedPaymentDisclaimer: 'Simulated demo payment record. No real funds were collected.',
     hotel: { name: 'Hotel Elara' },
@@ -146,7 +146,7 @@ vi.mock('../../services/api/roomsService.js', () => ({
 
 describe('GuestAccountPage booking management', () => {
   it('displays payment retry UI, status timeline, and invoice modal', async () => {
-    render(
+    const { container } = render(
       <MemoryRouter initialEntries={['/account?view=bookings']}>
         <GuestAccountPage />
       </MemoryRouter>
@@ -155,6 +155,7 @@ describe('GuestAccountPage booking management', () => {
     await waitFor(() => {
       expect(screen.getByText('Forest Terrace King')).toBeInTheDocument();
     });
+    expect(screen.getByText(/\d{2}\/\d{2}\/\d{4} – \d{2}\/\d{2}\/\d{4} · 2/)).toBeInTheDocument();
     expect(screen.getByText('pay_FailedAttempt99')).toBeInTheDocument();
 
     // Payment retry UI is shown for FAILED hold
@@ -166,6 +167,7 @@ describe('GuestAccountPage booking management', () => {
     fireEvent.click(screen.getByRole('button', { name: /View status timeline \(2\)/i }));
     expect(screen.getByText('Reservation hold created')).toBeInTheDocument();
     expect(screen.getByText('Demo payment failed')).toBeInTheDocument();
+    expect([...container.querySelectorAll('time')].some((time) => time.textContent.startsWith('01/12/2026'))).toBe(true);
 
     // Invoice modal
     fireEvent.click(screen.getByRole('button', { name: 'View invoice' }));
@@ -174,6 +176,7 @@ describe('GuestAccountPage booking management', () => {
     });
     expect(screen.queryByText(/No real funds were collected/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Demo Receipt/i)).not.toBeInTheDocument();
+    expect(screen.getByText('07/12/2026')).toBeInTheDocument();
   });
 
   it('shows verified account when mobile is verified, lets user verify unverified email, and supports password change', async () => {

@@ -297,7 +297,7 @@ const calendarDateQuerySchema = z
     return (
       !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
     );
-  }, "Expected a valid YYYY-MM-DD date.");
+  }, "Expected a valid calendar date.");
 
 export const bookingIdSchema = z.string().trim().min(1).max(128);
 

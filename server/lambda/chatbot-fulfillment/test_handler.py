@@ -93,6 +93,16 @@ class HotelDateParsingTests(unittest.TestCase):
         }
         self.assertEqual(HANDLER._date_slot_value(slots, "CheckInDate"), "2026-12-09")
 
+    def test_booking_prompts_use_the_day_first_display_format(self):
+        self.assertEqual(
+            HANDLER._slot_prompt("CheckInDate"),
+            "What date would you like to check in? (DD/MM/YYYY)",
+        )
+        self.assertEqual(
+            HANDLER._slot_prompt("CheckOutDate"),
+            "What date would you like to check out? (DD/MM/YYYY)",
+        )
+
 
 class AvailabilityFollowupTests(unittest.TestCase):
     def setUp(self):
@@ -109,6 +119,7 @@ class AvailabilityFollowupTests(unittest.TestCase):
         )
         self.assertFalse(complete)
         self.assertIn("check-out", first["message"].casefold())
+        self.assertEqual(first["message"], "Your check-in date is 09/12/2026. What is your check-out date?")
         self.assertEqual(first["dateSlot"], "CheckOutDate")
         self.assertEqual(attributes["elarynPendingCheckIn"], "2026-12-09")
 
@@ -160,7 +171,9 @@ class AvailabilityFollowupTests(unittest.TestCase):
         )
         self.assertFalse(complete)
         self.assertIn("must be after check-in", result["message"].casefold())
+        self.assertIn("09/12/2026", result["message"])
         self.assertEqual(result["dateSlot"], "CheckOutDate")
+        self.assertEqual(attributes["elarynPendingCheckIn"], "2026-12-09")
         self.assertNotIn("elarynPendingCheckOut", attributes)
 
 
@@ -174,6 +187,33 @@ def _slot(value: str) -> dict[str, Any]:
             "resolvedValues": [value],
         },
     }
+
+
+class ChatbotDatePresentationTests(unittest.TestCase):
+    def test_room_availability_messages_format_dates_and_keep_iso_payload_values(self):
+        room = {
+            "roomId": "room-1",
+            "name": "Garden suite",
+            "category": "Suite",
+            "maxOccupancy": 2,
+            "pricePerNight": 10000,
+        }
+        with (
+            patch.object(HANDLER, "_active_rooms", return_value=[room]),
+            patch.object(HANDLER, "_room_available_for_nights", return_value=True),
+            patch.object(HANDLER, "_hotel_today", return_value=dt.date(2026, 12, 8)),
+        ):
+            result = HANDLER._find_rooms(
+                {
+                    "CheckInDate": _slot("09/12/2026"),
+                    "CheckOutDate": _slot("10/12/2026"),
+                },
+                "RoomAvailabilityIntent",
+            )
+
+        self.assertIn("from 09/12/2026 to 10/12/2026", result["message"])
+        self.assertEqual(result["checkIn"], "2026-12-09")
+        self.assertEqual(result["checkOut"], "2026-12-10")
 
 
 class Issue36DialogValidationTests(unittest.TestCase):

@@ -2,26 +2,52 @@ import { AppError } from './app-error.js';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+function isValidCalendarDate(year, month, day) {
+  if (
+    !Number.isInteger(year) ||
+    !Number.isInteger(month) ||
+    !Number.isInteger(day) ||
+    year < 1 ||
+    year > 9999 ||
+    month < 1 ||
+    month > 12 ||
+    day < 1
+  ) {
+    return false;
+  }
+
+  const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [
+    31,
+    leapYear ? 29 : 28,
+    31,
+    30,
+    31,
+    30,
+    31,
+    31,
+    30,
+    31,
+    30,
+    31,
+  ][month - 1];
+  return day <= daysInMonth;
+}
 
 /** Formats an ISO calendar date for Hotel Elara's DD/MM/YYYY guest-facing convention. */
 export function formatDateDDMMYYYY(value) {
   if (typeof value !== 'string') return value;
-  const match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return value;
   const [, year, month, day] = match;
-  const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
-  if (
-    date.getUTCFullYear() !== Number(year)
-    || date.getUTCMonth() !== Number(month) - 1
-    || date.getUTCDate() !== Number(day)
-  ) return value;
+  if (!isValidCalendarDate(Number(year), Number(month), Number(day))) return value;
   return `${day}/${month}/${year}`;
 }
 
 /** Converts ISO calendar dates embedded in policy text to DD/MM/YYYY. */
 export function formatDateTextDDMMYYYY(value) {
   if (typeof value !== 'string') return value;
-  return value.replace(/\\b(\\d{4})-(\\d{2})-(\\d{2})\\b/g, (_, year, month, day) => (
+  return value.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (_, year, month, day) => (
     formatDateDDMMYYYY(`${year}-${month}-${day}`)
   ));
 }
@@ -33,7 +59,7 @@ export function getNights(checkIn, checkOut) {
     !ISO_DATE.test(checkIn) ||
     !ISO_DATE.test(checkOut)
   ) {
-    throw new AppError(400, 'Check-in and check-out must use YYYY-MM-DD format.', 'INVALID_DATES');
+    throw new AppError(400, 'Check-in and check-out must be valid calendar dates.', 'INVALID_DATES');
   }
 
   const start = new Date(`${checkIn}T00:00:00.000Z`);

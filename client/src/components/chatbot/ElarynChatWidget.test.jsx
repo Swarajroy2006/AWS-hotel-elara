@@ -18,11 +18,13 @@ describe('ElarynChatWidget date picker', () => {
     const user = userEvent.setup();
     sendElarynMessage
       .mockResolvedValueOnce({
-        message: 'What date would you like to check in?',
+        message: 'What date would you like to check in? (DD/MM/YYYY)',
+        intent: 'RoomAvailabilityIntent',
         dateSlot: 'CheckInDate',
       })
       .mockResolvedValueOnce({
-        message: 'What date would you like to check out?',
+        message: 'What date would you like to check out? (DD/MM/YYYY)',
+        intent: 'RoomAvailabilityIntent',
         dateSlot: 'CheckOutDate',
       });
 
@@ -49,12 +51,12 @@ describe('ElarynChatWidget date picker', () => {
     const user = userEvent.setup();
     sendElarynMessage
       .mockResolvedValueOnce({
-        message: 'What date would you like to check in?',
+        message: 'What date would you like to check in? (DD/MM/YYYY)',
         intent: 'RoomAvailabilityIntent',
         dateSlot: 'CheckInDate',
       })
       .mockResolvedValueOnce({
-        message: 'What date would you like to check out?',
+        message: 'What date would you like to check out? (DD/MM/YYYY)',
         intent: 'RoomAvailabilityIntent',
         dateSlot: 'CheckOutDate',
       })

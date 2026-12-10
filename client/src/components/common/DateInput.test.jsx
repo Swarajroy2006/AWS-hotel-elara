@@ -14,13 +14,15 @@ describe('DateInput DD/MM/YYYY display and ISO contract', () => {
     expect(input).toHaveValue('05/01/2027');
   });
 
-  it('rejects impossible dates instead of sending them to the API', () => {
+  it('preserves the selected ISO value when an impossible date is entered', () => {
     const onChange = vi.fn();
-    render(<DateInput id="check-in" onChange={onChange} />);
+    render(<DateInput id="check-in" value="2026-12-10" onChange={onChange} />);
     const input = screen.getByRole('textbox');
     fireEvent.change(input, { target: { value: '31/02/2026' } });
 
-    expect(onChange).toHaveBeenLastCalledWith('');
+    expect(onChange).not.toHaveBeenCalled();
+    expect(input).toHaveValue('31/02/2026');
+    expect(screen.getByTestId('check-in-calendar')).toHaveValue('2026-12-10');
     expect(screen.getByRole('alert')).toHaveTextContent('Enter a valid date in DD/MM/YYYY format.');
   });
 

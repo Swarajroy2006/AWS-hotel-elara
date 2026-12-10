@@ -57,6 +57,10 @@ def _hotel_today() -> dt.date:
     return dt.datetime.now(HOTEL_TIME_ZONE).date()
 
 
+def _format_hotel_date(iso_date: str) -> str:
+    return dt.date.fromisoformat(iso_date).strftime("%d/%m/%Y")
+
+
 def _parse_hotel_date(raw_value: Any, today: dt.date | None = None) -> str | None:
     """Normalize explicit Indian dates and relative dates to Hotel Elara local ISO dates."""
     if not isinstance(raw_value, str):
@@ -151,10 +155,10 @@ def _get_nights(check_in: str, check_out: str) -> list[str]:
         start = dt.date.fromisoformat(check_in)
         end = dt.date.fromisoformat(check_out)
     except (TypeError, ValueError):
-        raise ValueError("Check-in and check-out must be valid dates in YYYY-MM-DD format.")
+        raise ValueError("Check-in and check-out must be valid calendar dates.")
 
     if start.isoformat() != check_in or end.isoformat() != check_out:
-        raise ValueError("Check-in and check-out must use YYYY-MM-DD format.")
+        raise ValueError("Check-in and check-out must be valid calendar dates.")
 
     today = _hotel_today()
     if start <= today:
@@ -315,7 +319,7 @@ def _find_rooms(slots: dict[str, Any], intent_name: str) -> dict[str, Any]:
     elif nights:
         message = (
             f"I found {len(cards)} room option(s) without an active reservation or "
-            f"unexpired hold from {check_in} to {check_out}. "
+            f"unexpired hold from {_format_hotel_date(check_in)} to {_format_hotel_date(check_out)}. "
             "The nightly rates below are indicative only; the final quote is recalculated "
             "on the website before booking."
         )
@@ -384,22 +388,22 @@ def _availability_followup(
         if not parsed_date:
             return {
                 "intent": "RoomAvailabilityIntent",
-                "message": "Please enter your check-in date using DD/MM/YYYY or YYYY-MM-DD, for example 09/12/2026.",
+                "message": "Please enter your check-in date using DD/MM/YYYY, for example 09/12/2026.",
                 "dateSlot": "CheckInDate",
             }, False
         if dt.date.fromisoformat(parsed_date) <= today:
             return {
                 "intent": "RoomAvailabilityIntent",
                 "message": (
-                    f"Check-in must be a future date. Today at Hotel Elara is {today.isoformat()}. "
-                    "Please enter a future date using DD/MM/YYYY or YYYY-MM-DD."
+                    f"Check-in must be a future date. Today at Hotel Elara is {_format_hotel_date(today.isoformat())}. "
+                    "Please enter a future date using DD/MM/YYYY."
                 ),
                 "dateSlot": "CheckInDate",
             }, False
         attributes["elarynPendingCheckIn"] = parsed_date
         return {
             "intent": "RoomAvailabilityIntent",
-            "message": f"Your check-in date is {parsed_date}. What is your check-out date?",
+            "message": f"Your check-in date is {_format_hotel_date(parsed_date)}. What is your check-out date?",
             "dateSlot": "CheckOutDate",
         }, False
 
@@ -407,13 +411,16 @@ def _availability_followup(
         if not parsed_date:
             return {
                 "intent": "RoomAvailabilityIntent",
-                "message": "Please enter your check-out date using DD/MM/YYYY or YYYY-MM-DD.",
+                "message": "Please enter your check-out date using DD/MM/YYYY.",
                 "dateSlot": "CheckOutDate",
             }, False
         if dt.date.fromisoformat(parsed_date) <= dt.date.fromisoformat(check_in):
             return {
                 "intent": "RoomAvailabilityIntent",
-                "message": f"Check-out must be after check-in ({check_in}). Please enter a later date.",
+                "message": (
+                    f"Check-out must be after check-in ({_format_hotel_date(check_in)}). "
+                    "Please enter a later date using DD/MM/YYYY."
+                ),
                 "dateSlot": "CheckOutDate",
             }, False
         attributes["elarynPendingCheckOut"] = parsed_date
@@ -498,13 +505,13 @@ def _validate_booking_slots(
 
     if _slot_is_filled(check_in_slot):
         if not check_in:
-            return "CheckInDate", "Please enter a valid check-in date using DD/MM/YYYY or YYYY-MM-DD."
+            return "CheckInDate", "Please enter a valid check-in date using DD/MM/YYYY."
         if dt.date.fromisoformat(check_in) <= today:
             return "CheckInDate", "Check-in must be a future date."
 
     if _slot_is_filled(check_out_slot):
         if not check_out:
-            return "CheckOutDate", "Please enter a valid check-out date using DD/MM/YYYY or YYYY-MM-DD."
+            return "CheckOutDate", "Please enter a valid check-out date using DD/MM/YYYY."
         if check_in:
             start = dt.date.fromisoformat(check_in)
             end = dt.date.fromisoformat(check_out)
@@ -528,8 +535,8 @@ def _validate_booking_slots(
 
 def _slot_prompt(slot_name: str) -> str:
     prompts = {
-        "CheckInDate": "What date would you like to check in? Use DD/MM/YYYY or YYYY-MM-DD.",
-        "CheckOutDate": "What date would you like to check out? Use DD/MM/YYYY or YYYY-MM-DD.",
+        "CheckInDate": "What date would you like to check in? (DD/MM/YYYY)",
+        "CheckOutDate": "What date would you like to check out? (DD/MM/YYYY)",
         "NumberOfGuests": "How many guests will be staying? Please enter a number from 1 to 12.",
         "RoomCategory": "Which room category would you like? For example, Deluxe, Executive, or Suite.",
     }
@@ -826,7 +833,7 @@ def _fulfill(event: dict[str, Any]) -> dict[str, Any]:
             )
         if intent_name == "RoomDiscoveryIntent" and result.get("rooms") and not result.get("checkIn"):
             result["message"] += (
-                " You can type your check-in date now; use DD/MM/YYYY or YYYY-MM-DD."
+                " You can type your check-in date now using DD/MM/YYYY."
             )
             result["suggestions"] = ["Check room availability", "Room prices", "Hotel facilities"]
         return result

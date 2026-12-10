@@ -69,7 +69,7 @@ export default function DateInput({
 
     setFormatError(validationError);
     textInputRef.current?.setCustomValidity(validationError);
-    emitValue(validationError ? '' : isoValue);
+    if (!validationError) emitValue(isoValue);
   }
 
   function handleCalendarChange(event) {
@@ -77,9 +77,9 @@ export default function DateInput({
     if (!isoValue) return;
     const validationError = getValidationError(isoValue);
     setFormatError(validationError);
-    setDisplayValue(validationError ? '' : formatDateDDMMYYYY(isoValue, ''));
+    setDisplayValue(formatDateDDMMYYYY(isoValue, ''));
     textInputRef.current?.setCustomValidity(validationError);
-    emitValue(validationError ? '' : isoValue);
+    if (!validationError) emitValue(isoValue);
   }
 
   function openCalendar() {
@@ -117,7 +117,7 @@ export default function DateInput({
           aria-describedby={describedBy}
           required={required}
           disabled={disabled}
-          pattern="\\d{2}/\\d{2}/\\d{4}"
+          pattern="\d{2}/\d{2}/\d{4}"
           className={className || 'min-w-0 flex-1 rounded-lg border border-elara-forest/20 bg-white px-3 py-2.5 text-sm text-elara-dark focus:border-elara-gold focus:outline-none'}
         />
         <button

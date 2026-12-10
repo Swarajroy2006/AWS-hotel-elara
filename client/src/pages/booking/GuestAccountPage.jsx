@@ -33,9 +33,9 @@ import {
   uploadProfilePhoto,
   removeProfilePhoto,
 } from '../../services/api/authService.js';
-import { formatCurrency, formatDateDDMMYYYY } from '../../utils/formatters.js';
+import { formatCurrency, formatDateDDMMYYYY, getTodayISODate } from '../../utils/formatters.js';
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => getTodayISODate('Asia/Kolkata');
 const formatDate = formatDateDDMMYYYY;
 const maskEmail = (value) => {
   if (!value) return 'Not added';
