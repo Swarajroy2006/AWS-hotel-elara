@@ -6,6 +6,7 @@ import ContentImageUploader from './ContentImageUploader.jsx';
 import PublishButton from './PublishButton.jsx';
 import ArchiveButton from './ArchiveButton.jsx';
 import UnsavedChangesGuard from './UnsavedChangesGuard.jsx';
+import { formatDateTimeDDMMYYYY } from '../../../utils/formatters.js';
 
 function buildInitialState(contentType, item) {
   if (contentType === 'FACILITY') {
@@ -328,7 +329,7 @@ export function ContentForm({
           </div>
           {item && (
             <p className="mt-1 text-xs text-elara-muted">
-              Version {item.version ?? 1} · Last updated {new Date(item.updatedAt).toLocaleString()}
+              Version {item.version ?? 1} · Last updated {formatDateTimeDDMMYYYY(item.updatedAt)}
               {item.updatedBy ? ` by ${item.updatedBy}` : ''}
             </p>
           )}

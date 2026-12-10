@@ -11,7 +11,7 @@ import {
 import { useBookingSearch } from '../../context/BookingSearchContext.jsx';
 import { ROOM_CATEGORIES } from '../../constants/roomCatalog.js';
 import { ROUTES } from '../../constants/routes.js';
-import { addDaysToISODate, calculateNights, formatCurrency, formatDateDDMMYYYY, getTodayISODate } from '../../utils/formatters.js';
+import { addDaysToISODate, calculateNights, formatCurrency, formatDateDDMMYYYY, formatDateTextDDMMYYYY, getTodayISODate } from '../../utils/formatters.js';
 import DateInput from '../common/DateInput.jsx';
 import Button from '../common/Button.jsx';
 import {
@@ -541,7 +541,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
               <strong>{formatCurrency(activePricing?.totalAmount)}</strong>.
             </p>
             {quote?.cancellationPolicy?.summary && (
-              <p className="text-xs text-green-900">{quote.cancellationPolicy.summary}</p>
+              <p className="text-xs text-green-900">{formatDateTextDDMMYYYY(quote.cancellationPolicy.summary)}</p>
             )}
             <Button
               type="button"

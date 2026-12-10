@@ -15,7 +15,7 @@ import PaginationControls from '../../components/admin/PaginationControls.jsx';
 import StatusBadge from '../../components/admin/StatusBadge.jsx';
 import { ROUTES } from '../../constants/routes.js';
 import { getAdminBookingsPage, getAdminRooms } from '../../services/api/adminService.js';
-import { formatCurrency } from '../../utils/formatters.js';
+import { formatCurrency, formatDateDDMMYYYY } from '../../utils/formatters.js';
 
 const BOOKING_STATUS_OPTIONS = [
   'PENDING_PAYMENT',
@@ -181,7 +181,7 @@ function AdminBookingsPage() {
       label: 'Stay',
       render: (row) => (
         <span className="whitespace-nowrap text-xs">
-          {row.checkIn} → {row.checkOut}
+          {formatDateDDMMYYYY(row.checkIn)} → {formatDateDDMMYYYY(row.checkOut)}
         </span>
       ),
     },

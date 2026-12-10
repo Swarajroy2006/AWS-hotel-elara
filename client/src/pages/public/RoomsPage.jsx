@@ -9,7 +9,7 @@ import {
 import { getRooms } from '../../services/api/roomsService.js';
 import { useBookingSearch } from '../../context/BookingSearchContext.jsx';
 import { ROOM_PRICE_FILTER } from '../../constants/currency.js';
-import { formatCurrency } from '../../utils/formatters.js';
+import { formatCurrency, formatDateDDMMYYYY } from '../../utils/formatters.js';
 import RoomCard from '../../components/rooms/RoomCard.jsx';
 import Button from '../../components/common/Button.jsx';
 import EmptyState from '../../components/admin/EmptyState.jsx';
@@ -142,7 +142,7 @@ function RoomsPage() {
                 Active search window
               </p>
               <p className="mt-1 font-medium text-elara-dark">
-                {searchCriteria.checkIn} – {searchCriteria.checkOut} · {searchCriteria.adults}{' '}
+                {formatDateDDMMYYYY(searchCriteria.checkIn)} – {formatDateDDMMYYYY(searchCriteria.checkOut)} · {searchCriteria.adults}{' '}
                 {searchCriteria.adults === 1 ? 'Guest' : 'Guests'}
               </p>
             </div>
