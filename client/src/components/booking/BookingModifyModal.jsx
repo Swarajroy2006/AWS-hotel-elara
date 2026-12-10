@@ -4,7 +4,8 @@ import ModalDialog from '../common/ModalDialog.jsx';
 import { getRooms } from '../../services/api/roomsService.js';
 import { modifyBooking, quoteBooking } from '../../services/api/bookingsService.js';
 import { getApiErrorMessage } from '../../services/api/request.js';
-import { formatCurrency } from '../../utils/formatters.js';
+import { addDaysToISODate, formatCurrency, getTodayISODate } from '../../utils/formatters.js';
+import DateInput from '../common/DateInput.jsx';
 import { focusFirstInvalidField } from '../../utils/formAccessibility.js';
 
 export function BookingModifyModal({ booking, onUpdated, onClose }) {
@@ -102,7 +103,8 @@ export function BookingModifyModal({ booking, onUpdated, onClose }) {
     }
   };
 
-  const minCheckIn = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  const minCheckIn = addDaysToISODate(getTodayISODate(), 1);
+  const minCheckOut = addDaysToISODate(checkIn || minCheckIn, 1);
 
   return (
     <ModalDialog
@@ -127,19 +129,18 @@ export function BookingModifyModal({ booking, onUpdated, onClose }) {
             <label htmlFor="modify-checkin" className="block text-sm text-elara-muted">
               Check-In
             </label>
-            <input
+            <DateInput
               id="modify-checkin"
               name="checkIn"
-              type="date"
               min={minCheckIn}
               value={checkIn}
-              onChange={(e) => {
-                setCheckIn(e.target.value);
+              onChange={(value) => {
+                setCheckIn(value);
                 setQuote(null);
-                setFieldErrors((prev) => ({ ...prev, 'modify-checkin': undefined }));
+                setFieldErrors((prev) => ({ ...prev, 'modify-checkin': undefined, 'modify-checkout': undefined }));
               }}
-              aria-invalid={Boolean(fieldErrors['modify-checkin'])}
-              aria-describedby={fieldErrors['modify-checkin'] ? 'modify-checkin-error' : undefined}
+              ariaInvalid={Boolean(fieldErrors['modify-checkin'])}
+              ariaDescribedBy={fieldErrors['modify-checkin'] ? 'modify-checkin-error' : undefined}
               className="mt-1 w-full rounded-sm border border-elara-forest/20 px-3 py-2 text-elara-dark"
               required
             />
@@ -153,19 +154,18 @@ export function BookingModifyModal({ booking, onUpdated, onClose }) {
             <label htmlFor="modify-checkout" className="block text-sm text-elara-muted">
               Check-Out
             </label>
-            <input
+            <DateInput
               id="modify-checkout"
               name="checkOut"
-              type="date"
-              min={checkIn}
+              min={minCheckOut}
               value={checkOut}
-              onChange={(e) => {
-                setCheckOut(e.target.value);
+              onChange={(value) => {
+                setCheckOut(value);
                 setQuote(null);
                 setFieldErrors((prev) => ({ ...prev, 'modify-checkout': undefined }));
               }}
-              aria-invalid={Boolean(fieldErrors['modify-checkout'])}
-              aria-describedby={fieldErrors['modify-checkout'] ? 'modify-checkout-error' : undefined}
+              ariaInvalid={Boolean(fieldErrors['modify-checkout'])}
+              ariaDescribedBy={fieldErrors['modify-checkout'] ? 'modify-checkout-error' : undefined}
               className="mt-1 w-full rounded-sm border border-elara-forest/20 px-3 py-2 text-elara-dark"
               required
             />

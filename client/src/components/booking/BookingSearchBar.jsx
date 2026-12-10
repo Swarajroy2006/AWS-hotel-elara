@@ -11,7 +11,8 @@ import {
 import { useBookingSearch } from '../../context/BookingSearchContext.jsx';
 import { ROOM_CATEGORIES } from '../../constants/roomCatalog.js';
 import { ROUTES } from '../../constants/routes.js';
-import { calculateNights, formatCurrency } from '../../utils/formatters.js';
+import { addDaysToISODate, calculateNights, formatCurrency, formatDateDDMMYYYY, getTodayISODate } from '../../utils/formatters.js';
+import DateInput from '../common/DateInput.jsx';
 import Button from '../common/Button.jsx';
 import {
   createBooking,
@@ -25,10 +26,7 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import { openRazorpayCheckout } from '../../services/payments/razorpayCheckout.js';
 import { focusFirstInvalidField } from '../../utils/formAccessibility.js';
 
-const formatStayDate = (value) =>
-  new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' }).format(
-    new Date(`${value}T00:00:00.000Z`)
-  );
+const formatStayDate = formatDateDDMMYYYY;
 
 /**
  * Reusable stay search / availability panel.
@@ -84,6 +82,10 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
   );
 
   const nights = calculateNights(searchCriteria.checkIn, searchCriteria.checkOut);
+  const minCheckIn = addDaysToISODate(getTodayISODate(), 1);
+  const minCheckOut = searchCriteria.checkIn
+    ? addDaysToISODate(searchCriteria.checkIn, 1)
+    : minCheckIn;
   const effectiveNights = nights > 0 ? nights : 1;
   const estimatedSubtotal = stayRooms.reduce(
     (sum, item) => sum + Number(item.pricePerNight || 0) * effectiveNights,
@@ -267,21 +269,20 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
               >
                 Check-in
               </label>
-              <input
+              <DateInput
                 id="detail-checkin"
                 name="checkIn"
-                type="date"
-                min={new Date(Date.now() + 86400000).toISOString().slice(0, 10)}
+                min={minCheckIn}
                 value={searchCriteria.checkIn}
-                onChange={(e) => {
-                  updateSearchCriteria({ checkIn: e.target.value });
+                onChange={(value) => {
+                  updateSearchCriteria({ checkIn: value });
                   setFieldErrors((prev) => ({ ...prev, 'detail-checkin': undefined, 'detail-checkout': undefined }));
                   setQuote(null);
                   setBookingComplete(false);
                   setPendingBooking(null);
                 }}
-                aria-invalid={Boolean(fieldErrors['detail-checkin'])}
-                aria-describedby={fieldErrors['detail-checkin'] ? 'detail-checkin-error' : undefined}
+                ariaInvalid={Boolean(fieldErrors['detail-checkin'])}
+                ariaDescribedBy={fieldErrors['detail-checkin'] ? 'detail-checkin-error' : undefined}
                 className="w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/50 px-3 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none"
                 required
               />
@@ -298,21 +299,20 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
               >
                 Check-out
               </label>
-              <input
+              <DateInput
                 id="detail-checkout"
                 name="checkOut"
-                type="date"
-                min={searchCriteria.checkIn}
+                min={minCheckOut}
                 value={searchCriteria.checkOut}
-                onChange={(e) => {
-                  updateSearchCriteria({ checkOut: e.target.value });
+                onChange={(value) => {
+                  updateSearchCriteria({ checkOut: value });
                   setFieldErrors((prev) => ({ ...prev, 'detail-checkout': undefined }));
                   setQuote(null);
                   setBookingComplete(false);
                   setPendingBooking(null);
                 }}
-                aria-invalid={Boolean(fieldErrors['detail-checkout'])}
-                aria-describedby={fieldErrors['detail-checkout'] ? 'detail-checkout-error' : undefined}
+                ariaInvalid={Boolean(fieldErrors['detail-checkout'])}
+                ariaDescribedBy={fieldErrors['detail-checkout'] ? 'detail-checkout-error' : undefined}
                 className="w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/50 px-3 py-2.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none"
                 required
               />
@@ -675,17 +675,17 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
             <CalendarBlankIcon className="h-3.5 w-3.5 text-elara-muted" aria-hidden="true" />
             Check-in
           </label>
-          <input
+          <DateInput
             id="hero-checkin"
             name="checkIn"
-            type="date"
+            min={minCheckIn}
             value={searchCriteria.checkIn}
-            onChange={(e) => {
-              updateSearchCriteria({ checkIn: e.target.value });
+            onChange={(value) => {
+              updateSearchCriteria({ checkIn: value });
               setFieldErrors((prev) => ({ ...prev, 'hero-checkin': undefined, 'hero-checkout': undefined }));
             }}
-            aria-invalid={Boolean(fieldErrors['hero-checkin'])}
-            aria-describedby={fieldErrors['hero-checkin'] ? 'hero-checkin-error' : undefined}
+            ariaInvalid={Boolean(fieldErrors['hero-checkin'])}
+            ariaDescribedBy={fieldErrors['hero-checkin'] ? 'hero-checkin-error' : undefined}
             className="h-11 w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/50 px-3.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none"
             required
           />
@@ -704,18 +704,17 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
             <CalendarBlankIcon className="h-3.5 w-3.5 text-elara-muted" aria-hidden="true" />
             Check-out
           </label>
-          <input
+          <DateInput
             id="hero-checkout"
             name="checkOut"
-            type="date"
-            min={searchCriteria.checkIn}
+            min={minCheckOut}
             value={searchCriteria.checkOut}
-            onChange={(e) => {
-              updateSearchCriteria({ checkOut: e.target.value });
+            onChange={(value) => {
+              updateSearchCriteria({ checkOut: value });
               setFieldErrors((prev) => ({ ...prev, 'hero-checkout': undefined }));
             }}
-            aria-invalid={Boolean(fieldErrors['hero-checkout'])}
-            aria-describedby={fieldErrors['hero-checkout'] ? 'hero-checkout-error' : undefined}
+            ariaInvalid={Boolean(fieldErrors['hero-checkout'])}
+            ariaDescribedBy={fieldErrors['hero-checkout'] ? 'hero-checkout-error' : undefined}
             className="h-11 w-full rounded-lg border border-elara-forest/20 bg-elara-ivory/50 px-3.5 text-sm text-elara-dark focus:border-elara-forest/60 focus:bg-white focus:outline-none"
             required
           />

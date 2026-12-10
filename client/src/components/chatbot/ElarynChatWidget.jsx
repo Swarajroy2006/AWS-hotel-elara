@@ -10,6 +10,8 @@ import {
   XIcon,
 } from '@phosphor-icons/react';
 import { sendElarynMessage } from '../../services/chatbot/chatbotService.js';
+import DateInput from '../common/DateInput.jsx';
+import { addDaysToISODate, formatDateDDMMYYYY, getTodayISODate } from '../../utils/formatters.js';
 import elarynLogo from '../../assets/images/logo/Elaryn 2.0 Chatbot Logo.png';
 import elarynIcon from '../../assets/images/logo/Elaryn-logo.svg';
 
@@ -57,20 +59,11 @@ function initialSessionId() {
 }
 
 function hotelToday() {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Kolkata',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(new Date());
-  const dateParts = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
-  return `${dateParts.year}-${dateParts.month}-${dateParts.day}`;
+  return getTodayISODate('Asia/Kolkata');
 }
 
 function nextCalendarDate(date) {
-  const [year, month, day] = date.split('-').map(Number);
-  const next = new Date(Date.UTC(year, month - 1, day + 1));
-  return next.toISOString().slice(0, 10);
+  return addDaysToISODate(date, 1);
 }
 
 function MessageExtras({ message, onSuggestionClick, onDateSubmit, minDate }) {
@@ -117,7 +110,7 @@ function MessageExtras({ message, onSuggestionClick, onDateSubmit, minDate }) {
             <article key={booking.bookingId} className="rounded-lg border elara-hairline bg-white p-3 text-xs">
               <p className="font-semibold text-elara-forest">{booking.bookingId}</p>
               <p className="mt-1 text-elara-muted">
-                {booking.checkIn} to {booking.checkOut} · {booking.status}
+                {formatDateDDMMYYYY(booking.checkIn)} to {formatDateDDMMYYYY(booking.checkOut)} · {booking.status}
               </p>
               <p className="mt-1 font-medium text-elara-gold">{booking.total}</p>
             </article>
@@ -170,14 +163,14 @@ function DatePrompt({ dateSlot, minDate, onSubmit }) {
         Choose your {label} date
       </label>
       <div className="mt-2 flex items-center gap-2">
-        <input
+        <DateInput
           id={`elaryn-${dateSlot}`}
-          type="date"
           value={date}
           min={minDate}
-          onChange={(event) => setDate(event.target.value)}
+          onChange={setDate}
           required
           className="min-w-0 flex-1 rounded-lg border border-elara-forest/20 bg-white px-2 py-2 text-sm text-elara-charcoal focus:border-elara-gold focus:outline-none focus:ring-2 focus:ring-elara-gold/20"
+          buttonClassName="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-elara-forest/20 bg-white text-elara-forest hover:bg-elara-cream"
         />
         <button
           type="submit"
@@ -261,7 +254,7 @@ export default function ElarynChatWidget() {
     setSending(true);
     setMessages((current) => [
       ...current,
-      { id: `user-${Date.now()}`, role: 'user', text: message },
+      { id: `user-${Date.now()}`, role: 'user', text: datePromptId ? formatDateDDMMYYYY(message) : message },
     ]);
 
     try {
@@ -269,12 +262,15 @@ export default function ElarynChatWidget() {
       const datePrompt = datePromptId
         ? messages.find((item) => item.id === datePromptId)
         : [...messages].reverse().find((item) => item.dateSlot);
+      const isBookingFlowIntent = ['RoomAvailabilityIntent', 'ReservationIntent'].includes(result.intent);
+      if (!isBookingFlowIntent) {
+        setSelectedCheckInDate('');
+      } else if (datePrompt?.dateSlot === 'CheckInDate' && datePromptId) {
+        setSelectedCheckInDate(message);
+      } else if (datePrompt?.dateSlot === 'CheckOutDate' && result.dateSlot !== 'CheckOutDate') {
+        setSelectedCheckInDate('');
+      }
       if (datePrompt) {
-        if (datePrompt.dateSlot === 'CheckInDate') {
-          setSelectedCheckInDate(datePromptId ? message : '');
-        } else if (datePrompt.dateSlot === 'CheckOutDate') {
-          setSelectedCheckInDate('');
-        }
         setMessages((current) => current.map((item) => (
           item.id === datePrompt.id ? { ...item, dateSlot: undefined } : item
         )));
