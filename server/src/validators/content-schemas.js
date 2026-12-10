@@ -1,7 +1,6 @@
 import { z } from 'zod';
 
 export const CONTENT_TYPES = [
-  'FACILITY',
   'DINING_OVERVIEW',
   'DINING_ITEM',
   'GALLERY',
@@ -63,29 +62,6 @@ export const contentAssetUploadBodySchema = z
     field: z.enum(['image', 'heroImage', 'secondaryImage', 'aboutImage']).optional().default('image'),
   })
   .strict();
-
-const facilityBaseSchema = z
-  .object({
-    id: z.string().trim().min(2).max(100).regex(slugRegex).optional(),
-    slug: contentSlugSchema.optional(),
-    name: z.string().trim().min(2).max(120),
-    category: z.string().trim().min(2).max(80),
-    summary: z.string().trim().min(10).max(600),
-    description: z.string().trim().max(4000).optional().default(''),
-    hours: z.string().trim().min(2).max(120),
-    highlights: z.array(z.string().trim().min(1).max(160)).max(20).default([]),
-    iconKey: z.string().trim().min(1).max(60).default('Sparkles'),
-    imageAssetId: z.string().trim().min(1).max(128).nullable().optional(),
-    imageAltText: z.string().trim().max(240).optional().default(''),
-    sortOrder: z.number().int().min(0).max(100000).optional(),
-    status: contentStatusSchema.optional(),
-    expectedVersion: z.number().int().min(1).optional(),
-    expectedUpdatedAt: z.string().trim().min(1).max(64).optional(),
-  })
-  .strict();
-
-export const facilityCreateSchema = facilityBaseSchema;
-export const facilityUpdateSchema = facilityBaseSchema.partial().strict();
 
 const openingHourSlotSchema = z
   .object({

@@ -7,7 +7,6 @@ export const ROUTES = {
   ROOMS: '/rooms',
   ROOM_DETAILS: '/rooms/:roomId',
   getRoomDetails: (roomId) => `/rooms/${roomId}`,
-  FACILITIES: '/facilities',
   DINING: '/dining',
   ABOUT: '/about',
   CONTACT: '/contact',
@@ -32,7 +31,6 @@ export const ROUTES = {
   ADMIN_AUDIT_LOGS: '/admin/audit-logs',
   ADMIN_OPERATIONS: '/admin/operations',
   ADMIN_CONTENT: '/admin/content',
-  ADMIN_CONTENT_FACILITIES: '/admin/content/facilities',
   ADMIN_CONTENT_DINING: '/admin/content/dining',
   ADMIN_CONTENT_GALLERY: '/admin/content/gallery',
   ADMIN_CONTENT_TESTIMONIALS: '/admin/content/testimonials',
@@ -42,7 +40,6 @@ export const ROUTES = {
 export const PUBLIC_NAV_LINKS = [
   { label: 'Home', to: ROUTES.HOME },
   { label: 'Rooms', to: ROUTES.ROOMS },
-  { label: 'Facilities', to: ROUTES.FACILITIES },
   { label: 'Dining', to: ROUTES.DINING },
   { label: 'About', to: ROUTES.ABOUT },
   { label: 'Contact', to: ROUTES.CONTACT },

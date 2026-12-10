@@ -173,8 +173,6 @@ Public editorial endpoints return only `PUBLISHED` items, strip admin/audit meta
 
 | Method / URL | Access | Result |
 |---|---|---|
-| `GET /content/facilities` | Public | Published facilities sorted by `sortOrder` |
-| `GET /content/facilities/:slug` | Public | Single published facility by slug |
 | `GET /content/dining` | Public | Published dining overview with published menu items and categories |
 | `GET /content/dining/:slug` | Public | Specific published dining venue and its published menu items |
 | `GET /content/gallery` | Public | Published gallery items sorted by `sortOrder` |

@@ -3,7 +3,6 @@ import { ROUTES } from '../../../constants/routes.js';
 import { cn } from '../../../utils/cn.js';
 
 const CONTENT_TABS = [
-  { key: 'facilities', label: 'Facilities', to: ROUTES.ADMIN_CONTENT_FACILITIES },
   { key: 'dining', label: 'Dining & Menu', to: ROUTES.ADMIN_CONTENT_DINING },
   { key: 'gallery', label: 'Gallery', to: ROUTES.ADMIN_CONTENT_GALLERY },
   { key: 'testimonials', label: 'Testimonials', to: ROUTES.ADMIN_CONTENT_TESTIMONIALS },

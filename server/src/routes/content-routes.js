@@ -3,8 +3,6 @@ import { asyncHandler } from '../utils/async-handler.js';
 import { createRateLimiter } from '../utils/rate-limit.js';
 import {
   getPublicDining,
-  getPublicFacilities,
-  getPublicFacilityBySlug,
   getPublicGallery,
   getPublicSettings,
   getPublicTestimonials,
@@ -31,22 +29,6 @@ function sendCachedPublicResponse(request, response, cacheEntry) {
   }
   response.json(cacheEntry.payload);
 }
-
-router.get(
-  '/facilities',
-  asyncHandler(async (request, response) => {
-    const entry = await getPublicFacilities(request.app.locals.repository);
-    sendCachedPublicResponse(request, response, entry);
-  })
-);
-
-router.get(
-  '/facilities/:slug',
-  asyncHandler(async (request, response) => {
-    const entry = await getPublicFacilityBySlug(request.app.locals.repository, request.params.slug);
-    sendCachedPublicResponse(request, response, entry);
-  })
-);
 
 router.get(
   '/dining',

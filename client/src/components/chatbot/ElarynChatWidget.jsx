@@ -19,7 +19,6 @@ const QUICK_PROMPTS = [
   'Show me rooms',
   'Check room availability',
   'What time is check-in?',
-  'Tell me about your facilities',
 ];
 
 const CHAT_SIZES = [
@@ -283,7 +282,6 @@ export default function ElarynChatWidget() {
           text: result.message || 'I’m sorry, I could not complete that request.',
           rooms: result.rooms,
           bookings: result.bookings,
-          facilities: result.facilities,
           suggestions: result.suggestions,
           requiresLogin: result.requiresLogin,
           intent: result.intent,

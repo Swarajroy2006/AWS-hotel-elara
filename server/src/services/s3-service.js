@@ -18,14 +18,12 @@ const publicCategories = new Set([
   'banners',
   'promotions',
   'restaurant',
-  'facilities',
   'website',
   'logos',
 ]);
 
 export function publicAssetCategoryForFilename(filename) {
   if (filename.startsWith('room-')) return 'rooms';
-  if (filename.startsWith('facility-')) return 'facilities';
   if (filename.startsWith('dining-')) return 'restaurant';
   if (filename === 'hero-sanctuary.jpg' || filename === 'about-architecture.jpg') return 'hotel';
   return 'website';
@@ -222,7 +220,6 @@ export async function getRoomImageUrl(
 }
 
 const CONTENT_TYPE_FOLDERS = {
-  FACILITY: 'facilities',
   DINING_OVERVIEW: 'dining',
   DINING_ITEM: 'dining',
   GALLERY: 'gallery',
@@ -332,7 +329,7 @@ export async function deleteContentImage(key, { client = s3Client, config = envi
   assertS3Configured(config);
   const prefix = config.s3.publicAssetPrefix;
   const pattern = new RegExp(
-    `^${prefix}/content/(facilities|dining|gallery|testimonials|settings)/[A-Za-z0-9._-]+/[^/\\\\]+$`
+    `^${prefix}/content/(dining|gallery|testimonials|settings)/[A-Za-z0-9._-]+/[^/\\\\]+$`
   );
   if (typeof key !== 'string' || !pattern.test(key) || key.includes('..')) {
     throw new AppError(400, 'The editorial image key is invalid.', 'INVALID_ASSET_KEY');
@@ -384,7 +381,7 @@ export async function getContentImageUrl(
   assertS3Configured(config);
   const prefix = config.s3.publicAssetPrefix;
   const pattern = new RegExp(
-    `^${prefix}/content/(facilities|dining|gallery|testimonials|settings)/[A-Za-z0-9._-]+/[^/\\\\]+$`
+    `^${prefix}/content/(dining|gallery|testimonials|settings)/[A-Za-z0-9._-]+/[^/\\\\]+$`
   );
   if (!pattern.test(asset.key) || asset.key.includes('..')) {
     throw new AppError(400, 'The editorial image key is invalid.', 'INVALID_ASSET_KEY');

@@ -24,7 +24,6 @@ import OptimisticConflictDialog from '../../components/admin/content/OptimisticC
 import AdminContentErrorState from '../../components/admin/content/AdminContentErrorState.jsx';
 
 const TAB_TO_TYPE = {
-  facilities: 'FACILITY',
   dining: 'DINING_OVERVIEW',
   gallery: 'GALLERY',
   testimonials: 'TESTIMONIAL',
@@ -35,8 +34,8 @@ function extractApiError(error, fallback) {
   return error?.response?.data?.error?.message || error?.message || fallback;
 }
 
-export function AdminContentPage({ section = 'facilities' }) {
-  const primaryType = TAB_TO_TYPE[section] || 'FACILITY';
+export function AdminContentPage({ section = 'dining' }) {
+  const primaryType = TAB_TO_TYPE[section] || 'DINING_OVERVIEW';
   const [statusFilter, setStatusFilter] = useState('');
   const [menuCategoryFilter, setMenuCategoryFilter] = useState('All');
   const [items, setItems] = useState([]);

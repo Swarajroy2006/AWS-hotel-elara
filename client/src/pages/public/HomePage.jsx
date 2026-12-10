@@ -8,7 +8,6 @@ import { ROUTES } from '../../constants/routes.js';
 import { getFeaturedRooms } from '../../services/api/roomsService.js';
 import {
   getDiningOverview,
-  getFacilities,
   getGalleryImages,
   getPublicSettings,
 } from '../../services/api/hotelService.js';
@@ -16,7 +15,6 @@ import Button from '../../components/common/Button.jsx';
 import SectionHeader from '../../components/common/SectionHeader.jsx';
 import BookingSearchBar from '../../components/booking/BookingSearchBar.jsx';
 import RoomCard from '../../components/rooms/RoomCard.jsx';
-import FacilityCard from '../../components/common/FacilityCard.jsx';
 import LightboxModal from '../../components/common/LightboxModal.jsx';
 import AssetImage from '../../components/common/AssetImage.jsx';
 import ErrorState from '../../components/admin/ErrorState.jsx';
@@ -27,7 +25,6 @@ import LoadingSkeleton from '../../components/admin/LoadingSkeleton.jsx';
  */
 function HomePage() {
   const [featuredRooms, setFeaturedRooms] = useState([]);
-  const [facilities, setFacilities] = useState([]);
   const [dining, setDining] = useState(null);
   const [gallery, setGallery] = useState([]);
   const [settings, setSettings] = useState(null);
@@ -55,16 +52,14 @@ function HomePage() {
     const isNotFound = (reason) => reason?.response?.status === 404;
 
     Promise.allSettled([
-      getFacilities(),
       getDiningOverview(),
       getGalleryImages(),
       getPublicSettings(),
-    ]).then(([facRes, diningRes, galRes, settingsRes]) => {
-      const unexpectedFailures = [facRes, diningRes, galRes, settingsRes].filter(
+    ]).then(([diningRes, galRes, settingsRes]) => {
+      const unexpectedFailures = [diningRes, galRes, settingsRes].filter(
         (res) => res.status === 'rejected' && !isNotFound(res.reason)
       );
 
-      setFacilities(facRes.status === 'fulfilled' ? (facRes.value.facilities || []).slice(0, 4) : []);
       setDining(
         diningRes.status === 'fulfilled'
           ? diningRes.value.dining || DINING_FIXTURE
@@ -222,31 +217,6 @@ function HomePage() {
         </div>
       </section>
 
-      {/* 6. Hotel Facilities */}
-      <section className="elara-section">
-        <div className="elara-container">
-          <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
-            <SectionHeader
-              eyebrow="Sanctuary Amenities"
-              title="Designed for restoration and quiet ritual"
-              description="From our heated mineral limestone pool to the cedarwood botanical spa, every space invites you to slow your cadence."
-            />
-            <Button to={ROUTES.FACILITIES} variant="outline" size="md" className="self-start">
-              All Facilities
-            </Button>
-          </div>
-
-          <div className="mt-12 grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
-            {facilities.length ? (
-              facilities.map((facility) => (
-                <FacilityCard key={facility.id} facility={facility} compact />
-              ))
-            ) : (
-              <p className="text-sm text-elara-muted">Facility information is unavailable right now.</p>
-            )}
-          </div>
-        </div>
-      </section>
 
       {/* 7. Dining Section */}
       {dining && (

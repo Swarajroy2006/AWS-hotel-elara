@@ -21,8 +21,6 @@ import {
   diningItemUpdateSchema,
   diningOverviewCreateSchema,
   diningOverviewUpdateSchema,
-  facilityCreateSchema,
-  facilityUpdateSchema,
   galleryItemCreateSchema,
   galleryItemUpdateSchema,
   siteSettingsCreateSchema,
@@ -32,8 +30,6 @@ import {
 } from '../validators/content-schemas.js';
 
 const TYPE_ALIASES = {
-  FACILITY: 'FACILITY',
-  FACILITIES: 'FACILITY',
   DINING_OVERVIEW: 'DINING_OVERVIEW',
   DINING: 'DINING_OVERVIEW',
   'DINING-OVERVIEW': 'DINING_OVERVIEW',
@@ -48,7 +44,6 @@ const TYPE_ALIASES = {
 };
 
 const CREATE_SCHEMAS = {
-  FACILITY: facilityCreateSchema,
   DINING_OVERVIEW: diningOverviewCreateSchema,
   DINING_ITEM: diningItemCreateSchema,
   GALLERY: galleryItemCreateSchema,
@@ -57,7 +52,6 @@ const CREATE_SCHEMAS = {
 };
 
 const UPDATE_SCHEMAS = {
-  FACILITY: facilityUpdateSchema,
   DINING_OVERVIEW: diningOverviewUpdateSchema,
   DINING_ITEM: diningItemUpdateSchema,
   GALLERY: galleryItemUpdateSchema,
@@ -66,7 +60,6 @@ const UPDATE_SCHEMAS = {
 };
 
 const CACHE_PREFIX_BY_TYPE = {
-  FACILITY: 'facilities',
   DINING_OVERVIEW: 'dining',
   DINING_ITEM: 'dining',
   GALLERY: 'gallery',
@@ -177,23 +170,6 @@ export async function projectContentItem(item, { admin = false } = {}) {
   };
 
   const base = admin ? baseAdmin : basePublic;
-
-  if (type === 'FACILITY') {
-    const imageAsset = await resolveAssetProjection(item.imageAsset, { admin });
-    return {
-      ...base,
-      name: item.name,
-      category: item.category,
-      summary: item.summary,
-      description: item.description || '',
-      hours: item.hours,
-      highlights: Array.isArray(item.highlights) ? item.highlights : [],
-      iconKey: item.iconKey || 'Sparkles',
-      image: imageAsset?.url || null,
-      imageAltText: item.imageAltText || imageAsset?.altText || item.name,
-      imageAsset,
-    };
-  }
 
   if (type === 'DINING_OVERVIEW') {
     const heroImageAsset = await resolveAssetProjection(item.heroImageAsset, { admin });
@@ -309,13 +285,7 @@ export async function assertPublishable(type, item, repository) {
     }
   };
 
-  if (type === 'FACILITY') {
-    if (!item.name?.trim()) errors.push('Facility name is required.');
-    if (!item.category?.trim()) errors.push('Facility category is required.');
-    if (!item.summary?.trim()) errors.push('Facility summary is required.');
-    if (!item.hours?.trim()) errors.push('Facility hours are required.');
-    requireAsset(item.imageAsset, 'Facility image');
-  } else if (type === 'DINING_OVERVIEW') {
+  if (type === 'DINING_OVERVIEW') {
     if (!item.restaurantName?.trim()) errors.push('Restaurant name is required.');
     if (!item.cuisine?.trim()) errors.push('Cuisine is required.');
     if (!item.chefNote?.trim()) errors.push('Chef note is required.');
@@ -402,38 +372,6 @@ async function getCachedPublicData(cacheKey, loader) {
   if (cached) return cached;
   const { payload, lastModified } = await loader();
   return publicContentCache.set(cacheKey, payload, { lastModified });
-}
-
-export async function getPublicFacilities(repository) {
-  return getCachedPublicData('facilities:list', async () => {
-    const result = await repository.listContent({
-      contentType: 'FACILITY',
-      status: 'PUBLISHED',
-      limit: 100,
-    });
-    const sorted = [...result.items].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
-    const facilities = await Promise.all(sorted.map((item) => projectContentItem(item, { admin: false })));
-    const latest = sorted.reduce((max, item) => (item.updatedAt > max ? item.updatedAt : max), '');
-    return {
-      payload: { success: true, facilities },
-      lastModified: latest || new Date().toISOString(),
-    };
-  });
-}
-
-export async function getPublicFacilityBySlug(repository, slug) {
-  const normalized = normalizeSlug(slug);
-  return getCachedPublicData(`facilities:slug:${normalized}`, async () => {
-    const item = await repository.getContentBySlug('FACILITY', normalized);
-    if (!item || item.status !== 'PUBLISHED') {
-      throw new AppError(404, 'Facility not found.', 'CONTENT_NOT_FOUND');
-    }
-    const facility = await projectContentItem(item, { admin: false });
-    return {
-      payload: { success: true, facility },
-      lastModified: item.updatedAt,
-    };
-  });
 }
 
 export async function getPublicDining(repository, slug = null) {
@@ -575,20 +513,6 @@ export async function getAdminContentItem(repository, rawType, contentId) {
 }
 
 function buildContentFields(type, parsed, { current = null, slug, sortOrder } = {}) {
-  if (type === 'FACILITY') {
-    return {
-      name: parsed.name ?? current?.name,
-      category: parsed.category ?? current?.category,
-      summary: parsed.summary ?? current?.summary,
-      description: parsed.description ?? current?.description ?? '',
-      hours: parsed.hours ?? current?.hours,
-      highlights: parsed.highlights ?? current?.highlights ?? [],
-      iconKey: parsed.iconKey ?? current?.iconKey ?? 'Sparkles',
-      imageAltText: parsed.imageAltText ?? current?.imageAltText ?? '',
-      slug,
-      sortOrder,
-    };
-  }
   if (type === 'DINING_OVERVIEW') {
     return {
       restaurantName: parsed.restaurantName ?? current?.restaurantName,

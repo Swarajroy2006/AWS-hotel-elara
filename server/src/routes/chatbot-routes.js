@@ -66,7 +66,7 @@ router.post(
       || (slotToElicit === 'CheckInDate' || slotToElicit === 'CheckOutDate' ? slotToElicit : undefined);
     if (dateSlot === 'CheckInDate' || dateSlot === 'CheckOutDate') result.dateSlot = dateSlot;
 
-    for (const key of ['rooms', 'facilities', 'suggestions', 'requiresLogin', 'bookingAction']) {
+    for (const key of ['rooms', 'suggestions', 'requiresLogin', 'bookingAction']) {
       if (payload && payload[key] !== undefined) result[key] = payload[key];
     }
 

@@ -9,20 +9,6 @@ import UnsavedChangesGuard from './UnsavedChangesGuard.jsx';
 import { formatDateTimeDDMMYYYY } from '../../../utils/formatters.js';
 
 function buildInitialState(contentType, item) {
-  if (contentType === 'FACILITY') {
-    return {
-      slug: item?.slug || '',
-      name: item?.name || '',
-      category: item?.category || '',
-      hours: item?.hours || '',
-      summary: item?.summary || '',
-      description: item?.description || '',
-      highlightsText: Array.isArray(item?.highlights) ? item.highlights.join('\n') : '',
-      iconKey: item?.iconKey || 'Sparkles',
-      imageAltText: item?.imageAltText || '',
-      sortOrder: item?.sortOrder ?? 10,
-    };
-  }
   if (contentType === 'DINING_OVERVIEW') {
     return {
       slug: item?.slug || 'veranda',
@@ -106,12 +92,7 @@ function buildInitialState(contentType, item) {
 
 function validateFormState(contentType, form) {
   const errors = {};
-  if (contentType === 'FACILITY') {
-    if (!form.name.trim()) errors.name = 'Name is required.';
-    if (!form.category.trim()) errors.category = 'Category is required.';
-    if (!form.hours.trim()) errors.hours = 'Hours are required.';
-    if (form.summary.trim().length < 10) errors.summary = 'Summary must be at least 10 characters.';
-  } else if (contentType === 'DINING_OVERVIEW') {
+  if (contentType === 'DINING_OVERVIEW') {
     if (!form.restaurantName.trim()) errors.restaurantName = 'Restaurant name is required.';
     if (!form.cuisine.trim()) errors.cuisine = 'Cuisine is required.';
     if (form.chefNote.trim().length < 10) errors.chefNote = 'Chef note must be at least 10 characters.';
@@ -145,21 +126,6 @@ function toPayload(contentType, form, item) {
   const baseConcurrency = item ? { expectedVersion: item.version } : {};
   const slugPart = form.slug.trim() ? { slug: form.slug.trim() } : {};
 
-  if (contentType === 'FACILITY') {
-    return {
-      ...baseConcurrency,
-      ...slugPart,
-      name: form.name.trim(),
-      category: form.category.trim(),
-      hours: form.hours.trim(),
-      summary: form.summary.trim(),
-      description: form.description.trim(),
-      highlights: form.highlightsText.split('\n').map((s) => s.trim()).filter(Boolean),
-      iconKey: form.iconKey.trim() || 'Sparkles',
-      imageAltText: form.imageAltText.trim(),
-      sortOrder: Number(form.sortOrder) || 0,
-    };
-  }
   if (contentType === 'DINING_OVERVIEW') {
     const openingHours = form.openingHoursText
       .split('\n')
@@ -396,105 +362,6 @@ export function ContentForm({
       )}
 
       <form onSubmit={handleSubmit} className="space-y-4">
-        {contentType === 'FACILITY' && (
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className="font-ui text-xs uppercase tracking-[0.1em] text-elara-muted">
-                Name *
-                <input
-                  type="text"
-                  value={form.name}
-                  onChange={(e) => updateField('name', e.target.value)}
-                  className={INPUT_CLASS}
-                />
-              </label>
-              {fieldErrors.name && <p className="mt-1 text-xs text-red-800">{fieldErrors.name}</p>}
-            </div>
-            <div>
-              <label className="font-ui text-xs uppercase tracking-[0.1em] text-elara-muted">
-                Slug
-                <input
-                  type="text"
-                  value={form.slug}
-                  onChange={(e) => updateField('slug', e.target.value)}
-                  placeholder="auto-generated-from-name"
-                  className={INPUT_CLASS}
-                />
-              </label>
-            </div>
-            <div>
-              <label className="font-ui text-xs uppercase tracking-[0.1em] text-elara-muted">
-                Category *
-                <input
-                  type="text"
-                  value={form.category}
-                  onChange={(e) => updateField('category', e.target.value)}
-                  className={INPUT_CLASS}
-                />
-              </label>
-              {fieldErrors.category && <p className="mt-1 text-xs text-red-800">{fieldErrors.category}</p>}
-            </div>
-            <div>
-              <label className="font-ui text-xs uppercase tracking-[0.1em] text-elara-muted">
-                Hours *
-                <input
-                  type="text"
-                  value={form.hours}
-                  onChange={(e) => updateField('hours', e.target.value)}
-                  className={INPUT_CLASS}
-                />
-              </label>
-              {fieldErrors.hours && <p className="mt-1 text-xs text-red-800">{fieldErrors.hours}</p>}
-            </div>
-            <div className="sm:col-span-2">
-              <label className="font-ui text-xs uppercase tracking-[0.1em] text-elara-muted">
-                Summary *
-                <textarea
-                  rows={3}
-                  value={form.summary}
-                  onChange={(e) => updateField('summary', e.target.value)}
-                  className={INPUT_CLASS}
-                />
-              </label>
-              {fieldErrors.summary && <p className="mt-1 text-xs text-red-800">{fieldErrors.summary}</p>}
-            </div>
-            <div className="sm:col-span-2">
-              <label className="font-ui text-xs uppercase tracking-[0.1em] text-elara-muted">
-                Highlights (one per line)
-                <textarea
-                  rows={3}
-                  value={form.highlightsText}
-                  onChange={(e) => updateField('highlightsText', e.target.value)}
-                  className={INPUT_CLASS}
-                />
-              </label>
-            </div>
-            <div>
-              <label className="font-ui text-xs uppercase tracking-[0.1em] text-elara-muted">
-                Icon Key
-                <input
-                  type="text"
-                  value={form.iconKey}
-                  onChange={(e) => updateField('iconKey', e.target.value)}
-                  className={INPUT_CLASS}
-                />
-              </label>
-            </div>
-            <div>
-              <label className="font-ui text-xs uppercase tracking-[0.1em] text-elara-muted">
-                Sort Order
-                <input
-                  type="number"
-                  min={0}
-                  value={form.sortOrder}
-                  onChange={(e) => updateField('sortOrder', e.target.value)}
-                  className={INPUT_CLASS}
-                />
-              </label>
-            </div>
-          </div>
-        )}
-
         {contentType === 'DINING_OVERVIEW' && (
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
