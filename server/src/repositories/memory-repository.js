@@ -317,6 +317,8 @@ export class MemoryRepository {
 
     const effectiveTimestamp = capturedAt || simulatedAt || new Date(nowEpoch * 1000).toISOString();
     booking.status = 'CONFIRMED';
+    booking.amountPaidMinorUnits = Number(booking.paymentAmount || 0);
+    booking.amountDueMinorUnits = 0;
     if (isRazorpay) {
       booking.paymentStatus = 'CAPTURED';
       booking.razorpayPaymentId = paymentId;

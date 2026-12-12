@@ -1079,12 +1079,28 @@ export async function modifyBooking(
     totalPrice: pricing.totalAmount,
     currency: pricing.currency,
     paymentAmount: pricing.paymentAmountMinorUnits,
+    amountPaidMinorUnits: Number.isSafeInteger(booking.amountPaidMinorUnits)
+      ? booking.amountPaidMinorUnits
+      : ['CAPTURED', 'SIMULATED'].includes(booking.paymentStatus)
+        ? Number(booking.paymentAmount || 0)
+        : 0,
+    previousTotalAmount: Number(booking.pricing?.totalAmount ?? booking.totalPrice ?? 0),
+    modificationNotice: 'Booking details are updated.',
     pricing,
     promo,
     cancellationPolicy,
     timeline: nextTimeline,
     updatedAt: nowIso,
   };
+
+  const updatedTotalMinorUnits = pricing.paymentAmountMinorUnits;
+  updatedBooking.amountDueMinorUnits = Math.max(0, updatedTotalMinorUnits - updatedBooking.amountPaidMinorUnits);
+  if (updatedBooking.amountDueMinorUnits === 0) {
+    // Preserve the provider-specific fully-paid status for compatibility.
+    updatedBooking.paymentStatus = booking.paymentStatus === 'SIMULATED' ? 'SIMULATED' : 'CAPTURED';
+  } else {
+    updatedBooking.paymentStatus = updatedBooking.amountPaidMinorUnits > 0 ? 'PARTIALLY_PAID' : booking.paymentStatus;
+  }
 
   const saved = await repository.modifyBooking(bookingId, {
     expectedUpdatedAt: booking.updatedAt,
@@ -1127,6 +1143,17 @@ export async function generateBookingInvoice(
     issuedAt: booking.paymentCapturedAt || booking.simulatedAt || booking.createdAt,
     status: booking.status,
     paymentStatus: booking.paymentStatus,
+    modificationNotice: booking.modificationNotice || null,
+    previousTotalAmount: booking.previousTotalAmount ?? null,
+    paymentSummary: {
+      totalAmount: booking.pricing?.totalAmount ?? booking.totalPrice ?? 0,
+      amountPaid: (booking.amountPaidMinorUnits || 0) / 100,
+      amountDue: (booking.amountDueMinorUnits || 0) / 100,
+      currency: booking.pricing?.currency || booking.currency || 'INR',
+      status: booking.amountDueMinorUnits > 0
+        ? (booking.amountPaidMinorUnits > 0 ? 'Partially Paid' : 'Due')
+        : 'Paid',
+    },
     razorpayTransactionId: transactionId,
     razorpayPaymentId: booking.razorpayPaymentId || null,
     razorpayOrderId: booking.razorpayOrderId || null,

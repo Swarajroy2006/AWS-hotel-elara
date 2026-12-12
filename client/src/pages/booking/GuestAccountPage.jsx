@@ -59,6 +59,7 @@ const paymentStatusLabel = {
   FAILED: 'Failed',
   CAPTURED: 'Successful',
   EXPIRED: 'Expired',
+  PARTIALLY_PAID: 'Partially Paid',
 };
 
 function GuestAccountPage() {
@@ -514,6 +515,11 @@ function GuestAccountPage() {
             <p className="mt-0.5 text-xs text-elara-muted">
               {booking.nights.length} {booking.nights.length === 1 ? 'night' : 'nights'} · Payment: {paymentStatusLabel[booking.paymentStatus] || 'Pending'}
             </p>
+            {Number(booking.amountDueMinorUnits || 0) > 0 && (
+              <p className="mt-1 text-xs font-medium text-amber-900">
+                Due amount: {formatCurrency(booking.amountDueMinorUnits / 100, currency)}
+              </p>
+            )}
           </div>
         </div>
 
@@ -1286,7 +1292,7 @@ function GuestAccountPage() {
               items.map((item) => (item.bookingId === updated.bookingId ? updated : item))
             );
             setModifyingBooking(null);
-            setNotice('Your booking has been updated.');
+            setNotice('Booking details are updated.');
           }}
         />
       )}

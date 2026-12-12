@@ -565,8 +565,8 @@ export class DynamoRepository {
           TableName: tableName,
           Key: { PK: `BOOKING#${bookingId}`, SK: 'META' },
           UpdateExpression: isRazorpay
-            ? `SET #status = :confirmed, paymentStatus = :captured, razorpayPaymentId = :paymentId, razorpayTransactionId = :paymentId, paymentCapturedAt = :capturedAt, updatedAt = :capturedAt${extraSetClauses.length ? `, ${extraSetClauses.join(', ')}` : ''}`
-            : `SET #status = :confirmed, paymentStatus = :simulated, simulatedAt = :simulatedAt, updatedAt = :simulatedAt${extraSetClauses.length ? `, ${extraSetClauses.join(', ')}` : ''} REMOVE paymentFailureCode`,
+            ? `SET #status = :confirmed, paymentStatus = :captured, amountPaidMinorUnits = paymentAmount, amountDueMinorUnits = :zero, razorpayPaymentId = :paymentId, razorpayTransactionId = :paymentId, paymentCapturedAt = :capturedAt, updatedAt = :capturedAt${extraSetClauses.length ? `, ${extraSetClauses.join(', ')}` : ''}`
+            : `SET #status = :confirmed, paymentStatus = :simulated, amountPaidMinorUnits = paymentAmount, amountDueMinorUnits = :zero, simulatedAt = :simulatedAt, updatedAt = :simulatedAt${extraSetClauses.length ? `, ${extraSetClauses.join(', ')}` : ''} REMOVE paymentFailureCode`,
           ConditionExpression: isRazorpay
             ? '#status = :pending AND razorpayOrderId = :orderId AND paymentStatus <> :captured AND holdExpiresAtEpoch > :nowEpoch'
             : `#status = :pending AND ${attemptId ? 'paymentAttemptId = :attemptId AND ' : ''}paymentStatus <> :simulated AND holdExpiresAtEpoch > :nowEpoch`,
@@ -574,6 +574,7 @@ export class DynamoRepository {
           ExpressionAttributeValues: {
             ':confirmed': 'CONFIRMED',
             ':pending': 'PENDING_PAYMENT',
+            ':zero': 0,
             ':nowEpoch': nowEpoch,
             ...(isRazorpay
               ? {
