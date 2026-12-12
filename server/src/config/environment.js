@@ -113,6 +113,7 @@ export const environment = Object.freeze({
     guestBookingsIndex: process.env.DYNAMODB_GUEST_BOOKINGS_INDEX || 'GSI1',
     adminBookingsIndex: process.env.DYNAMODB_ADMIN_BOOKINGS_INDEX || 'GSI2',
     paymentOrdersIndex: process.env.DYNAMODB_PAYMENT_ORDERS_INDEX || 'GSI3',
+    emailEventsIndex: process.env.DYNAMODB_EMAIL_EVENTS_INDEX || 'GSI4',
   },
   payment: {
     mode: paymentMode,
@@ -182,6 +183,10 @@ export const environment = Object.freeze({
     ),
     contactRecipient: contactRecipients[0],
     contactRecipients,
+    workerEnabled: boolean(process.env.EMAIL_WORKER_ENABLED, false),
+    workerPollMs: positiveInteger(process.env.EMAIL_WORKER_POLL_MS, 5000, 'EMAIL_WORKER_POLL_MS'),
+    workerBatchSize: positiveInteger(process.env.EMAIL_WORKER_BATCH_SIZE, 10, 'EMAIL_WORKER_BATCH_SIZE'),
+    workerConcurrency: positiveInteger(process.env.EMAIL_WORKER_CONCURRENCY, 2, 'EMAIL_WORKER_CONCURRENCY'),
   },
   sms: {
     enabled: Boolean(process.env.INDIAHOST_OTP_USERNAME && process.env.INDIAHOST_OTP_KEY),
