@@ -9,7 +9,6 @@ import {
   DevicesIcon,
   EnvelopeIcon,
   GithubLogoIcon,
-  GraduationCapIcon,
   LinkedinLogoIcon,
   MapPinIcon,
   PhoneIcon,
@@ -19,6 +18,7 @@ import { ACADEMIC_PROJECT, INSTITUTIONS } from '../../constants/academicInfo.js'
 import { HOTEL_INFO } from '../../constants/hotelInfo.js';
 import SectionHeader from '../../components/common/SectionHeader.jsx';
 import AssetImage from '../../components/common/AssetImage.jsx';
+import awsLogo from '../../assets/images/logo/Amazon-Web-Services-AWS-Logo.png';
 import subhrajeetPhoto from '../../assets/images/members/Subhraajit Biswas.jpeg';
 import sonamPhoto from '../../assets/images/members/sonamkumari.jpeg';
 import suchismitaPhoto from '../../assets/images/members/Suchismita-Das.jpeg';
@@ -143,10 +143,24 @@ function AboutPage() {
         />
         <div className="elara-container relative grid items-center gap-10 py-14 sm:py-20 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16 lg:py-24">
           <div className="max-w-2xl">
-            <span className="inline-flex items-center gap-2 rounded-full border border-elara-gold/30 bg-elara-forest/50 px-3.5 py-1 font-ui text-xs font-medium text-elara-gold-light">
-              <GraduationCapIcon className="h-3.5 w-3.5" aria-hidden="true" />
-              {ACADEMIC_PROJECT.internship} · {ACADEMIC_PROJECT.semester}
-            </span>
+            <div className="flex w-fit max-w-full items-center gap-3">
+              <img
+                src={awsLogo}
+                alt="Amazon Web Services logo"
+                width={53}
+                height={32}
+                className="h-8 w-auto shrink-0 object-contain"
+              />
+              <span className="h-8 w-px shrink-0 bg-elara-gold/60" aria-hidden="true" />
+              <span className="min-w-0">
+                <span className="block text-sm font-medium text-elara-ivory">
+                  {ACADEMIC_PROJECT.internship}
+                </span>
+                <span className="mt-0.5 block text-xs text-elara-ivory/65">
+                  {ACADEMIC_PROJECT.semester}
+                </span>
+              </span>
+            </div>
             <h1 className="mt-5 font-display text-4xl font-normal leading-tight sm:text-5xl lg:text-6xl">
               About {ACADEMIC_PROJECT.name}
             </h1>
@@ -170,12 +184,35 @@ function AboutPage() {
                   aria-hidden="true"
                 />
               </a>
-              <a
-                href="#team-showcase"
-                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-elara-ivory/15 px-4 py-2.5 text-sm text-elara-ivory/85 transition-colors duration-200 hover:border-elara-ivory/35 hover:text-elara-ivory"
-              >
-                Meet Team 04
-              </a>
+            </div>
+            <div className="mt-8 flex flex-wrap items-center gap-4 border-t border-elara-ivory/10 pt-5">
+              <ul aria-label="Team 04 members" className="flex items-center pl-1">
+                {TEAM_MEMBERS.map((member) => (
+                  <li key={member.rollNumber} className="relative -ml-3 first:ml-0">
+                    <img
+                      src={member.image}
+                      alt={member.name}
+                      width={44}
+                      height={44}
+                      loading="lazy"
+                      className={`h-11 w-11 rounded-full border-2 border-elara-dark object-cover object-[center_25%] shadow-sm ${
+                        member.role === 'Team Lead' ? 'ring-1 ring-elara-gold' : ''
+                      }`}
+                    />
+                  </li>
+                ))}
+              </ul>
+              <div>
+                <p className="text-sm font-medium text-elara-ivory">
+                  The six people behind Hotel Elara
+                </p>
+                <a
+                  href="#team-showcase"
+                  className="mt-1 inline-flex min-h-10 items-center text-xs font-medium text-elara-gold-light underline decoration-elara-gold/60 underline-offset-4 transition-colors hover:text-elara-ivory"
+                >
+                  Meet the team
+                </a>
+              </div>
             </div>
           </div>
           <div className="group relative aspect-[4/3] overflow-hidden rounded-2xl border border-elara-ivory/15 bg-[#00102b] shadow-float transition-all duration-500 hover:-translate-y-1 hover:border-elara-gold/40 motion-reduce:transform-none">
@@ -262,7 +299,7 @@ function AboutPage() {
             title="Meet Our Team"
             description="Six teammates contributing to the Hotel Elara internship project."
           />
-          <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-8 grid gap-4 sm:mt-10 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
             {TEAM_MEMBERS.map((member) => (
               <article
                 key={member.rollNumber}
@@ -272,7 +309,7 @@ function AboutPage() {
                     : 'elara-hairline hover:border-elara-gold/50'
                 }`}
               >
-                <div className="relative aspect-[4/3] overflow-hidden bg-elara-cream">
+                <div className="relative aspect-[16/10] overflow-hidden bg-elara-cream sm:aspect-[4/3]">
                   <AssetImage
                     src={member.image}
                     alt={`${member.name}, ${member.role}`}
@@ -306,7 +343,7 @@ function AboutPage() {
                   </div>
                   <a
                     href={`mailto:${member.email}`}
-                    className="mt-3 -mx-2 inline-flex min-h-10 max-w-full min-w-0 items-center gap-2 rounded-lg px-2 text-sm text-elara-forest transition-colors duration-200 hover:bg-elara-ivory hover:text-elara-dark"
+                    className="mt-3 -mx-2 inline-flex min-h-11 max-w-full min-w-0 items-center gap-2 rounded-lg px-2 text-sm text-elara-forest transition-colors duration-200 hover:bg-elara-ivory hover:text-elara-dark"
                   >
                     <EnvelopeIcon size={15} className="shrink-0" aria-hidden="true" />
                     <span className="min-w-0 break-all">{member.email}</span>
@@ -319,7 +356,7 @@ function AboutPage() {
                         rel="noopener noreferrer"
                         aria-label={`LinkedIn profile for ${member.name}`}
                         title="LinkedIn"
-                        className="group/social inline-flex min-h-9 items-center gap-1.5 rounded-full border elara-hairline bg-elara-ivory/50 px-3 py-1.5 text-xs font-medium text-elara-charcoal transition-all duration-200 hover:-translate-y-0.5 hover:border-elara-forest hover:bg-elara-forest hover:text-elara-ivory motion-reduce:transform-none"
+                        className="group/social inline-flex min-h-11 items-center gap-1.5 rounded-full border elara-hairline bg-elara-ivory/50 px-3 py-1.5 text-xs font-medium text-elara-charcoal transition-all duration-200 hover:-translate-y-0.5 hover:border-elara-forest hover:bg-elara-forest hover:text-elara-ivory motion-reduce:transform-none"
                       >
                         <LinkedInIcon />
                         <span>LinkedIn</span>
@@ -332,7 +369,7 @@ function AboutPage() {
                         rel="noopener noreferrer"
                         aria-label={`GitHub profile for ${member.name}`}
                         title="GitHub"
-                        className="group/social inline-flex min-h-9 items-center gap-1.5 rounded-full border elara-hairline bg-elara-ivory/50 px-3 py-1.5 text-xs font-medium text-elara-charcoal transition-all duration-200 hover:-translate-y-0.5 hover:border-elara-forest hover:bg-elara-forest hover:text-elara-ivory motion-reduce:transform-none"
+                        className="group/social inline-flex min-h-11 items-center gap-1.5 rounded-full border elara-hairline bg-elara-ivory/50 px-3 py-1.5 text-xs font-medium text-elara-charcoal transition-all duration-200 hover:-translate-y-0.5 hover:border-elara-forest hover:bg-elara-forest hover:text-elara-ivory motion-reduce:transform-none"
                       >
                         <GitHubIcon />
                         <span>GitHub</span>
@@ -345,7 +382,7 @@ function AboutPage() {
                         rel="noopener noreferrer"
                         aria-label={`Portfolio for ${member.name}`}
                         title="Portfolio"
-                        className="group/social inline-flex min-h-9 items-center gap-1.5 rounded-full border elara-hairline bg-elara-ivory/50 px-3 py-1.5 text-xs font-medium text-elara-charcoal transition-all duration-200 hover:-translate-y-0.5 hover:border-elara-forest hover:bg-elara-forest hover:text-elara-ivory motion-reduce:transform-none"
+                        className="group/social inline-flex min-h-11 items-center gap-1.5 rounded-full border elara-hairline bg-elara-ivory/50 px-3 py-1.5 text-xs font-medium text-elara-charcoal transition-all duration-200 hover:-translate-y-0.5 hover:border-elara-forest hover:bg-elara-forest hover:text-elara-ivory motion-reduce:transform-none"
                       >
                         <BriefcaseIcon size={15} aria-hidden="true" />
                         <span>Portfolio</span>

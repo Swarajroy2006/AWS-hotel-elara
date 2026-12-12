@@ -10,7 +10,6 @@ import { ProtectedRoute } from './ProtectedRoute.jsx';
 import HomePage from '../pages/public/HomePage.jsx';
 import RoomsPage from '../pages/public/RoomsPage.jsx';
 import RoomDetailsPage from '../pages/public/RoomDetailsPage.jsx';
-import FacilitiesPage from '../pages/public/FacilitiesPage.jsx';
 import DiningPage from '../pages/public/DiningPage.jsx';
 import AboutPage from '../pages/public/AboutPage.jsx';
 import ContactPage from '../pages/public/ContactPage.jsx';
@@ -57,7 +56,6 @@ function GuestLoginRoute() {
 const ROUTE_TITLES = [
   [ROUTES.HOME, 'Hotel Elara | Salt Lake City, Kolkata'],
   [ROUTES.ROOMS, 'Rooms & Suites | Hotel Elara'],
-  [ROUTES.FACILITIES, 'Facilities & Experiences | Hotel Elara'],
   [ROUTES.DINING, 'Veranda Dining | Hotel Elara'],
   [ROUTES.ABOUT, 'About Team 04 | Hotel Elara'],
   [ROUTES.CONTACT, 'Concierge & Contact | Hotel Elara'],
@@ -129,7 +127,6 @@ export function AppRouter() {
         <Route path={ROUTES.HOME} element={<HomePage />} />
         <Route path={ROUTES.ROOMS} element={<RoomsPage />} />
         <Route path={ROUTES.ROOM_DETAILS} element={<RoomDetailsPage />} />
-        <Route path={ROUTES.FACILITIES} element={<FacilitiesPage />} />
         <Route path={ROUTES.DINING} element={<DiningPage />} />
         <Route path={ROUTES.ABOUT} element={<AboutPage />} />
         <Route path={ROUTES.CONTACT} element={<ContactPage />} />
@@ -163,8 +160,7 @@ export function AppRouter() {
           <Route path={ROUTES.ADMIN_GUEST_DETAIL} element={<AdminGuestDetailPage />} />
           <Route path={ROUTES.ADMIN_AUDIT_LOGS} element={<AdminAuditLogsPage />} />
           <Route path={ROUTES.ADMIN_OPERATIONS} element={<AdminOperationsPage />} />
-          <Route path={ROUTES.ADMIN_CONTENT} element={<AdminContentPage section="facilities" />} />
-          <Route path={ROUTES.ADMIN_CONTENT_FACILITIES} element={<AdminContentPage section="facilities" />} />
+          <Route path={ROUTES.ADMIN_CONTENT} element={<AdminContentPage section="dining" />} />
           <Route path={ROUTES.ADMIN_CONTENT_DINING} element={<AdminContentPage section="dining" />} />
           <Route path={ROUTES.ADMIN_CONTENT_GALLERY} element={<AdminContentPage section="gallery" />} />
           <Route path={ROUTES.ADMIN_CONTENT_TESTIMONIALS} element={<AdminContentPage section="testimonials" />} />

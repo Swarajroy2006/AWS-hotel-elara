@@ -3,7 +3,6 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../../test/test-utils.jsx';
 import AppRouter from '../../routes/AppRouter.jsx';
-import AdminContentPage from './AdminContentPage.jsx';
 import ContentForm from '../../components/admin/content/ContentForm.jsx';
 import ContentImageUploader from '../../components/admin/content/ContentImageUploader.jsx';
 import * as adminService from '../../services/api/adminService.js';
@@ -47,24 +46,14 @@ vi.mock('../../services/api/adminService.js', () => ({
   deleteAdminContentAsset: vi.fn(),
 }));
 
-const adminAuth = {
-  user: { userId: 'admin-1', email: 'admin@elara.test', role: 'ADMIN' },
-  loading: false,
-  isAdmin: true,
-  signOut: vi.fn(),
-};
-
-const sampleFacilities = [
+const sampleDining = [
   {
     id: 'swimming-pool',
     slug: 'swimming-pool',
-    contentType: 'FACILITY',
-    name: 'Heated Limestone Pool',
-    category: 'Water & Leisure',
-    hours: '6:30 AM – 9:30 PM',
-    summary: 'A 24-meter mineral-heated outdoor pool.',
-    highlights: ['Saltwater'],
-    iconKey: 'Waves',
+    contentType: 'DINING_OVERVIEW',
+    restaurantName: 'Heated Limestone Pool',
+    cuisine: 'Coastal',
+    chefNote: 'Seasonal coastal dining.',
     sortOrder: 10,
     status: 'PUBLISHED',
     version: 2,
@@ -74,13 +63,10 @@ const sampleFacilities = [
   {
     id: 'cedar-sauna',
     slug: 'cedar-sauna',
-    contentType: 'FACILITY',
-    name: 'Cedar Sauna',
-    category: 'Wellness',
-    hours: '8:00 AM – 8:00 PM',
-    summary: 'Quiet cedarwood sauna overlooking the olive grove.',
-    highlights: [],
-    iconKey: 'Sparkles',
+    contentType: 'DINING_OVERVIEW',
+    restaurantName: 'Cedar Table',
+    cuisine: 'Hearth',
+    chefNote: 'Quiet garden dining.',
     sortOrder: 20,
     status: 'DRAFT',
     version: 1,
@@ -93,7 +79,7 @@ describe('AdminContentPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     adminService.getAdminContent.mockResolvedValue({
-      items: sampleFacilities,
+      items: sampleDining,
       page: { limit: 100, hasNextPage: false, nextCursor: null },
     });
   });
@@ -106,98 +92,6 @@ describe('AdminContentPage', () => {
 
     await waitFor(() => {
       expect(screen.queryByText('Hotel Content & Publishing')).not.toBeInTheDocument();
-    });
-  });
-
-  it('lists content states, validates create form, and supports publish/unpublish and reorder', async () => {
-    const user = userEvent.setup();
-    adminService.createAdminContentItem.mockResolvedValueOnce({
-      ...sampleFacilities[1],
-      id: 'new-pavilion',
-      name: 'New Tea Pavilion',
-    });
-    adminService.publishAdminContentItem.mockResolvedValueOnce({
-      ...sampleFacilities[1],
-      status: 'PUBLISHED',
-      version: 2,
-    });
-    adminService.reorderAdminContentItems.mockResolvedValueOnce(sampleFacilities);
-
-    renderWithProviders(<AdminContentPage section="facilities" />, { auth: adminAuth });
-
-    await waitFor(() => {
-      expect(screen.getAllByText('Heated Limestone Pool').length).toBeGreaterThan(0);
-      expect(screen.getAllByText('Cedar Sauna').length).toBeGreaterThan(0);
-    });
-    expect(screen.getByText('PUBLISHED')).toBeInTheDocument();
-    expect(screen.getByText('DRAFT')).toBeInTheDocument();
-
-    // Open New Draft form and test client validation
-    await user.click(screen.getByRole('button', { name: /New Draft/i }));
-    await user.click(screen.getByRole('button', { name: /Create draft/i }));
-    expect(screen.getByText('Name is required.')).toBeInTheDocument();
-    expect(adminService.createAdminContentItem).not.toHaveBeenCalled();
-
-    // Fill valid fields and submit
-    await user.type(screen.getByLabelText(/Name \*/i), 'New Tea Pavilion');
-    await user.type(screen.getByLabelText(/Category \*/i), 'Grounds');
-    await user.type(screen.getByLabelText(/Hours \*/i), '7 AM – 7 PM');
-    await user.type(screen.getByLabelText(/Summary \*/i), 'A serene garden pavilion for morning tea.');
-    await user.click(screen.getByRole('button', { name: /Create draft/i }));
-
-    await waitFor(() => {
-      expect(adminService.createAdminContentItem).toHaveBeenCalledTimes(1);
-    });
-
-    // Cancel editor and test Publish + Reorder
-    await user.click(screen.getByRole('button', { name: /Cancel/i }));
-    await user.click(screen.getByRole('button', { name: 'Publish' }));
-    await waitFor(() => {
-      expect(adminService.publishAdminContentItem).toHaveBeenCalledWith(
-        'FACILITY',
-        'cedar-sauna',
-        { expectedVersion: 1 }
-      );
-    });
-
-    await user.click(screen.getByRole('button', { name: /Move Cedar Sauna up/i }));
-    await waitFor(() => {
-      expect(adminService.reorderAdminContentItems).toHaveBeenCalledWith('FACILITY', [
-        { id: 'cedar-sauna', sortOrder: 10, expectedVersion: 1 },
-        { id: 'swimming-pool', sortOrder: 20, expectedVersion: 2 },
-      ]);
-    });
-  });
-
-  it('shows OptimisticConflictDialog when a 409 conflict occurs on save', async () => {
-    const user = userEvent.setup();
-    adminService.updateAdminContentItem.mockRejectedValueOnce({
-      response: {
-        status: 409,
-        data: { error: { message: 'Content was modified by another editor.' } },
-      },
-    });
-    adminService.getAdminContentItem.mockResolvedValueOnce({
-      ...sampleFacilities[0],
-      version: 3,
-    });
-
-    renderWithProviders(<AdminContentPage section="facilities" />, { auth: adminAuth });
-    await waitFor(() => {
-      expect(screen.getAllByText('Heated Limestone Pool').length).toBeGreaterThan(0);
-    });
-
-    const editButtons = screen.getAllByRole('button', { name: 'Edit' });
-    await user.click(editButtons[0]);
-    await user.click(screen.getByRole('button', { name: /Save changes/i }));
-
-    await waitFor(() => {
-      expect(screen.getByText('Content updated elsewhere')).toBeInTheDocument();
-    });
-
-    await user.click(screen.getByRole('button', { name: /Reload latest/i }));
-    await waitFor(() => {
-      expect(adminService.getAdminContentItem).toHaveBeenCalledWith('FACILITY', 'swimming-pool');
     });
   });
 

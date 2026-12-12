@@ -3186,58 +3186,6 @@
         }
       }
     },
-    "/content/facilities": {
-      "get": {
-        "tags": [
-          "Editorial Content"
-        ],
-        "summary": "List published facilities",
-        "description": "Returns published facilities sorted by sortOrder with Cache-Control, ETag, and 304 support.",
-        "responses": {
-          "200": {
-            "description": "Published facilities list."
-          },
-          "304": {
-            "description": "Not Modified (ETag matched)."
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      }
-    },
-    "/content/facilities/{slug}": {
-      "get": {
-        "tags": [
-          "Editorial Content"
-        ],
-        "summary": "Get published facility by slug",
-        "parameters": [
-          {
-            "name": "slug",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Published facility."
-          },
-          "304": {
-            "description": "Not Modified."
-          },
-          "404": {
-            "$ref": "#/components/responses/Error"
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      }
-    },
     "/content/dining": {
       "get": {
         "tags": [
@@ -4719,7 +4667,6 @@
       "EditorialContentType": {
         "type": "string",
         "enum": [
-          "FACILITY",
           "DINING_OVERVIEW",
           "DINING_ITEM",
           "GALLERY",

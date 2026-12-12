@@ -1,4 +1,5 @@
 import StatusBadge from './StatusBadge.jsx';
+import { formatDateTimeDDMMYYYY } from '../../utils/formatters.js';
 
 function BookingTimeline({ events = [], booking }) {
   const items = [...events];
@@ -36,7 +37,7 @@ function BookingTimeline({ events = [], booking }) {
                   {String(event.action || '').replaceAll('_', ' ')}
                 </p>
                 <span className="text-xs text-elara-muted">
-                  {event.createdAt ? new Date(event.createdAt).toLocaleString() : '—'}
+                  {formatDateTimeDDMMYYYY(event.createdAt)}
                 </span>
               </div>
               <p className="mt-1 text-xs text-elara-muted">

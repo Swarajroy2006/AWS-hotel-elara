@@ -33,13 +33,10 @@ import {
   uploadProfilePhoto,
   removeProfilePhoto,
 } from '../../services/api/authService.js';
-import { formatCurrency } from '../../utils/formatters.js';
+import { formatCurrency, formatDateDDMMYYYY, getTodayISODate } from '../../utils/formatters.js';
 
-const today = () => new Date().toISOString().slice(0, 10);
-const formatDate = (value) =>
-  new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' }).format(
-    new Date(`${value}T00:00:00.000Z`)
-  );
+const today = () => getTodayISODate('Asia/Kolkata');
+const formatDate = formatDateDDMMYYYY;
 const maskEmail = (value) => {
   if (!value) return 'Not added';
   const [name, domain] = value.split('@');
@@ -653,12 +650,24 @@ function GuestAccountPage() {
   return (
     <div className={invoiceModal ? 'mx-auto max-w-5xl print:max-w-none' : 'mx-auto max-w-5xl'}>
       <div className={invoiceModal ? 'space-y-8 print:hidden' : 'space-y-8 print:p-[12mm]'}>
-      <header className="flex flex-col justify-between gap-4 border-b elara-hairline pb-6 sm:flex-row sm:items-end">
+      <header className="flex flex-col justify-between gap-5 border-b elara-hairline pb-6 sm:flex-row sm:items-end">
         <div>
           <p className="font-ui text-sm font-medium text-elara-gold">Guest account</p>
-          <h1 className="mt-1 font-display text-3xl leading-tight text-elara-dark sm:text-4xl">Your stays at Elara</h1>
+          <h1 className="mt-1 font-display text-3xl leading-tight text-elara-dark sm:text-4xl">
+            {currentView === 'profile'
+              ? `Welcome back, ${user.firstName || 'Guest'}`
+              : 'Your stays at Elara'}
+          </h1>
+          <p className="mt-2 max-w-xl text-sm leading-relaxed text-elara-muted">
+            {currentView === 'profile'
+              ? 'Manage your guest details, account security, and stay preferences.'
+              : 'Review upcoming stays, manage reservations, and find your invoices.'}
+          </p>
         </div>
-        <nav aria-label="Account sections" className="inline-flex w-fit rounded-lg bg-elara-cream/70 p-1">
+        <nav
+          aria-label="Account sections"
+          className="inline-flex w-full rounded-lg bg-elara-cream/70 p-1 sm:w-fit"
+        >
           {[
             ['profile', 'Profile'],
             ['bookings', 'Bookings'],
@@ -668,7 +677,7 @@ function GuestAccountPage() {
               type="button"
               onClick={() => setSearchParams(view === 'profile' ? {} : { view })}
               aria-current={currentView === view ? 'page' : undefined}
-              className={`rounded-md px-4 py-1.5 font-ui text-sm font-medium transition-colors ${
+              className={`min-h-11 flex-1 rounded-md px-4 py-1.5 font-ui text-sm font-medium transition-colors sm:flex-none ${
                 currentView === view
                   ? 'bg-white text-elara-dark shadow-sm'
                   : 'text-elara-muted hover:text-elara-dark'
@@ -693,12 +702,12 @@ function GuestAccountPage() {
 
       {currentView === 'profile' ? (
         <section className="grid gap-6 lg:grid-cols-[minmax(16rem,0.72fr)_minmax(0,1.4fr)]">
-          <aside className="h-fit rounded-xl border elara-hairline bg-white p-6 text-center shadow-card">
-            <div className="mx-auto flex h-32 w-32 items-center justify-center overflow-hidden rounded-full border-2 border-elara-gold/60 bg-elara-forest font-display text-4xl text-elara-ivory">
+          <aside className="h-fit rounded-xl border border-elara-gold/35 bg-elara-forest p-6 text-center text-elara-ivory shadow-float">
+            <div className="mx-auto flex h-32 w-32 items-center justify-center overflow-hidden rounded-full border-2 border-elara-gold/70 bg-elara-dark font-display text-4xl text-elara-ivory">
               {user.profilePhotoUrl ? <img src={user.profilePhotoUrl} alt={`${user.firstName || 'Guest'} profile photo`} width={128} height={128} className="h-full w-full object-cover" /> : initials(user)}
             </div>
-            <p className="mt-4 font-display text-2xl text-elara-dark">{user.firstName} {user.lastName}</p>
-            <p className="mt-1 break-words text-sm text-elara-muted">{user.email || 'Guest account'}</p>
+            <p className="mt-4 font-display text-2xl text-elara-ivory">{user.firstName} {user.lastName}</p>
+            <p className="mt-1 break-words text-sm text-elara-ivory/75">{user.email || 'Guest account'}</p>
             {(() => {
               const hasVerifiedContact = Boolean(user.emailVerified || user.phoneVerified);
               const isAccountActive = user.accountStatus
@@ -706,12 +715,12 @@ function GuestAccountPage() {
                 : hasVerifiedContact;
               return (
                 <>
-                  <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-elara-ivory px-3 py-1 text-xs font-medium text-elara-forest">
+                  <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-elara-gold-light">
                     <span className={`h-2 w-2 rounded-full ${isAccountActive ? 'bg-emerald-600' : 'bg-elara-gold'}`} />
                     {isAccountActive ? 'Verified account' : 'Verification pending'}
                   </p>
                   {isAccountActive && ((user.email && !user.emailVerified) || (user.phoneNumber && !user.phoneVerified)) && (
-                    <p className="mt-2 text-xs text-elara-muted">
+                    <p className="mt-2 text-xs text-elara-ivory/70">
                       {!user.emailVerified && user.email
                         ? 'Email address not verified yet.'
                         : 'Mobile number not verified yet.'}
@@ -722,10 +731,10 @@ function GuestAccountPage() {
             })()}
             <div className="mt-6 flex flex-col gap-2">
               <input ref={photoInputRef} type="file" accept={photoTypes.join(',')} onChange={selectPhoto} className="sr-only" />
-              <Button type="button" variant="outline" size="md" className="w-full" onClick={() => photoInputRef.current?.click()} disabled={photoBusy}>{user.profilePhotoUrl ? 'Change photo' : 'Add photo'}</Button>
-              {user.profilePhotoUrl && <button type="button" className="py-2 text-xs text-elara-muted underline underline-offset-4 hover:text-elara-dark" onClick={() => setConfirmRemove(true)} disabled={photoBusy}>Remove photo</button>}
+              <Button type="button" variant="outline-light" size="md" className="w-full" onClick={() => photoInputRef.current?.click()} disabled={photoBusy}>{user.profilePhotoUrl ? 'Change photo' : 'Add photo'}</Button>
+              {user.profilePhotoUrl && <button type="button" className="py-2 text-xs text-elara-ivory/75 underline underline-offset-4 hover:text-white" onClick={() => setConfirmRemove(true)} disabled={photoBusy}>Remove photo</button>}
             </div>
-            <p className="mt-4 text-xs leading-relaxed text-elara-muted">1:1 square · JPEG, PNG, WebP or AVIF, up to 5 MB</p>
+            <p className="mt-4 text-xs leading-relaxed text-elara-ivory/65">1:1 square · JPEG, PNG, WebP or AVIF, up to 5 MB</p>
           </aside>
 
           <div className="space-y-6">
@@ -1164,6 +1173,21 @@ function GuestAccountPage() {
               Browse rooms
             </Button>
           </div>
+
+          {!loadingBookings && bookings.length > 0 && (
+            <div className="grid gap-3 sm:grid-cols-3">
+              {[
+                ['Upcoming stays', upcoming.length],
+                ['Previous reservations', history.length],
+                ['Total reservations', bookings.length],
+              ].map(([label, count]) => (
+                <article key={label} className="rounded-xl border elara-hairline bg-white p-4 shadow-card">
+                  <p className="font-ui text-xs font-medium text-elara-muted">{label}</p>
+                  <p className="mt-1 font-display text-3xl text-elara-dark">{count}</p>
+                </article>
+              ))}
+            </div>
+          )}
 
           {loadingBookings ? (
             <LoadingSkeleton rows={3} label="Loading your stays…" />

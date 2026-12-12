@@ -2674,6 +2674,66 @@ export class DynamoRepository {
     return this._transitionContentStatus(contentType, contentId, 'DRAFT', options);
   }
 
+  async deleteContent(contentType, contentId) {
+    const current = await this.getContent(contentType, contentId);
+    if (!current) return false;
+
+    const deleteItems = [
+      {
+        Delete: {
+          TableName: tableName,
+          Key: contentKey(contentType, contentId),
+        },
+      },
+    ];
+    if (current.slug) {
+      deleteItems.push({
+        Delete: {
+          TableName: tableName,
+          Key: contentSlugKey(contentType, current.slug),
+        },
+      });
+    }
+    await sendDynamoCommand(new TransactWriteCommand({ TransactItems: deleteItems }));
+
+    const assetIds = [
+      current.imageAsset?.assetId,
+      current.heroImageAsset?.assetId,
+      current.aboutImageAsset?.assetId,
+      ...(current.secondaryImageAssets || []).map((asset) => asset.assetId),
+    ].filter(Boolean);
+    for (const assetId of assetIds) {
+      await this.deleteContentAsset(assetId);
+    }
+    return true;
+  }
+
+  async deleteFacilities() {
+    const items = await queryAll({
+      TableName: tableName,
+      IndexName: roomsIndex,
+      KeyConditionExpression: 'GSI1PK = :pk',
+      ExpressionAttributeValues: {
+        ':pk': 'CONTENT#FACILITY',
+      },
+    });
+    for (const item of items) {
+      await this.deleteContent('FACILITY', item.contentId);
+    }
+    return items.length;
+  }
+
+  async listFacilities() {
+    return queryAll({
+      TableName: tableName,
+      IndexName: roomsIndex,
+      KeyConditionExpression: 'GSI1PK = :pk',
+      ExpressionAttributeValues: {
+        ':pk': 'CONTENT#FACILITY',
+      },
+    });
+  }
+
   async getContentAsset(assetId) {
     const result = await sendDynamoCommand(
       new GetCommand({

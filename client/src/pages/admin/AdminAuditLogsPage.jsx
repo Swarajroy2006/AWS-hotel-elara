@@ -7,6 +7,7 @@ import ErrorState from '../../components/admin/ErrorState.jsx';
 import LoadingSkeleton from '../../components/admin/LoadingSkeleton.jsx';
 import PaginationControls from '../../components/admin/PaginationControls.jsx';
 import { getAdminAuditLogs } from '../../services/api/adminService.js';
+import { formatDateTimeDDMMYYYY } from '../../utils/formatters.js';
 
 function AdminAuditLogsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -69,7 +70,7 @@ function AdminAuditLogsPage() {
       label: 'Timestamp',
       render: (row) => (
         <span className="whitespace-nowrap text-xs">
-          {row.createdAt ? new Date(row.createdAt).toLocaleString() : '—'}
+          {formatDateTimeDDMMYYYY(row.createdAt)}
         </span>
       ),
     },

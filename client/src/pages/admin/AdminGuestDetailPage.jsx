@@ -21,7 +21,7 @@ import {
   updateAdminGuestStatus,
   updateAdminUserRole,
 } from '../../services/api/adminService.js';
-import { formatCurrency } from '../../utils/formatters.js';
+import { formatCurrency, formatDateDDMMYYYY } from '../../utils/formatters.js';
 
 function AdminGuestDetailPage() {
   const { userId } = useParams();
@@ -96,7 +96,7 @@ function AdminGuestDetailPage() {
       ),
     },
     { key: 'roomName', label: 'Room' },
-    { key: 'dates', label: 'Stay', render: (row) => `${row.checkIn} → ${row.checkOut}` },
+    { key: 'dates', label: 'Stay', render: (row) => `${formatDateDDMMYYYY(row.checkIn)} → ${formatDateDDMMYYYY(row.checkOut)}` },
     { key: 'status', label: 'Status', render: (row) => <StatusBadge status={row.status} /> },
     {
       key: 'totalPrice',

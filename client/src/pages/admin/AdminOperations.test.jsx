@@ -85,6 +85,8 @@ describe('Admin operations UI', () => {
     renderWithProviders(<AppRouter />, { route: '/admin/bookings', auth: adminAuth });
 
     expect(await screen.findByText(/Asha Rao/i)).toBeInTheDocument();
+    expect(screen.getByText('10/06/2027 → 12/06/2027')).toBeInTheDocument();
+    expect(screen.getAllByText(/01\/12\/2026/).length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled();
 
     await user.click(screen.getByRole('button', { name: 'Next' }));
@@ -128,6 +130,9 @@ describe('Admin operations UI', () => {
     renderWithProviders(<AppRouter />, { route: '/admin/bookings/bk-detail-1', auth: adminAuth });
 
     expect(await screen.findByText(/Booking bk-detail-1/i)).toBeInTheDocument();
+    expect(screen.getAllByText('07/12/2026').length).toBeGreaterThan(0);
+    expect(screen.getByText('09/12/2026 (2 nights)')).toBeInTheDocument();
+    expect(screen.getAllByText(/01\/12\/2026/).length).toBeGreaterThan(0);
     await user.click(screen.getByRole('button', { name: 'Check in' }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
 
@@ -170,6 +175,7 @@ describe('Admin operations UI', () => {
     renderWithProviders(<AppRouter />, { route: '/admin/availability', auth: adminAuth });
     expect(await screen.findByText('Room availability')).toBeInTheDocument();
     expect(await screen.findAllByText('CF')).toHaveLength(2);
+    expect(screen.getAllByText('07/12/2026').length).toBeGreaterThan(0);
 
     adminService.getAdminRevenueReport.mockResolvedValue({
       summary: {
@@ -198,6 +204,7 @@ describe('Admin operations UI', () => {
     });
     renderWithProviders(<AppRouter />, { route: '/admin/reports', auth: adminAuth });
     expect(await screen.findByText('Revenue report')).toBeInTheDocument();
+    expect((await screen.findAllByText('07/12/2026')).length).toBeGreaterThan(0);
 
     adminService.getAdminGuests.mockResolvedValue({
       guests: [
@@ -233,5 +240,6 @@ describe('Admin operations UI', () => {
     });
     renderWithProviders(<AppRouter />, { route: '/admin/audit-logs', auth: adminAuth });
     expect(await screen.findByText(/BOOKING CHECK IN/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/07\/12\/2026/).length).toBeGreaterThan(0);
   });
 });

@@ -8,21 +8,6 @@ const contentDataSource = import.meta.env.DEV
 
 const useFixtures = contentDataSource === DATA_SOURCES.FIXTURES;
 
-export async function getFacilities() {
-  if (useFixtures) return mockHotelContentApi.facilities();
-  const { data } = await httpClient.get('/content/facilities');
-  return data;
-}
-
-export async function getFacilityBySlug(slug) {
-  if (useFixtures) {
-    const { facilities } = await mockHotelContentApi.facilities();
-    return { facility: facilities.find((f) => f.id === slug || f.slug === slug) || null };
-  }
-  const { data } = await httpClient.get(`/content/facilities/${encodeURIComponent(slug)}`);
-  return data;
-}
-
 export async function getDiningOverview() {
   if (useFixtures) return mockHotelContentApi.dining();
   const { data } = await httpClient.get('/content/dining');

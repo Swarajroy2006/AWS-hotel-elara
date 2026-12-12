@@ -8,6 +8,7 @@ import ErrorState from '../../components/admin/ErrorState.jsx';
 import LoadingSkeleton from '../../components/admin/LoadingSkeleton.jsx';
 import { ROUTES } from '../../constants/routes.js';
 import { getAdminAvailability, getAdminRooms } from '../../services/api/adminService.js';
+import { formatDateDDMMYYYY } from '../../utils/formatters.js';
 
 const CELL_STYLES = {
   AVAILABLE: 'border-emerald-200 bg-emerald-50 text-emerald-900',
@@ -163,7 +164,7 @@ function AdminAvailabilityPage() {
                         date === todayUtc ? 'bg-elara-gold/20 text-elara-dark font-semibold' : 'text-elara-muted'
                       }`}
                     >
-                      {date.slice(5)}
+                      {formatDateDDMMYYYY(date)}
                       {date === todayUtc && <span className="block text-[9px] text-elara-forest">TODAY</span>}
                     </th>
                   ))}
@@ -182,7 +183,7 @@ function AdminAvailabilityPage() {
                             to={ROUTES.getAdminBookingDetail(cell.bookingId)}
                             onFocus={() => setSelectedCell({ roomName: room.name, ...cell })}
                             onMouseEnter={() => setSelectedCell({ roomName: room.name, ...cell })}
-                            title={`${room.name} • ${cell.date} • ${cell.status} (${cell.guestName || cell.bookingId})`}
+                            title={`${room.name} • ${formatDateDDMMYYYY(cell.date)} • ${cell.status} (${cell.guestName || cell.bookingId})`}
                             className={`block rounded-sm border px-1.5 py-1.5 font-ui text-[10px] font-medium hover:ring-1 hover:ring-elara-forest ${CELL_STYLES[cell.status] || ''}`}
                           >
                             {CELL_SHORT[cell.status] || cell.status}
@@ -212,7 +213,7 @@ function AdminAvailabilityPage() {
                 <div className="mt-3 grid grid-cols-3 gap-2 text-xs">
                   {room.cells.map((cell) => (
                     <div key={cell.date} className={`rounded-sm border p-2 ${CELL_STYLES[cell.status] || ''}`}>
-                      <p className="font-medium">{cell.date.slice(5)}</p>
+                      <p className="font-medium">{formatDateDDMMYYYY(cell.date)}</p>
                       <p className="text-[10px]">{cell.status}</p>
                       {cell.bookingId && (
                         <Link to={ROUTES.getAdminBookingDetail(cell.bookingId)} className="underline">

@@ -36,10 +36,10 @@ describe('BookingSearchBar accessibility and availability flow', () => {
     expect(checkOut).toHaveAttribute('name', 'checkOut');
 
     await user.clear(checkOut);
-    await user.type(checkOut, '2020-01-01');
+    await user.type(checkOut, '01/01/2020');
     await user.click(screen.getByRole('button', { name: /search rooms/i }));
 
-    expect(screen.getByText(/check-out must be at least one night after check-in/i)).toBeInTheDocument();
+    expect(screen.getByText(/date must be on or after the minimum allowed date/i)).toBeInTheDocument();
     expect(checkOut).toHaveAttribute('aria-invalid', 'true');
     expect(checkOut).toHaveFocus();
   });
@@ -76,6 +76,34 @@ describe('BookingSearchBar accessibility and availability flow', () => {
 
     await waitFor(() => {
       expect(screen.getByText(/all selected rooms are available/i)).toBeInTheDocument();
+    });
+  });
+
+  it('sends ISO date-only values in availability API payloads', async () => {
+    const user = userEvent.setup();
+    vi.mocked(bookingsService.quoteBooking).mockResolvedValueOnce({
+      available: true,
+      cancellationPolicy: { summary: 'Free cancellation up to 48 hours before check-in.' },
+    });
+    vi.mocked(roomsService.getRooms).mockResolvedValueOnce({ rooms: [] });
+
+    renderWithProviders(<BookingSearchBar mode="detail" room={MOCK_ROOM} />, { booking: true });
+
+    const checkIn = screen.getByLabelText('Check-in');
+    const checkOut = screen.getByLabelText('Check-out');
+    await user.clear(checkIn);
+    await user.type(checkIn, '10/12/2099');
+    await user.clear(checkOut);
+    await user.type(checkOut, '13/12/2099');
+    await user.click(screen.getByRole('button', { name: /check availability/i }));
+
+    await waitFor(() => {
+      expect(bookingsService.quoteBooking).toHaveBeenCalledWith(
+        expect.objectContaining({
+          checkIn: '2099-12-10',
+          checkOut: '2099-12-13',
+        })
+      );
     });
   });
 });

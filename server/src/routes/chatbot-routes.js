@@ -26,9 +26,9 @@ function lexMessage(lexResponse) {
 }
 
 function fulfillmentPayload(lexResponse, turnId) {
-  const intentState = lexResponse.sessionState?.intent?.state;
-  if (!['Fulfilled', 'Failed'].includes(intentState)) return null;
-
+  // Lambda may return a correlated validation or fallback response from the
+  // DialogCodeHook while Lex keeps the intent InProgress. Only the per-turn
+  // identifier determines whether this session attribute belongs to this request.
   const raw = lexResponse.sessionState?.sessionAttributes?.elarynResponse;
   if (typeof raw !== 'string') return null;
 
@@ -61,7 +61,12 @@ router.post(
       authenticated: isAuthenticated,
     };
 
-    for (const key of ['rooms', 'facilities', 'suggestions', 'requiresLogin', 'bookingAction']) {
+    const slotToElicit = lexResponse.sessionState?.dialogAction?.slotToElicit;
+    const dateSlot = payload?.dateSlot
+      || (slotToElicit === 'CheckInDate' || slotToElicit === 'CheckOutDate' ? slotToElicit : undefined);
+    if (dateSlot === 'CheckInDate' || dateSlot === 'CheckOutDate') result.dateSlot = dateSlot;
+
+    for (const key of ['rooms', 'suggestions', 'requiresLogin', 'bookingAction']) {
       if (payload && payload[key] !== undefined) result[key] = payload[key];
     }
 

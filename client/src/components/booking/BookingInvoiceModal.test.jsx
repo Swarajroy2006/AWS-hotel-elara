@@ -75,7 +75,10 @@ describe('BookingInvoiceModal', () => {
     expect(screen.getByText(/₹15,500 \/ night/)).toBeInTheDocument();
     expect(screen.getByText('₹57,195')).toBeInTheDocument();
     expect(screen.getByText('pay_TestTxn123456')).toBeInTheDocument();
-    expect(screen.getByText(/Free cancellation until 2026-12-19/)).toBeInTheDocument();
+    expect(screen.getByText(/Free cancellation until 19\/12\/2026/)).toBeInTheDocument();
+    expect(screen.getByText('21/12/2026')).toBeInTheDocument();
+    expect(screen.getByText('24/12/2026')).toBeInTheDocument();
+    expect(screen.getByText('07/12/2026')).toBeInTheDocument();
   });
 
   it('sets a clean document title for PDF export, prints, and restores title afterprint', () => {

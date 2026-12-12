@@ -6,7 +6,7 @@ import EmptyState from '../../components/admin/EmptyState.jsx';
 import ErrorState from '../../components/admin/ErrorState.jsx';
 import LoadingSkeleton from '../../components/admin/LoadingSkeleton.jsx';
 import { getAdminRevenueReport, getAdminRooms } from '../../services/api/adminService.js';
-import { formatCurrency } from '../../utils/formatters.js';
+import { formatCurrency, formatDateDDMMYYYY } from '../../utils/formatters.js';
 
 function addDays(dateStr, days) {
   const d = new Date(`${dateStr}T00:00:00.000Z`);
@@ -63,7 +63,11 @@ function AdminReportsPage() {
   }, [loadReport]);
 
   const columns = [
-    { key: 'key', label: `Group (${groupBy})` },
+    {
+      key: 'key',
+      label: `Group (${groupBy})`,
+      render: (row) => groupBy === 'day' ? formatDateDDMMYYYY(row.key) : row.key,
+    },
     { key: 'bookingsCount', label: 'Bookings' },
     { key: 'nightsCount', label: 'Nights' },
     {

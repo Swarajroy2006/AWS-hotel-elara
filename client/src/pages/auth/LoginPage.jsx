@@ -59,6 +59,7 @@ function LoginPage({ adminMode = false }) {
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState('');
+  const [accountNotFound, setAccountNotFound] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [verificationRequired, setVerificationRequired] = useState(false);
   const [verificationChannel, setVerificationChannel] = useState('email');
@@ -105,6 +106,7 @@ function LoginPage({ adminMode = false }) {
     if (!password) next.password = 'Enter your password.';
     setErrors(next);
     setServerError('');
+    setAccountNotFound(false);
     if (Object.keys(next).length > 0) {
       focusFirstInvalidField(
         {
@@ -131,6 +133,7 @@ function LoginPage({ adminMode = false }) {
       });
       navigate(destination, { replace: true });
     } catch (error) {
+      setAccountNotFound(error.response?.data?.error?.code === 'ACCOUNT_NOT_FOUND');
       const needsVerification = !adminMode && error.response?.data?.error?.code === 'ACCOUNT_UNVERIFIED';
       setVerificationRequired(needsVerification);
       if (needsVerification) {
@@ -201,6 +204,7 @@ function LoginPage({ adminMode = false }) {
 
   const requestLoginOtp = async () => {
     setServerError('');
+    setAccountNotFound(false);
     setOtpMessage('');
     setSubmitting(true);
     try {
@@ -212,6 +216,7 @@ function LoginPage({ adminMode = false }) {
       setOtpMessage(result.message);
       setResendCountdown(result.resendAfterSeconds || 0);
     } catch (error) {
+      setAccountNotFound(error.response?.data?.error?.code === 'ACCOUNT_NOT_FOUND');
       setServerError(
         error.response?.data?.error?.message || 'A verification code could not be requested.'
       );
@@ -385,6 +390,8 @@ function LoginPage({ adminMode = false }) {
               onChange={(e) => {
                 setIdentifier(e.target.value);
                 setErrors((prev) => ({ ...prev, identifier: undefined }));
+                setAccountNotFound(false);
+                setServerError('');
               }}
               placeholder={
                 adminMode
@@ -434,6 +441,8 @@ function LoginPage({ adminMode = false }) {
                       setOtpSent(false);
                       setOtpCode('');
                       setResendCountdown(0);
+                      setAccountNotFound(false);
+                      setServerError('');
                       setErrors((prev) => ({ ...prev, identifier: undefined }));
                     }}
                     className={`inline-flex h-[42px] items-center justify-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-60 ${
@@ -602,6 +611,13 @@ function LoginPage({ adminMode = false }) {
       {serverError && (
         <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-900">
           {serverError}
+        </p>
+      )}
+      {accountNotFound && !adminMode && (
+        <p className="mt-3 text-center text-sm text-elara-muted">
+          <Link to={ROUTES.REGISTER} className="font-medium text-elara-forest underline hover:text-elara-dark">
+            Create account
+          </Link>
         </p>
       )}
 

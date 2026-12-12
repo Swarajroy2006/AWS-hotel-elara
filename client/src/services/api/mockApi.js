@@ -1,6 +1,5 @@
 import {
   DINING_FIXTURE,
-  FACILITIES_FIXTURE,
   GALLERY_FIXTURE,
   ROOMS_FIXTURE,
   TESTIMONIALS_FIXTURE,
@@ -32,7 +31,6 @@ export const mockRoomApi = {
 };
 
 export const mockHotelContentApi = {
-  async facilities() { return { facilities: FACILITIES_FIXTURE, source: 'fixtures' }; },
   async dining() { return { dining: DINING_FIXTURE, source: 'fixtures' }; },
   async gallery() { return { images: GALLERY_FIXTURE, source: 'fixtures' }; },
   async testimonials() { return { testimonials: TESTIMONIALS_FIXTURE, source: 'fixtures' }; },

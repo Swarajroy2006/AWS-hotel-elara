@@ -20,7 +20,7 @@ import {
   getAdminOperationsErrors,
   getAdminOperationsHealth,
 } from '../../services/api/adminService.js';
-import { formatCurrency } from '../../utils/formatters.js';
+import { formatCurrency, formatDateTimeDDMMYYYY } from '../../utils/formatters.js';
 
 const POLL_INTERVAL_MS = 30000;
 
@@ -38,9 +38,7 @@ function statusTone(status) {
 }
 
 function formatTimestamp(value) {
-  if (!value) return '—';
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? '—' : parsed.toLocaleString();
+  return formatDateTimeDDMMYYYY(value);
 }
 
 function AdminOperationsPage() {

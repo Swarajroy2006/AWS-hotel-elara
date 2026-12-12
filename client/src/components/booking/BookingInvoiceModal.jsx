@@ -10,7 +10,7 @@ import {
 import { HOTEL_INFO } from '../../constants/hotelInfo.js';
 import Button from '../common/Button.jsx';
 import ModalDialog from '../common/ModalDialog.jsx';
-import { formatCurrency } from '../../utils/formatters.js';
+import { formatCurrency, formatDateDDMMYYYY, formatDateTextDDMMYYYY } from '../../utils/formatters.js';
 
 const BOOKING_STATUS_META = {
   CONFIRMED: {
@@ -52,13 +52,7 @@ const PAYMENT_STATUS_LABEL = {
 };
 
 function formatDate(value) {
-  if (!value) return '—';
-  const date = new Date(value.length === 10 ? `${value}T00:00:00.000Z` : value);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat('en-US', {
-    dateStyle: 'medium',
-    timeZone: 'UTC',
-  }).format(date);
+  return formatDateDDMMYYYY(value);
 }
 
 function getRoomDetailForLineItem(item, rooms = []) {
@@ -371,7 +365,7 @@ export function BookingInvoiceModal({ invoice, onClose }) {
               {invoice.cancellationPolicy?.summary && (
                 <p>
                   <strong className="font-semibold text-elara-dark">Cancellation policy: </strong>
-                  {invoice.cancellationPolicy.summary}
+                  {formatDateTextDDMMYYYY(invoice.cancellationPolicy.summary)}
                 </p>
               )}
               <p className={invoice.cancellationPolicy?.summary ? 'mt-1.5' : ''}>

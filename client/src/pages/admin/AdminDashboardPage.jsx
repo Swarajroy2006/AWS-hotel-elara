@@ -12,6 +12,7 @@ import Button from '../../components/common/Button.jsx';
 import LoadingSkeleton from '../../components/admin/LoadingSkeleton.jsx';
 import { ROUTES } from '../../constants/routes.js';
 import { getAdminDashboard } from '../../services/api/adminService.js';
+import { formatDateDDMMYYYY } from '../../utils/formatters.js';
 
 const LEGACY_VIEW_REDIRECTS = {
   rooms: ROUTES.ADMIN_ROOMS,
@@ -19,10 +20,7 @@ const LEGACY_VIEW_REDIRECTS = {
   bookings: ROUTES.ADMIN_BOOKINGS,
 };
 
-const dateLabel = (value) =>
-  new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' }).format(
-    new Date(`${value}T00:00:00.000Z`)
-  );
+const dateLabel = formatDateDDMMYYYY;
 
 function Stat({ icon: Icon, label, value, note }) {
   return (

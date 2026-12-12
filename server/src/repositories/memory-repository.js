@@ -1300,6 +1300,38 @@ export class MemoryRepository {
     return this._transitionContentStatus(contentType, contentId, 'DRAFT', options);
   }
 
+  async deleteContent(contentType, contentId) {
+    const key = `${contentType}#${contentId}`;
+    const current = this.content.get(key);
+    if (!current) return false;
+    this.content.delete(key);
+    this.contentSlugs.delete(`${contentType}#${current.slug}`);
+    for (const assetId of [
+      current.imageAsset?.assetId,
+      current.heroImageAsset?.assetId,
+      current.aboutImageAsset?.assetId,
+      ...(current.secondaryImageAssets || []).map((asset) => asset.assetId),
+    ].filter(Boolean)) {
+      this.contentAssets.delete(assetId);
+    }
+    return true;
+  }
+
+  async deleteFacilities() {
+    const items = [...this.content.entries()]
+      .filter(([, item]) => item.contentType === 'FACILITY')
+      .map(([key]) => key);
+    for (const key of items) {
+      const [, contentId] = key.split('#');
+      await this.deleteContent('FACILITY', contentId);
+    }
+    return items.length;
+  }
+
+  async listFacilities() {
+    return [...this.content.values()].filter((item) => item.contentType === 'FACILITY');
+  }
+
   async getContentAsset(assetId) {
     const asset = this.contentAssets.get(assetId);
     return asset ? structuredClone(asset) : null;

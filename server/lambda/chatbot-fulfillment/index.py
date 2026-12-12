@@ -57,6 +57,10 @@ def _hotel_today() -> dt.date:
     return dt.datetime.now(HOTEL_TIME_ZONE).date()
 
 
+def _format_hotel_date(iso_date: str) -> str:
+    return dt.date.fromisoformat(iso_date).strftime("%d/%m/%Y")
+
+
 def _parse_hotel_date(raw_value: Any, today: dt.date | None = None) -> str | None:
     """Normalize explicit Indian dates and relative dates to Hotel Elara local ISO dates."""
     if not isinstance(raw_value, str):
@@ -151,10 +155,10 @@ def _get_nights(check_in: str, check_out: str) -> list[str]:
         start = dt.date.fromisoformat(check_in)
         end = dt.date.fromisoformat(check_out)
     except (TypeError, ValueError):
-        raise ValueError("Check-in and check-out must be valid dates in YYYY-MM-DD format.")
+        raise ValueError("Check-in and check-out must be valid calendar dates.")
 
     if start.isoformat() != check_in or end.isoformat() != check_out:
-        raise ValueError("Check-in and check-out must use YYYY-MM-DD format.")
+        raise ValueError("Check-in and check-out must be valid calendar dates.")
 
     today = _hotel_today()
     if start <= today:
@@ -163,8 +167,8 @@ def _get_nights(check_in: str, check_out: str) -> list[str]:
         raise ValueError("Check-out must be later than check-in.")
 
     count = (end - start).days
-    if count > 98:
-        raise ValueError("A reservation cannot exceed 98 nights.")
+    if count > 31:
+        raise ValueError("Maximum stay duration is 31 nights.")
     return [(start + dt.timedelta(days=index)).isoformat() for index in range(count)]
 
 
@@ -315,7 +319,7 @@ def _find_rooms(slots: dict[str, Any], intent_name: str) -> dict[str, Any]:
     elif nights:
         message = (
             f"I found {len(cards)} room option(s) without an active reservation or "
-            f"unexpired hold from {check_in} to {check_out}. "
+            f"unexpired hold from {_format_hotel_date(check_in)} to {_format_hotel_date(check_out)}. "
             "The nightly rates below are indicative only; the final quote is recalculated "
             "on the website before booking."
         )
@@ -384,32 +388,40 @@ def _availability_followup(
         if not parsed_date:
             return {
                 "intent": "RoomAvailabilityIntent",
-                "message": "Please enter your check-in date using DD/MM/YYYY or YYYY-MM-DD, for example 09/12/2026.",
+                "message": "Please enter your check-in date using DD/MM/YYYY, for example 09/12/2026.",
+                "dateSlot": "CheckInDate",
             }, False
         if dt.date.fromisoformat(parsed_date) <= today:
             return {
                 "intent": "RoomAvailabilityIntent",
                 "message": (
-                    f"Check-in must be a future date. Today at Hotel Elara is {today.isoformat()}. "
-                    "Please enter a future date using DD/MM/YYYY or YYYY-MM-DD."
+                    f"Check-in must be a future date. Today at Hotel Elara is {_format_hotel_date(today.isoformat())}. "
+                    "Please enter a future date using DD/MM/YYYY."
                 ),
+                "dateSlot": "CheckInDate",
             }, False
         attributes["elarynPendingCheckIn"] = parsed_date
         return {
             "intent": "RoomAvailabilityIntent",
-            "message": f"Your check-in date is {parsed_date}. What is your check-out date?",
+            "message": f"Your check-in date is {_format_hotel_date(parsed_date)}. What is your check-out date?",
+            "dateSlot": "CheckOutDate",
         }, False
 
     if not check_out:
         if not parsed_date:
             return {
                 "intent": "RoomAvailabilityIntent",
-                "message": "Please enter your check-out date using DD/MM/YYYY or YYYY-MM-DD.",
+                "message": "Please enter your check-out date using DD/MM/YYYY.",
+                "dateSlot": "CheckOutDate",
             }, False
         if dt.date.fromisoformat(parsed_date) <= dt.date.fromisoformat(check_in):
             return {
                 "intent": "RoomAvailabilityIntent",
-                "message": f"Check-out must be after check-in ({check_in}). Please enter a later date.",
+                "message": (
+                    f"Check-out must be after check-in ({_format_hotel_date(check_in)}). "
+                    "Please enter a later date using DD/MM/YYYY."
+                ),
+                "dateSlot": "CheckOutDate",
             }, False
         attributes["elarynPendingCheckOut"] = parsed_date
         return {
@@ -449,6 +461,343 @@ def _availability_followup(
     return result, True
 
 
+ACTIVE_BOOKING_INTENTS = {
+    "RoomAvailabilityIntent": ["CheckInDate", "CheckOutDate", "NumberOfGuests"],
+    "ReservationIntent": ["CheckInDate", "CheckOutDate", "NumberOfGuests", "RoomCategory"],
+}
+
+
+def _slot_is_filled(slot: Any) -> bool:
+    if not isinstance(slot, dict):
+        return False
+    value = slot.get("value") or {}
+    return bool(
+        value.get("interpretedValue")
+        or value.get("originalValue")
+        or value.get("resolvedValues")
+    )
+
+
+def _normalized_slot_date(slots: dict[str, Any], name: str) -> str | None:
+    slot = slots.get(name) or {}
+    value = slot.get("value") or {}
+    original = value.get("originalValue")
+    parsed = _parse_hotel_date(original)
+    if parsed:
+        return parsed
+    interpreted = value.get("interpretedValue") or next(iter(value.get("resolvedValues") or []), None)
+    return _parse_hotel_date(interpreted)
+
+
+def _validate_booking_slots(
+    intent_name: str,
+    slots: dict[str, Any],
+) -> tuple[str, str] | None:
+    """Return (slot to re-collect, user-safe message) for the first invalid value."""
+    if intent_name not in ACTIVE_BOOKING_INTENTS:
+        return None
+
+    check_in_slot = slots.get("CheckInDate")
+    check_out_slot = slots.get("CheckOutDate")
+    check_in = _normalized_slot_date(slots, "CheckInDate") if _slot_is_filled(check_in_slot) else None
+    check_out = _normalized_slot_date(slots, "CheckOutDate") if _slot_is_filled(check_out_slot) else None
+    today = _hotel_today()
+
+    if _slot_is_filled(check_in_slot):
+        if not check_in:
+            return "CheckInDate", "Please enter a valid check-in date using DD/MM/YYYY."
+        if dt.date.fromisoformat(check_in) <= today:
+            return "CheckInDate", "Check-in must be a future date."
+
+    if _slot_is_filled(check_out_slot):
+        if not check_out:
+            return "CheckOutDate", "Please enter a valid check-out date using DD/MM/YYYY."
+        if check_in:
+            start = dt.date.fromisoformat(check_in)
+            end = dt.date.fromisoformat(check_out)
+            if end <= start:
+                return "CheckOutDate", "Check-out must be later than check-in."
+            if (end - start).days > 31:
+                return "CheckOutDate", "Maximum stay duration is 31 nights."
+
+    guests_slot = slots.get("NumberOfGuests")
+    if _slot_is_filled(guests_slot):
+        guests_raw = _slot_value(slots, "NumberOfGuests")
+        try:
+            guests = int(guests_raw)
+        except (TypeError, ValueError):
+            return "NumberOfGuests", "Please enter a guest count between 1 and 12."
+        if guests < 1 or guests > 12:
+            return "NumberOfGuests", "Please enter a guest count between 1 and 12."
+
+    return None
+
+
+def _slot_prompt(slot_name: str) -> str:
+    prompts = {
+        "CheckInDate": "What date would you like to check in? (DD/MM/YYYY)",
+        "CheckOutDate": "What date would you like to check out? (DD/MM/YYYY)",
+        "NumberOfGuests": "How many guests will be staying? Please enter a number from 1 to 12.",
+        "RoomCategory": "Which room category would you like? For example, Deluxe, Executive, or Suite.",
+    }
+    return prompts.get(slot_name, "Please provide the requested information.")
+
+
+def _first_missing_booking_slot(intent_name: str, slots: dict[str, Any]) -> str | None:
+    for slot_name in ACTIVE_BOOKING_INTENTS.get(intent_name, []):
+        if not _slot_is_filled(slots.get(slot_name)):
+            return slot_name
+    return None
+
+
+def _remember_booking_flow(
+    intent_name: str,
+    slots: dict[str, Any],
+    attributes: dict[str, str],
+) -> str | None:
+    expected = ACTIVE_BOOKING_INTENTS[intent_name]
+    compact_slots = {name: slots.get(name) for name in expected}
+    attributes["elarynActiveIntent"] = intent_name
+    attributes["elarynActiveSlots"] = json.dumps(compact_slots, ensure_ascii=False, separators=(",", ":"))
+    next_slot = _first_missing_booking_slot(intent_name, compact_slots)
+    if next_slot:
+        attributes["elarynActiveSlot"] = next_slot
+    else:
+        attributes.pop("elarynActiveSlot", None)
+    return next_slot
+
+
+def _dialog_response(
+    dialog_action: dict[str, Any],
+    attributes: dict[str, str],
+    message: str,
+    intent_name: str,
+    turn_id: str,
+    slots: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    payload = {"message": message, "intent": intent_name, "turnId": turn_id}
+    if dialog_action.get("type") == "ElicitSlot" and dialog_action.get("slotToElicit") in {
+        "CheckInDate",
+        "CheckOutDate",
+    }:
+        payload["dateSlot"] = dialog_action["slotToElicit"]
+    attributes["elarynResponse"] = json.dumps(
+        payload,
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+    session_state: dict[str, Any] = {
+        "dialogAction": dialog_action,
+        "sessionAttributes": attributes,
+    }
+    if dialog_action.get("type") == "ElicitSlot":
+        session_state["intent"] = {
+            "name": intent_name,
+            "state": "InProgress",
+            "slots": slots or {},
+        }
+    return {
+        "sessionState": session_state,
+        "messages": [{"contentType": "PlainText", "content": message[:1000]}],
+    }
+
+
+def _resume_active_booking_flow(
+    event: dict[str, Any],
+    attributes: dict[str, str],
+    turn_id: str,
+) -> dict[str, Any] | None:
+    intent_name = attributes.get("elarynActiveIntent")
+    if intent_name not in ACTIVE_BOOKING_INTENTS:
+        return None
+
+    try:
+        slots = json.loads(attributes.get("elarynActiveSlots") or "{}")
+    except (TypeError, json.JSONDecodeError):
+        slots = {}
+    if not isinstance(slots, dict):
+        slots = {}
+
+    slot_name = attributes.get("elarynActiveSlot") or _first_missing_booking_slot(intent_name, slots)
+    transcript = str(event.get("inputTranscript") or "").strip()
+
+    # Recover common date and numeric answers when Lex routed an otherwise valid
+    # slot answer to FallbackIntent. Other unexpected text is not stored as a slot.
+    if slot_name in {"CheckInDate", "CheckOutDate"}:
+        parsed_date = _parse_hotel_date(transcript)
+        if parsed_date:
+            slots[slot_name] = {
+                "shape": "Scalar",
+                "value": {
+                    "originalValue": transcript,
+                    "interpretedValue": parsed_date,
+                    "resolvedValues": [parsed_date],
+                },
+            }
+    elif slot_name == "NumberOfGuests":
+        guest_match = re.fullmatch(r"(\d{1,2})(?:\s+guests?)?", transcript, re.IGNORECASE)
+        if guest_match:
+            guests = guest_match.group(1)
+            slots[slot_name] = {
+                "shape": "Scalar",
+                "value": {
+                    "originalValue": transcript,
+                    "interpretedValue": guests,
+                    "resolvedValues": [guests],
+                },
+            }
+
+    invalid = _validate_booking_slots(intent_name, slots)
+    if invalid:
+        invalid_slot, message = invalid
+        slots[invalid_slot] = None
+        attributes["elarynActiveSlots"] = json.dumps(slots, ensure_ascii=False, separators=(",", ":"))
+        attributes["elarynActiveSlot"] = invalid_slot
+        return _dialog_response(
+            {"type": "ElicitSlot", "slotToElicit": invalid_slot},
+            attributes,
+            message,
+            intent_name,
+            turn_id,
+            slots,
+        )
+
+    next_slot = _first_missing_booking_slot(intent_name, slots)
+    if next_slot:
+        attributes["elarynActiveSlots"] = json.dumps(slots, ensure_ascii=False, separators=(",", ":"))
+        attributes["elarynActiveSlot"] = next_slot
+        message = f"I didn't catch that. {_slot_prompt(next_slot)}"
+        return _dialog_response(
+            {"type": "ElicitSlot", "slotToElicit": next_slot},
+            attributes,
+            message,
+            intent_name,
+            turn_id,
+            slots,
+        )
+
+    # All required fields were recovered from the user's latest message.
+    # Delegate the restored intent so Lex proceeds to its configured fulfillment hook.
+    attributes["elarynActiveSlots"] = json.dumps(slots, ensure_ascii=False, separators=(",", ":"))
+    return {
+        "sessionState": {
+            "dialogAction": {"type": "Delegate"},
+            "intent": {
+                "name": intent_name,
+                "state": "ReadyForFulfillment",
+                "slots": slots,
+            },
+            "sessionAttributes": attributes,
+        }
+    }
+
+
+def _handle_dialog_code_hook(
+    event: dict[str, Any],
+    intent: dict[str, Any],
+    attributes: dict[str, str],
+    request_attributes: dict[str, Any],
+    turn_id: str,
+) -> dict[str, Any]:
+    intent_name = intent.get("name") or "FallbackIntent"
+    slots = intent.get("slots") or {}
+
+    if intent_name == "FallbackIntent":
+        if attributes.get("elarynPendingAvailability") == "true":
+            payload, _ = _availability_followup(event, attributes)
+            message = str(payload.get("message") or "Please provide your booking details.")
+            payload_intent = payload.get("intent") or "RoomAvailabilityIntent"
+            response = _dialog_response(
+                {"type": "ElicitIntent"},
+                attributes,
+                message,
+                payload_intent,
+                turn_id,
+            )
+            if payload.get("rooms") is not None or payload.get("dateSlot") is not None:
+                parsed = json.loads(attributes["elarynResponse"])
+                parsed.update({
+                    key: payload[key]
+                    for key in ("rooms", "checkIn", "checkOut", "dateSlot")
+                    if key in payload
+                })
+                attributes["elarynResponse"] = json.dumps(parsed, ensure_ascii=False, separators=(",", ":"), default=_json_default)
+                response["sessionState"]["sessionAttributes"] = attributes
+            return response
+
+        resumed = _resume_active_booking_flow(event, attributes, turn_id)
+        if resumed:
+            return resumed
+
+        attributes.pop("elarynActiveIntent", None)
+        attributes.pop("elarynActiveSlots", None)
+        attributes.pop("elarynActiveSlot", None)
+        message = (
+            "I didn't understand that request. I can help with rooms, availability, prices, "
+            "reservations, hotel facilities, and hotel information. What would you like to do?"
+        )
+        response = _dialog_response(
+            {"type": "ElicitIntent"},
+            attributes,
+            message,
+            "FallbackIntent",
+            turn_id,
+        )
+        parsed = json.loads(attributes["elarynResponse"])
+        parsed["suggestions"] = [
+            "Show me rooms",
+            "Check room availability",
+            "Room prices",
+            "Hotel facilities",
+            "Contact the concierge",
+        ]
+        attributes["elarynResponse"] = json.dumps(parsed, ensure_ascii=False, separators=(",", ":"))
+        response["sessionState"]["sessionAttributes"] = attributes
+        return response
+
+    # A newly recognized intent supersedes an interrupted booking flow. This is
+    # deliberate: switching to another request starts that request cleanly.
+    if attributes.get("elarynActiveIntent") and attributes.get("elarynActiveIntent") != intent_name:
+        attributes.pop("elarynActiveIntent", None)
+        attributes.pop("elarynActiveSlots", None)
+        attributes.pop("elarynActiveSlot", None)
+
+    if intent_name in ACTIVE_BOOKING_INTENTS:
+        invalid = _validate_booking_slots(intent_name, slots)
+        if invalid:
+            invalid_slot, message = invalid
+            updated_slots = dict(slots)
+            updated_slots[invalid_slot] = None
+            attributes["elarynActiveIntent"] = intent_name
+            attributes["elarynActiveSlots"] = json.dumps(updated_slots, ensure_ascii=False, separators=(",", ":"))
+            attributes["elarynActiveSlot"] = invalid_slot
+            return _dialog_response(
+                {"type": "ElicitSlot", "slotToElicit": invalid_slot},
+                attributes,
+                message,
+                intent_name,
+                turn_id,
+                updated_slots,
+            )
+        _remember_booking_flow(intent_name, slots, attributes)
+    else:
+        attributes.pop("elarynActiveIntent", None)
+        attributes.pop("elarynActiveSlots", None)
+        attributes.pop("elarynActiveSlot", None)
+        if attributes.get("elarynPendingAvailability") == "true":
+            attributes.pop("elarynPendingAvailability", None)
+            attributes.pop("elarynPendingCheckIn", None)
+            attributes.pop("elarynPendingCheckOut", None)
+
+    return {
+        "sessionState": {
+            "dialogAction": {"type": "Delegate"},
+            "intent": intent,
+            "sessionAttributes": attributes,
+        }
+    }
+
+
 def _fulfill(event: dict[str, Any]) -> dict[str, Any]:
     session_state = event.get("sessionState") or {}
     intent = session_state.get("intent") or {}
@@ -484,7 +833,7 @@ def _fulfill(event: dict[str, Any]) -> dict[str, Any]:
             )
         if intent_name == "RoomDiscoveryIntent" and result.get("rooms") and not result.get("checkIn"):
             result["message"] += (
-                " You can type your check-in date now; use DD/MM/YYYY or YYYY-MM-DD."
+                " You can type your check-in date now using DD/MM/YYYY."
             )
             result["suggestions"] = ["Check room availability", "Room prices", "Hotel facilities"]
         return result
@@ -594,20 +943,18 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     request_attributes = event.get("requestAttributes") or {}
     invocation_source = event.get("invocationSource")
 
-    # Existing Lex intents use an initial dialog code hook before slot collection.
-    # Delegate that stage to Lex unchanged; run hotel logic only during fulfillment.
-    if invocation_source == "DialogCodeHook":
-        return {
-            "sessionState": {
-                "dialogAction": {"type": "Delegate"},
-                "intent": intent,
-                "sessionAttributes": original_attributes,
-            }
-        }
-
     attributes = dict(original_attributes)
     turn_id = request_attributes.get("elaraTurnId", "")
     response_intent_name = intent_name
+
+    if invocation_source == "DialogCodeHook":
+        return _handle_dialog_code_hook(
+            event,
+            intent,
+            attributes,
+            request_attributes,
+            turn_id,
+        )
 
     try:
         if intent_name == "FallbackIntent" and attributes.get("elarynPendingAvailability") == "true":
@@ -624,6 +971,9 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
                 attributes.pop("elarynPendingCheckIn", None)
                 attributes.pop("elarynPendingCheckOut", None)
 
+        attributes.pop("elarynActiveIntent", None)
+        attributes.pop("elarynActiveSlots", None)
+        attributes.pop("elarynActiveSlot", None)
         payload["intent"] = payload.get("intent") or response_intent_name
         payload["authenticated"] = (
             payload.get("authenticated")

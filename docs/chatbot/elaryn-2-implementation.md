@@ -1,4 +1,4 @@
-# Elaryn 2.0 — Hotel Elara integrated virtual concierge
+# Elaryn 2.0 — Hotel Elara integrated virtual assistant
 
 ## AWS deployment identity
 
@@ -9,7 +9,7 @@
 | AWS Region / locale | `us-east-1` / `en_US` |
 | Test alias | `Elaryn2Test` (`FIVJNMT9RP`) |
 | Alias status | `Available` |
-| Alias target version | `8` |
+| Alias target version | `11` |
 | Lambda function | `HotelElara-Elaryn2-Fulfillment` |
 | Lambda runtime | Python 3.12 |
 | Lambda region | `us-east-1` |
@@ -40,7 +40,7 @@ Lambda → Lex response/session attributes → Express → React widget
 
 **Fulfillment runs in AWS Lambda, not Express.** Express is the same-origin security and runtime gateway: it validates the request, forwards an authentication boolean and turn ID to Lex, then returns Lex/Lambda's response to the widget. The browser never calls Lex or Lambda directly.
 
-Lex handles natural-language intent recognition and slot collection. The Lambda function `HotelElara-Elaryn2-Fulfillment` handles the hotel-specific fulfillment. All 11 custom intents in published bot version 8 have active fulfillment code hooks. Optional/no-slot intents proceed from their initial dialog hook to `FulfillIntent`; required-slot intents retain the prompted multi-turn sequence and invoke fulfillment after the final required slot.
+Lex handles natural-language intent recognition and slot collection. The Lambda function `HotelElara-Elaryn2-Fulfillment` handles hotel-specific fulfillment and dialog validation. All 11 custom intents in published bot version 9 have active fulfillment code hooks. `RoomAvailabilityIntent`, `ReservationIntent`, and `FallbackIntent` also have the intent-level dialog code hook enabled. Required booking slots invoke the Lambda after successful capture using `slotCaptureSetting.codeHook`; invalid captured values are cleared and the same slot is re-elicited. The separate `elicitationCodeHook` remains enabled for slot-capture retries.
 
 ## Lambda data and behavior
 
@@ -54,7 +54,7 @@ The handler in `server/lambda/chatbot-fulfillment/index.py`:
 - Queries active room records from the existing table's `GSI1` partition.
 - Filters rooms by category, bed type, guest count, currency and optional nightly budget.
 - Checks room-night records on the base table using a strongly consistent query. Active reservations and unexpired holds block availability; expired holds do not.
-- Validates date format, future check-in, checkout after check-in and the 98-night maximum using Hotel Elara's `Asia/Kolkata` calendar date.
+- Validates date format, future check-in, checkout after check-in and the 31-night maximum using Hotel Elara's `Asia/Kolkata` calendar date. These validations run during slot capture, before Lex advances to the next required slot, and are repeated during final fulfillment.
 - Normalizes Indian day-first dates (`DD/MM/YYYY` and `DD-MM-YYYY`), ISO (`YYYY-MM-DD`), and `today` / `tomorrow` / `day after tomorrow` relative to Kolkata.
 - Preserves a short availability follow-up after room discovery, so guests may type check-in date, check-out date and guest count without having to restart with the `Check room availability` quick prompt.
 - Reads only published (`PUBLISHED`) facility content.
@@ -115,45 +115,48 @@ Do not put AWS credentials, Razorpay secrets, guest cookies or other server secr
 
 ## Date-flow implementation status
 
-The Lambda source in this branch adds a session-attribute state machine for follow-up dates after room discovery. It is covered by `server/lambda/chatbot-fulfillment/test_handler.py`; CI runs this with Python's standard `unittest` runner. The live Lambda currently needs the updated source package deployed before this follow-up behavior and day-first date parsing are available in AWS. Do not assume a GitHub branch commit automatically updates an AWS Lambda function.
-To deploy the updated handler from PowerShell after reviewing the PR branch:
+The deployed Lambda contains the date and room-search follow-up state machine, slot-by-slot validation, fallback recovery, and day-first date parsing. The active test Lambda configuration is:
+- Function state: `Active`
+- Last update status: `Successful`
+- Last modified: `2026-12-09T15:18:02Z`
+- Code SHA-256: `RvSxby9IRvzdx1a1j/hGBJPc/2v3teCqM/UwrWxv/g4=`
+- Runtime: Python 3.12
 
-```powershell
-Set-Location server/lambda/chatbot-fulfillment
-Compress-Archive -Path .\index.py -DestinationPath .\function.zip -Force
-aws lambda update-function-code --function-name HotelElara-Elaryn2-Fulfillment --region us-east-1 --zip-file fileb://function.zip
-aws lambda wait function-updated --function-name HotelElara-Elaryn2-Fulfillment --region us-east-1
-Remove-Item .\function.zip
-```
+The published Lex test alias `Elaryn2Test` now targets bot version `11`. Its alias ID remains `FIVJNMT9RP`, so the website's existing `LEX_BOT_ALIAS_ID` value does not need to change. Version 10 remains available as a rollback target. The separate `TestBotAlias` continues to target Draft for console testing. Check-in/check-out prompts specify `DD/MM/YYYY` for consistent user-facing date convention. The React client must continue sending ISO `YYYY-MM-DD` values to Lex and the API after formatting the selected calendar date for display.
 
-This package contains only `index.py`; boto3 is available in the Python 3.12 Lambda runtime. Use an AWS deployment identity that is allowed to update this one test Lambda. This updates the test Lambda's unqualified function code used by both test aliases; it does not change the Lex bot version or attach new database permissions.
+The 31-night maximum applies to the chatbot's search/validation path. The existing website booking quote and booking services remain authoritative for final availability, rates, taxes, fees, promotions, cancellation terms, holds, and booking creation.
 
 ## Verification and release status
 
-Verified in AWS:
-1. Bot `Elaryn-2-0` is `Available`; alias `Elaryn2Test` is `Available` and points to bot version 8. Versions 6 and 7 remain published and available as rollback targets.
-2. Both `Elaryn2Test` (published version 8) and `TestBotAlias` (Draft) have their locale setting pointed to the `HotelElara-Elaryn2-Fulfillment` Lambda ARN. Direct Lex Runtime tests against `TestBotAlias` returned Lambda fulfillment for greeting and room discovery.
-3. All 11 custom intents in bot version 8 have active fulfillment code hooks; Lambda invocation is restricted to the test alias.
-4. The Lambda function is active with successful configuration update status; the Lex service has scoped invoke permission.
-5. Direct Lex `RecognizeText` smoke tests on the v8 test alias completed Lambda fulfillment for greeting, room discovery, hotel information, facilities intent, and payment help. The facilities response correctly reports that no published facility entry is currently available.
-6. Multi-turn room availability passed: Lex collected check-in, check-out and guest count, then Lambda returned date-specific room-night availability results. Multi-turn reservation passed: Lex collected check-in, check-out, guest count and room category, then Lambda returned matching rooms and directed the guest to complete booking on the authenticated website.
-7. Optional/no-slot intents now use `FulfillIntent` after the initial dialog hook; the final required slots in `RoomAvailabilityIntent` (`NumberOfGuests`) and `ReservationIntent` (`RoomCategory`) now use `FulfillIntent` after capture. The prior v6/v7 versions remain available for rollback.
-8. Earlier room/facility invocations exposed a DynamoDB `Decimal` JSON-serialization error. The deployed Lambda includes a `Decimal` serializer; post-update logs show no repeat of that exception.
+Verified in AWS on December 9, 2026:
+1. Bot `Elaryn-2-0` is `Available`; published alias `Elaryn2Test` is `Available` and points to bot version 11. Version 10 remains available as a rollback target.
+2. `Elaryn2Test` (published version 9) and `TestBotAlias` (Draft) both point to the `HotelElara-Elaryn2-Fulfillment` Lambda ARN. Lambda resource permissions remain restricted to these two aliases.
+3. All 11 custom intents in bot version 9 have active fulfillment hooks. The `RoomAvailabilityIntent`, `ReservationIntent`, and `FallbackIntent` have their intent-level dialog code hook enabled. The required slots for availability/reservation have successful-capture hooks enabled. Their date prompts specify `DD/MM/YYYY`; the frontend date picker must display that format while preserving ISO `YYYY-MM-DD` values in the API contract.
+4. Lambda reports `State=Active` and `LastUpdateStatus=Successful`. Its execution role still has read-only DynamoDB `Query` access and CloudWatch logging only; no booking-write or payment permission was added.
+5. Direct Lex Runtime tests against the published v9 alias passed:
+   - Past check-in returns `Check-in must be a future date.` and re-elicits `CheckInDate`.
+   - Checkout equal to or earlier than check-in returns `Check-out must be later than check-in.` and re-elicits `CheckOutDate`.
+   - A stay longer than 31 nights returns `Maximum stay duration is 31 nights.` and re-elicits `CheckOutDate`.
+   - Guest counts outside 1–12 are rejected and re-elicited immediately.
+   - Unsupported input returns a helpful fallback response.
+   - A user can interrupt an availability/reservation flow with `What time is check-in?`; Lex answers with hotel information rather than remaining stuck in the date flow.
+6. Multi-turn availability and reservation searches both passed through Lambda to the existing DynamoDB table. Room cards remain indicative rates; the website must recalculate the final booking quote and availability.
+7. The facilities intent currently reports that no published facility entry is available. Publish facility CMS entries if a detailed facilities response is required.
 
-GitHub Actions run #39 (run ID `47896075545`) on branch commit `e540f15`:
+GitHub Actions run #57 (run ID `48330224673`) on the main branch:
 - `npm ci`: passed.
 - Client production build: passed.
 - Client/server ESLint: passed.
 - Python Lambda `py_compile`: passed.
-- Tests: 171 passed, 6 failed. The six remaining failures are in existing OTP/authentication, editorial image upload, and observability tests; the chatbot API tests pass.
+- Focused Lambda tests: 19/19 passed.
+- Full Node suite: 175/181 passed. Six unrelated existing OTP/authentication, editorial image upload, and observability tests still fail; chatbot-specific tests pass.
 
-The current test alias has been exercised directly through Lex Runtime. A fresh direct check returned five room cards from DynamoDB through Lambda. This is not a deployed website end-to-end test; the Express hosting runtime identity still blocks production activation. The new branch-only follow-up/date handler changes are not in the deployed Lambda package until the deployment steps above are run.
+The AWS Lex runtime alias is verified. Local website testing should use `LEX_BOT_ALIAS_ID=FIVJNMT9RP` and the backend's existing AWS credentials. The deployed Vercel Express runtime identity remains unconfirmed because the connected Vercel account did not show a project linked to this repository; this is separate from the Lex/Lambda/DynamoDB integration.
 
-## Remaining before merge / website activation
+## Remaining before production website activation
 
-1. Resolve the six remaining existing CI test failures without skipping tests or weakening assertions.
-2. Identify the actual Express hosting runtime principal and grant only the scoped `lex:RecognizeText` permission (or configure verified OIDC → STS).
-3. Deploy the updated `server/lambda/chatbot-fulfillment/index.py` package to `HotelElara-Elaryn2-Fulfillment` in `us-east-1`, then retest date follow-ups and India date parsing through both Lex aliases.
-4. Configure the server-only Lex environment variables and an AWS credential provider for the actual host; test the React widget through the deployed website.
-4. Publish facility CMS records if the facilities intent is expected to return a detailed facilities list; it currently responds safely that no published entry is available.
-5. Keep PR #31 in draft until the above checks pass. Do not modify or replace the original `Elaryn` bot.
+1. Resolve the six remaining unrelated CI test failures without skipping tests or weakening assertions.
+2. Identify the actual deployed Express hosting runtime principal and grant only the scoped `lex:RecognizeText` permission (or configure verified OIDC → STS).
+3. Verify the React widget end-to-end through the deployed website after its Express host is configured with the Lex runtime identity.
+4. Publish facility CMS records if the facilities intent should return detailed facility information.
+5. Do not modify or replace the original `Elaryn` bot.

@@ -15,7 +15,7 @@ import PaginationControls from '../../components/admin/PaginationControls.jsx';
 import StatusBadge from '../../components/admin/StatusBadge.jsx';
 import { ROUTES } from '../../constants/routes.js';
 import { getAdminBookingsPage, getAdminRooms } from '../../services/api/adminService.js';
-import { formatCurrency } from '../../utils/formatters.js';
+import { formatCurrency, formatDateDDMMYYYY, formatDateTimeDDMMYYYY } from '../../utils/formatters.js';
 
 const BOOKING_STATUS_OPTIONS = [
   'PENDING_PAYMENT',
@@ -149,7 +149,7 @@ function AdminBookingsPage() {
             {row.bookingId.slice(0, 12)}…
           </Link>
           <p className="text-xs text-elara-muted">
-            {row.createdAt ? row.createdAt.slice(0, 10) : '—'}
+            {formatDateTimeDDMMYYYY(row.createdAt)}
           </p>
         </div>
       ),
@@ -181,7 +181,7 @@ function AdminBookingsPage() {
       label: 'Stay',
       render: (row) => (
         <span className="whitespace-nowrap text-xs">
-          {row.checkIn} → {row.checkOut}
+          {formatDateDDMMYYYY(row.checkIn)} → {formatDateDDMMYYYY(row.checkOut)}
         </span>
       ),
     },

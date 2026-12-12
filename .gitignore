@@ -19,6 +19,9 @@ build/
 client/dist/
 server/dist/
 
+# Tool/runtime artifacts
+.github/modernize/
+
 # Logs
 logs/
 *.log

@@ -6,7 +6,7 @@ export const ACADEMIC_PROJECT = {
   name: 'Hotel Elara',
   website: 'https://hotelelara.xyz/',
   type: 'Hotel Booking and Management Web Application',
-  subtitle: 'A Student Internship Project in Cloud Computing and Web Application Development.',
+  subtitle: 'An Amazon Web Services (AWS) internship project focused on cloud computing and web application development.',
   internship: 'AWS Internship Project',
   semester: '5th Semester',
   team: 'Team 04 – Six Of A Kind',
