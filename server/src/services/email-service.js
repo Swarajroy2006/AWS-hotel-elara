@@ -573,3 +573,30 @@ export async function sendBookingStatusUpdate({ to, firstName, booking, status }
   });
   return sendEmail({ to, subject: template.subject, text: template.text, html: template.html });
 }
+
+export async function sendEmailEvent(event) {
+  const data = { to: event.recipientEmail, firstName: event.recipientName || 'Guest', ...(event.payload || {}) };
+  switch (event.eventType) {
+    case 'BOOKING_CONFIRMED': return sendBookingConfirmation({ ...data, booking: data.booking || data });
+    case 'BOOKING_CANCELLED': return sendBookingCancellation({ ...data, booking: data.booking || data });
+    case 'BOOKING_MODIFIED': return sendBookingModification({ ...data, booking: data.booking || data });
+    case 'PASSWORD_RESET_REQUESTED': return sendRegistrationOtp({ ...data, purpose: 'password-reset' });
+    case 'PASSWORD_CHANGED': return sendPasswordResetConfirmation(data);
+    case 'PAYMENT_CAPTURED': return sendEventTemplate({ ...data, subject: 'Payment received - Hotel Elara', title: 'Payment received', intro: 'Your payment was accepted by Hotel Elara.', bodyRows: [['Booking reference', data.bookingId || data.booking?.bookingId], ...(data.amount ? [['Amount', formatCurrency(data.amount, data.currency || 'INR')]] : [])] });
+    case 'PAYMENT_FAILED': return sendEventTemplate({ ...data, subject: 'Payment issue - Hotel Elara', title: 'Payment was not completed', intro: 'Hotel Elara could not confirm the payment for your booking.', bodyRows: [['Booking reference', data.bookingId || data.booking?.bookingId]] });
+    case 'REFUND_CREATED': return sendEventTemplate({ ...data, subject: 'Refund created - Hotel Elara', title: 'Your refund was created', intro: 'A refund has been created for your Hotel Elara booking.', bodyRows: [['Booking reference', data.bookingId || data.booking?.bookingId], ...(data.amount ? [['Refund amount', formatCurrency(data.amount, data.currency || 'INR')]] : [])] });
+    case 'EMAIL_ADDED': return sendAccountSecurityNotification({ ...data, action: 'A new email address was added to your account.' });
+    case 'EMAIL_UPDATED': return sendAccountSecurityNotification({ ...data, action: 'Your email address was updated.' });
+    case 'MOBILE_NUMBER_ADDED': return sendAccountSecurityNotification({ ...data, action: 'A mobile number was added to your account.' });
+    case 'MOBILE_NUMBER_UPDATED': return sendAccountSecurityNotification({ ...data, action: 'Your mobile number was updated.' });
+    case 'PROFILE_UPDATED': return sendAccountSecurityNotification({ ...data, action: 'Your profile details were updated.' });
+    case 'SECURITY_SETTINGS_UPDATED': return sendAccountSecurityNotification({ ...data, action: 'Your security settings were updated.' });
+    case 'LOGIN_SECURITY_ALERT':
+    case 'ADMIN_ACCOUNT_CHANGE': return sendAccountSecurityNotification({ ...data, action: data.action || 'An account security event was recorded.' });
+    default: throw Object.assign(new Error('Invalid email event type.'), { code: 'INVALID_EMAIL_EVENT' });
+  }
+}
+async function sendEventTemplate({ to, firstName, subject, title, intro, bodyRows = [] }) {
+  const template = wrapTemplate({ subject, title, intro: `Dear ${firstName || 'Guest'}, ${intro}`, bodyRows });
+  return sendEmail({ to, subject: template.subject, text: template.text, html: template.html });
+}

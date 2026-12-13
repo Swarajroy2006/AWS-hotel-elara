@@ -52,12 +52,27 @@ export class MemoryRepository {
     this.testOtpChallenges = new Map();
     this.sessions = new Map();
     this.auditLogs = [];
+    this.emailEvents = new Map();
+    this.emailEventByIdempotency = new Map();
     this.adminBootstrapClaimed = false;
   }
 
   async healthCheck() {
     return true;
   }
+
+  async putEmailEvent(event) {
+    const existingId = this.emailEventByIdempotency.get(event.idempotencyKey);
+    if (existingId) return { duplicate: true, event: structuredClone(this.emailEvents.get(existingId)) };
+    this.emailEvents.set(event.eventId, structuredClone(event));
+    this.emailEventByIdempotency.set(event.idempotencyKey, event.eventId);
+    return { duplicate: false, event: structuredClone(event) };
+  }
+  async getEmailEvent(eventId) { return structuredClone(this.emailEvents.get(eventId) || null); }
+  async listEmailEvents({ statuses = [], availableBefore, limit = 10 } = {}) { return [...this.emailEvents.values()].filter((event) => statuses.includes(event.status) && (!availableBefore || event.availableAt <= availableBefore)).sort((a, b) => a.availableAt.localeCompare(b.availableAt)).slice(0, limit).map((event) => structuredClone(event)); }
+  async claimEmailEvent(eventId, workerId, lockedAt) { const event = this.emailEvents.get(eventId); if (!event || !['PENDING', 'RETRYING'].includes(event.status)) return null; event.status = 'PROCESSING'; event.lockedBy = workerId; event.lockedAt = lockedAt; event.updatedAt = lockedAt; return structuredClone(event); }
+  async updateEmailEvent(eventId, updates) { const event = this.emailEvents.get(eventId); if (!event) throw new AppError(404, 'Email event not found.', 'EMAIL_EVENT_NOT_FOUND'); Object.assign(event, structuredClone(updates)); return structuredClone(event); }
+  async releaseStaleEmailClaims(before) { let released = 0; for (const event of this.emailEvents.values()) { if (event.status === 'PROCESSING' && event.lockedAt && event.lockedAt < before) { event.status = 'RETRYING'; event.lockedAt = null; event.lockedBy = null; event.availableAt = new Date().toISOString(); released += 1; } } return released; }
 
   async listRooms() {
     return [...this.rooms.values()].map((room) => structuredClone(room));
@@ -302,6 +317,8 @@ export class MemoryRepository {
 
     const effectiveTimestamp = capturedAt || simulatedAt || new Date(nowEpoch * 1000).toISOString();
     booking.status = 'CONFIRMED';
+    booking.amountPaidMinorUnits = Number(booking.paymentAmount || 0);
+    booking.amountDueMinorUnits = 0;
     if (isRazorpay) {
       booking.paymentStatus = 'CAPTURED';
       booking.razorpayPaymentId = paymentId;

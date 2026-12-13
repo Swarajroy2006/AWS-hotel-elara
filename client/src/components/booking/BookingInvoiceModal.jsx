@@ -49,6 +49,7 @@ const PAYMENT_STATUS_LABEL = {
   CREATED: 'Pending',
   FAILED: 'Failed',
   EXPIRED: 'Expired',
+  PARTIALLY_PAID: 'Partially Paid',
 };
 
 function formatDate(value) {
@@ -107,6 +108,8 @@ export function BookingInvoiceModal({ invoice, onClose }) {
     invoice?.razorpayPaymentId ||
     invoice?.payment?.razorpayPaymentId ||
     null;
+  const paymentSummary = invoice?.paymentSummary || {};
+  const amountDue = Number(paymentSummary.amountDue || 0);
 
   const handlePrint = () => {
     if (invoice?.invoiceId) {
@@ -355,6 +358,18 @@ export function BookingInvoiceModal({ invoice, onClose }) {
                   </tfoot>
                 </table>
               </div>
+            </section>
+
+            <section aria-label="Payment summary" className="mt-6 rounded-lg border border-elara-gold/35 bg-elara-ivory/55 p-4 text-sm">
+              {invoice.modificationNotice && (
+                <p className="font-semibold text-elara-forest">{invoice.modificationNotice}</p>
+              )}
+              <dl className="mt-2 grid gap-1 sm:grid-cols-3">
+                <div><dt className="text-elara-muted">Updated total</dt><dd className="font-semibold">{formatCurrency(paymentSummary.totalAmount ?? invoice.pricing?.totalAmount, currency)}</dd></div>
+                <div><dt className="text-elara-muted">Amount paid</dt><dd className="font-semibold">{formatCurrency(paymentSummary.amountPaid || 0, currency)}</dd></div>
+                <div><dt className="text-elara-muted">Amount due</dt><dd className="font-semibold">{formatCurrency(amountDue, currency)}</dd></div>
+              </dl>
+              {amountDue > 0 && <p className="mt-2 font-medium text-amber-900">Due amount: {formatCurrency(amountDue, currency)}</p>}
             </section>
 
             {/* Cancellation & Property Hours */}

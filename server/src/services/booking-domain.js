@@ -344,6 +344,20 @@ export function normalizeBookingRecord(booking) {
     ],
   };
 
+  // paymentAmount is the current invoice total (in paise), not the amount
+  // collected. Keep the collected amount separate so a later modification
+  // cannot make the original payment appear to cover the new total.
+  const amountPaidMinorUnits = Number.isSafeInteger(booking.amountPaidMinorUnits)
+    ? booking.amountPaidMinorUnits
+    : ['CAPTURED', 'SIMULATED'].includes(booking.paymentStatus)
+      ? Number(booking.paymentAmount || 0)
+      : 0;
+  const totalAmountMinorUnits = Math.round(Number(totalAmount) * 100);
+  const amountDueMinorUnits = Math.max(0, totalAmountMinorUnits - amountPaidMinorUnits);
+  const derivedPaymentStatus = amountDueMinorUnits === 0
+    ? (booking.paymentStatus === 'SIMULATED' ? 'SIMULATED' : 'CAPTURED')
+    : amountPaidMinorUnits > 0 ? 'PARTIALLY_PAID' : booking.paymentStatus;
+
   const timeline = Array.isArray(booking.timeline) && booking.timeline.length > 0
     ? booking.timeline
     : [
@@ -373,6 +387,9 @@ export function normalizeBookingRecord(booking) {
 
   return {
     ...booking,
+    amountPaidMinorUnits,
+    amountDueMinorUnits,
+    paymentStatus: derivedPaymentStatus,
     rooms,
     guestCount,
     adults,
