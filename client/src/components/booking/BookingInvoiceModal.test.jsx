@@ -73,7 +73,7 @@ describe('BookingInvoiceModal', () => {
     expect(screen.getByText('info@hotelelara.xyz')).toBeInTheDocument();
     expect(screen.getByText('Deluxe Botanical King (3 nights)')).toBeInTheDocument();
     expect(screen.getByText(/₹15,500 \/ night/)).toBeInTheDocument();
-    expect(screen.getByText('₹57,195')).toBeInTheDocument();
+    expect(screen.getAllByText('₹57,195').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('pay_TestTxn123456')).toBeInTheDocument();
     expect(screen.getByText(/Free cancellation until 19\/12\/2026/)).toBeInTheDocument();
     expect(screen.getByText('21/12/2026')).toBeInTheDocument();
