@@ -5,6 +5,7 @@ import {
   GetCommand,
   PutCommand,
   QueryCommand,
+  ScanCommand,
   TransactWriteCommand,
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb';
@@ -66,6 +67,7 @@ const roomsIndex = environment.dynamodb.roomsIndex;
 const guestBookingsIndex = environment.dynamodb.guestBookingsIndex;
 const adminBookingsIndex = environment.dynamodb.adminBookingsIndex;
 const paymentOrdersIndex = environment.dynamodb.paymentOrdersIndex;
+const emailEventsIndex = environment.dynamodb.emailEventsIndex;
 const pageSize = 100;
 const maxBatchGetAttempts = 5;
 const baseBatchGetRetryDelayMs = 25;
@@ -103,6 +105,19 @@ export class DynamoRepository {
     });
     return result.Table?.TableStatus === 'ACTIVE';
   }
+
+  async putEmailEvent(event) {
+    const idempotencyHash = contactHash(event.idempotencyKey);
+    const eventItem = { ...stripUndefined(event), PK: `EMAIL_EVENT#${event.eventId}`, SK: 'META', ...(event.status === 'PENDING' ? { GSI4PK: 'EMAIL#PENDING', GSI4SK: `${event.availableAt}#${event.eventId}` } : {}) };
+    const lockItem = { PK: `EMAIL_IDEMPOTENCY#${idempotencyHash}`, SK: 'LOCK', eventId: event.eventId, createdAt: event.createdAt };
+    try { await sendDynamoCommand(new TransactWriteCommand({ TransactItems: [{ Put: { TableName: tableName, Item: eventItem, ConditionExpression: 'attribute_not_exists(PK)' } }, { Put: { TableName: tableName, Item: lockItem, ConditionExpression: 'attribute_not_exists(PK)' } }] })); return { duplicate: false, event }; }
+    catch (error) { if (!isConditionalFailure(error)) throw error; const lock = await sendDynamoCommand(new GetCommand({ TableName: tableName, Key: { PK: lockItem.PK, SK: lockItem.SK }, ConsistentRead: true })); if (lock.Item?.eventId) return { duplicate: true, event: await this.getEmailEvent(lock.Item.eventId) }; throw error; }
+  }
+  async getEmailEvent(eventId) { const result = await sendDynamoCommand(new GetCommand({ TableName: tableName, Key: { PK: `EMAIL_EVENT#${eventId}`, SK: 'META' }, ConsistentRead: true })); return result.Item || null; }
+  async listEmailEvents({ statuses = [], availableBefore, limit = 10 } = {}) { const items = []; try { for (const status of statuses) { const result = await sendDynamoCommand(new QueryCommand({ TableName: tableName, IndexName: emailEventsIndex, ScanIndexForward: true, Limit: limit, KeyConditionExpression: 'GSI4PK = :pk AND GSI4SK <= :before', ExpressionAttributeValues: { ':pk': `EMAIL#${status}`, ':before': `${availableBefore || new Date().toISOString()}~` } })); items.push(...(result.Items || [])); } } catch (error) { if (!/backfilling|does not exist/i.test(String(error?.message || ''))) throw error; let ExclusiveStartKey; do { const result = await sendDynamoCommand(new ScanCommand({ TableName: tableName, Limit: Math.max(limit * 5, 50), ExclusiveStartKey, FilterExpression: '#status IN (:pending, :retrying) AND availableAt <= :before', ExpressionAttributeNames: { '#status': 'status' }, ExpressionAttributeValues: { ':pending': 'PENDING', ':retrying': 'RETRYING', ':before': availableBefore || new Date().toISOString() } })); items.push(...(result.Items || [])); ExclusiveStartKey = result.LastEvaluatedKey; } while (ExclusiveStartKey && items.length < limit); } return items.sort((a, b) => String(a.availableAt).localeCompare(String(b.availableAt))).slice(0, limit); }
+  async claimEmailEvent(eventId, workerId, lockedAt) { try { const result = await sendDynamoCommand(new UpdateCommand({ TableName: tableName, Key: { PK: `EMAIL_EVENT#${eventId}`, SK: 'META' }, ReturnValues: 'ALL_NEW', UpdateExpression: 'SET #status = :processing, GSI4PK = :gsi4pk, GSI4SK = :gsi4sk, lockedBy = :worker, lockedAt = :lockedAt, updatedAt = :lockedAt', ConditionExpression: '(#status = :pending OR #status = :retrying) AND availableAt <= :lockedAt', ExpressionAttributeNames: { '#status': 'status' }, ExpressionAttributeValues: { ':processing': 'PROCESSING', ':pending': 'PENDING', ':retrying': 'RETRYING', ':gsi4pk': 'EMAIL#PROCESSING', ':gsi4sk': `${lockedAt}#${eventId}`, ':worker': workerId, ':lockedAt': lockedAt } })); return result.Attributes; } catch (error) { if (isConditionalFailure(error)) return null; throw error; } }
+  async updateEmailEvent(eventId, updates) { const names = {}; const values = {}; const assignments = []; Object.entries(updates).forEach(([key, value], index) => { names[`#field${index}`] = key; values[`:value${index}`] = value; assignments.push(`#field${index} = :value${index}`); }); const terminal = updates.status && !['PENDING', 'RETRYING', 'PROCESSING'].includes(updates.status); if (updates.status === 'PENDING' || updates.status === 'RETRYING' || updates.status === 'PROCESSING') { names['#gsi4pk'] = 'GSI4PK'; names['#gsi4sk'] = 'GSI4SK'; values[':gsi4pk'] = `EMAIL#${updates.status}`; values[':gsi4sk'] = `${updates.availableAt || new Date().toISOString()}#${eventId}`; assignments.push('#gsi4pk = :gsi4pk', '#gsi4sk = :gsi4sk'); } const result = await sendDynamoCommand(new UpdateCommand({ TableName: tableName, Key: { PK: `EMAIL_EVENT#${eventId}`, SK: 'META' }, UpdateExpression: `SET ${assignments.join(', ')}${terminal ? ' REMOVE GSI4PK, GSI4SK' : ''}`, ConditionExpression: 'attribute_exists(PK)', ExpressionAttributeNames: names, ExpressionAttributeValues: values, ReturnValues: 'ALL_NEW' })); return result.Attributes; }
+  async releaseStaleEmailClaims(before) { let items; try { const result = await sendDynamoCommand(new QueryCommand({ TableName: tableName, IndexName: emailEventsIndex, KeyConditionExpression: 'GSI4PK = :pk', ExpressionAttributeValues: { ':pk': 'EMAIL#PROCESSING' } })); items = result.Items || []; } catch (error) { if (!/backfilling|does not exist/i.test(String(error?.message || ''))) throw error; const result = await sendDynamoCommand(new ScanCommand({ TableName: tableName, Limit: 100, FilterExpression: '#status = :processing AND lockedAt < :before', ExpressionAttributeNames: { '#status': 'status' }, ExpressionAttributeValues: { ':processing': 'PROCESSING', ':before': before } })); items = result.Items || []; } let released = 0; for (const event of items) { if (event.lockedAt && event.lockedAt < before) { await this.updateEmailEvent(event.eventId, { status: 'RETRYING', availableAt: new Date().toISOString(), lockedAt: null, lockedBy: null, updatedAt: new Date().toISOString() }); released += 1; } } return released; }
   async listRooms() {
     return queryAll({
       TableName: tableName,
@@ -550,8 +565,8 @@ export class DynamoRepository {
           TableName: tableName,
           Key: { PK: `BOOKING#${bookingId}`, SK: 'META' },
           UpdateExpression: isRazorpay
-            ? `SET #status = :confirmed, paymentStatus = :captured, razorpayPaymentId = :paymentId, razorpayTransactionId = :paymentId, paymentCapturedAt = :capturedAt, updatedAt = :capturedAt${extraSetClauses.length ? `, ${extraSetClauses.join(', ')}` : ''}`
-            : `SET #status = :confirmed, paymentStatus = :simulated, simulatedAt = :simulatedAt, updatedAt = :simulatedAt${extraSetClauses.length ? `, ${extraSetClauses.join(', ')}` : ''} REMOVE paymentFailureCode`,
+            ? `SET #status = :confirmed, paymentStatus = :captured, amountPaidMinorUnits = paymentAmount, amountDueMinorUnits = :zero, razorpayPaymentId = :paymentId, razorpayTransactionId = :paymentId, paymentCapturedAt = :capturedAt, updatedAt = :capturedAt${extraSetClauses.length ? `, ${extraSetClauses.join(', ')}` : ''}`
+            : `SET #status = :confirmed, paymentStatus = :simulated, amountPaidMinorUnits = paymentAmount, amountDueMinorUnits = :zero, simulatedAt = :simulatedAt, updatedAt = :simulatedAt${extraSetClauses.length ? `, ${extraSetClauses.join(', ')}` : ''} REMOVE paymentFailureCode`,
           ConditionExpression: isRazorpay
             ? '#status = :pending AND razorpayOrderId = :orderId AND paymentStatus <> :captured AND holdExpiresAtEpoch > :nowEpoch'
             : `#status = :pending AND ${attemptId ? 'paymentAttemptId = :attemptId AND ' : ''}paymentStatus <> :simulated AND holdExpiresAtEpoch > :nowEpoch`,
@@ -559,6 +574,7 @@ export class DynamoRepository {
           ExpressionAttributeValues: {
             ':confirmed': 'CONFIRMED',
             ':pending': 'PENDING_PAYMENT',
+            ':zero': 0,
             ':nowEpoch': nowEpoch,
             ...(isRazorpay
               ? {

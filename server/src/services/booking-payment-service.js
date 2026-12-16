@@ -25,6 +25,7 @@ import {
   sendBookingModification,
   sendBookingReminder,
 } from './email-service.js';
+import { enqueueEmailEvent } from './email-outbox-service.js';
 import { razorpayService } from './razorpay-service.js';
 
 function nowValues(now) {
@@ -94,6 +95,11 @@ async function notifySafely(sender, message) {
     logger.warn('booking.email_notification_failed', errorFields(error));
     return { status: 'FAILED', error };
   }
+}
+
+async function notifyBooking(repository, eventType, booking, sender = null, payload = {}) {
+  if (sender) return notifySafely(sender, { to: booking.guest?.email, firstName: booking.guest?.firstName, booking, ...payload });
+  return enqueueEmailEvent(repository, { eventType, aggregateType: 'BOOKING', aggregateId: booking.bookingId, userId: booking.userId || booking.userSub, recipientEmail: booking.guest?.email, recipientName: [booking.guest?.firstName, booking.guest?.lastName].filter(Boolean).join(' ') || 'Guest', idempotencyKey: `${eventType}:${booking.bookingId}`, payload: { booking, ...payload }, priority: 'HIGH' });
 }
 
 async function releaseExpiredHolds(repository, booking, nowEpoch) {
@@ -804,7 +810,7 @@ export async function verifyBookingPayment(
   { razorpay_order_id: orderId, razorpay_payment_id: paymentId, razorpay_signature: signature },
   {
     paymentService = razorpayService,
-    emailSender = sendBookingConfirmation,
+    emailSender = null,
     now = Date.now,
   } = {}
 ) {
@@ -940,8 +946,8 @@ export async function verifyBookingPayment(
   }
 
   const normalized = normalizeBookingRecord(result.booking);
-  if (result.transitioned && normalized.guest?.email) {
-    await notifySafely(emailSender, normalized);
+  if (result.transitioned) {
+    await notifyBooking(repository, 'BOOKING_CONFIRMED', normalized, emailSender);
   }
 
   return normalized;
@@ -955,7 +961,7 @@ export async function modifyBooking(
   bookingId,
   userId,
   input,
-  { now = Date.now, emailSender = sendBookingModification } = {}
+  { now = Date.now, emailSender = null } = {}
 ) {
   let booking = await repository.getBooking(bookingId);
   if (!booking || (booking.userId || booking.userSub) !== userId) {
@@ -1073,12 +1079,28 @@ export async function modifyBooking(
     totalPrice: pricing.totalAmount,
     currency: pricing.currency,
     paymentAmount: pricing.paymentAmountMinorUnits,
+    amountPaidMinorUnits: Number.isSafeInteger(booking.amountPaidMinorUnits)
+      ? booking.amountPaidMinorUnits
+      : ['CAPTURED', 'SIMULATED'].includes(booking.paymentStatus)
+        ? Number(booking.paymentAmount || 0)
+        : 0,
+    previousTotalAmount: Number(booking.pricing?.totalAmount ?? booking.totalPrice ?? 0),
+    modificationNotice: 'Booking details are updated.',
     pricing,
     promo,
     cancellationPolicy,
     timeline: nextTimeline,
     updatedAt: nowIso,
   };
+
+  const updatedTotalMinorUnits = pricing.paymentAmountMinorUnits;
+  updatedBooking.amountDueMinorUnits = Math.max(0, updatedTotalMinorUnits - updatedBooking.amountPaidMinorUnits);
+  if (updatedBooking.amountDueMinorUnits === 0) {
+    // Preserve the provider-specific fully-paid status for compatibility.
+    updatedBooking.paymentStatus = booking.paymentStatus === 'SIMULATED' ? 'SIMULATED' : 'CAPTURED';
+  } else {
+    updatedBooking.paymentStatus = updatedBooking.amountPaidMinorUnits > 0 ? 'PARTIALLY_PAID' : booking.paymentStatus;
+  }
 
   const saved = await repository.modifyBooking(bookingId, {
     expectedUpdatedAt: booking.updatedAt,
@@ -1089,12 +1111,8 @@ export async function modifyBooking(
   });
 
   const normalized = normalizeBookingRecord(saved);
-  if (normalized.status === 'CONFIRMED' && normalized.guest?.email) {
-    await notifySafely(emailSender, {
-      to: normalized.guest.email,
-      firstName: normalized.guest.firstName,
-      booking: normalized,
-    });
+  if (normalized.status === 'CONFIRMED') {
+    await notifyBooking(repository, 'BOOKING_MODIFIED', normalized, emailSender);
   }
 
   return normalized;
@@ -1125,6 +1143,17 @@ export async function generateBookingInvoice(
     issuedAt: booking.paymentCapturedAt || booking.simulatedAt || booking.createdAt,
     status: booking.status,
     paymentStatus: booking.paymentStatus,
+    modificationNotice: booking.modificationNotice || null,
+    previousTotalAmount: booking.previousTotalAmount ?? null,
+    paymentSummary: {
+      totalAmount: booking.pricing?.totalAmount ?? booking.totalPrice ?? 0,
+      amountPaid: (booking.amountPaidMinorUnits || 0) / 100,
+      amountDue: (booking.amountDueMinorUnits || 0) / 100,
+      currency: booking.pricing?.currency || booking.currency || 'INR',
+      status: booking.amountDueMinorUnits > 0
+        ? (booking.amountPaidMinorUnits > 0 ? 'Partially Paid' : 'Due')
+        : 'Paid',
+    },
     razorpayTransactionId: transactionId,
     razorpayPaymentId: booking.razorpayPaymentId || null,
     razorpayOrderId: booking.razorpayOrderId || null,
@@ -1330,7 +1359,7 @@ export async function processRazorpayWebhook(
   repository,
   eventId,
   event,
-  { paymentService = razorpayService, emailSender = sendBookingConfirmation, now = Date.now } = {}
+  { paymentService = razorpayService, emailSender = null, now = Date.now } = {}
 ) {
   if (await repository.hasWebhookEvent(eventId)) return { duplicate: true, processed: false };
 
@@ -1420,7 +1449,7 @@ export async function processRazorpayWebhook(
         timelineEvent: confirmedEvent,
       });
       processed = true;
-      if (result.transitioned) await notifySafely(emailSender, normalizeBookingRecord(result.booking));
+      if (result.transitioned) await notifyBooking(repository, 'BOOKING_CONFIRMED', normalizeBookingRecord(result.booking), emailSender);
     } else if (['EXPIRED', 'CANCELLED'].includes(current?.status)) {
       await repository.recordLatePaymentCapture(current.bookingId, {
         orderId: entity.order_id,
