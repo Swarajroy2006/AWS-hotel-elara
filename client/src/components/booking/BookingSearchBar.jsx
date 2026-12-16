@@ -14,6 +14,7 @@ import { ROUTES } from '../../constants/routes.js';
 import { addDaysToISODate, calculateNights, formatCurrency, formatDateDDMMYYYY, formatDateTextDDMMYYYY, getTodayISODate } from '../../utils/formatters.js';
 import DateInput from '../common/DateInput.jsx';
 import Button from '../common/Button.jsx';
+import RazorpayBadge from '../common/RazorpayBadge.jsx';
 import {
   createBooking,
   quoteBooking,
@@ -543,6 +544,9 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
             {quote?.cancellationPolicy?.summary && (
               <p className="text-xs text-green-900">{formatDateTextDDMMYYYY(quote.cancellationPolicy.summary)}</p>
             )}
+            <div className="flex justify-center">
+              <RazorpayBadge />
+            </div>
             <Button
               type="button"
               onClick={handleBooking}
@@ -566,6 +570,9 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
                 minute: '2-digit',
               })}. The booking is not confirmed until Razorpay verifies a captured payment.
             </p>
+            <div className="flex justify-center">
+              <RazorpayBadge />
+            </div>
             <Button
               type="button"
               onClick={handleRetryPayment}

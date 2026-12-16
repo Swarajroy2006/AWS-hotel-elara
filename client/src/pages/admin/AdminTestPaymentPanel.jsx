@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { CurrencyCircleDollarIcon } from '@phosphor-icons/react';
 import Button from '../../components/common/Button.jsx';
+import RazorpayBadge from '../../components/common/RazorpayBadge.jsx';
 import { createAdminTestPaymentOrder, verifyAdminTestPayment } from '../../services/api/adminService.js';
 import { openRazorpayCheckout } from '../../services/payments/razorpayCheckout.js';
 import { getApiErrorMessage } from '../../services/api/request.js';
@@ -138,6 +139,9 @@ function AdminTestPaymentPanel() {
                 Test Mode keys are required. The server verifies each successful payment before it is shown here.
               </p>
             )}
+            <div className="flex justify-start">
+              <RazorpayBadge />
+            </div>
             <Button type="submit" variant="primary" disabled={busy}>
               {busy ? (checkoutOpen ? 'Checkout is open…' : 'Preparing checkout…') : 'Pay'}
             </Button>

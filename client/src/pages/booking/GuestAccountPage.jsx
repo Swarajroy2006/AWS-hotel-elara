@@ -5,6 +5,7 @@ import Button from '../../components/common/Button.jsx';
 import OtpCodeInput from '../../components/common/OtpCodeInput.jsx';
 import LoadingSkeleton from '../../components/admin/LoadingSkeleton.jsx';
 import ConfirmActionDialog from '../../components/admin/ConfirmActionDialog.jsx';
+import RazorpayBadge from '../../components/common/RazorpayBadge.jsx';
 import { ROUTES } from '../../constants/routes.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import {
@@ -555,18 +556,21 @@ function GuestAccountPage() {
 
           <div className="flex flex-wrap items-center gap-2">
             {holdActive && (
-              <button
-                type="button"
-                onClick={() => continuePayment(booking)}
-                disabled={activeBooking === booking.bookingId}
-                className="rounded-lg bg-elara-forest px-4 py-2 font-ui text-sm font-medium text-white transition-colors hover:bg-elara-dark disabled:opacity-60"
-              >
-                {activeBooking === booking.bookingId
-                  ? 'Checkout is open…'
-                  : booking.paymentStatus === 'FAILED'
-                    ? 'Retry payment'
-                    : 'Continue to payment'}
-              </button>
+              <div className="flex flex-col items-start gap-2">
+                <RazorpayBadge />
+                <button
+                  type="button"
+                  onClick={() => continuePayment(booking)}
+                  disabled={activeBooking === booking.bookingId}
+                  className="rounded-lg bg-elara-forest px-4 py-2 font-ui text-sm font-medium text-white transition-colors hover:bg-elara-dark disabled:opacity-60"
+                >
+                  {activeBooking === booking.bookingId
+                    ? 'Checkout is open…'
+                    : booking.paymentStatus === 'FAILED'
+                      ? 'Retry payment'
+                      : 'Continue to payment'}
+                </button>
+              </div>
             )}
             {canModify && (
               <button
