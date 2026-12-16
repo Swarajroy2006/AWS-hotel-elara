@@ -186,7 +186,7 @@ function AboutPage() {
               </a>
             </div>
             <div className="mt-8 flex flex-wrap items-center gap-4 border-t border-elara-ivory/10 pt-5">
-              <ul aria-label="Team 04 members" className="flex items-center pl-1">
+              <ul aria-label="Team members" className="flex items-center pl-1">
                 {TEAM_MEMBERS.map((member) => (
                   <li key={member.rollNumber} className="relative -ml-3 first:ml-0">
                     <img
@@ -295,7 +295,7 @@ function AboutPage() {
       <section id="team-showcase" className="elara-section">
         <div className="elara-container">
           <SectionHeader
-            eyebrow="Team 04"
+            eyebrow="The Team"
             title="Meet Our Team"
             description="Six teammates contributing to the Hotel Elara internship project."
           />

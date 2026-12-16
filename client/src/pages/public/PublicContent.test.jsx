@@ -36,7 +36,7 @@ describe('Public editorial pages', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Amazon Web Services logo' })).toBeInTheDocument();
 
-    const teamPortraits = screen.getByRole('list', { name: 'Team 04 members' });
+    const teamPortraits = screen.getByRole('list', { name: 'Team members' });
     expect(within(teamPortraits).getAllByRole('img')).toHaveLength(6);
     expect(screen.getByRole('link', { name: 'Meet the team' })).toHaveAttribute(
       'href',

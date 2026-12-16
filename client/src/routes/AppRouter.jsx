@@ -57,7 +57,7 @@ const ROUTE_TITLES = [
   [ROUTES.HOME, 'Hotel Elara | Salt Lake City, Kolkata'],
   [ROUTES.ROOMS, 'Rooms & Suites | Hotel Elara'],
   [ROUTES.DINING, 'Veranda Dining | Hotel Elara'],
-  [ROUTES.ABOUT, 'About Team 04 | Hotel Elara'],
+  [ROUTES.ABOUT, 'About Our Team | Hotel Elara'],
   [ROUTES.CONTACT, 'Concierge & Contact | Hotel Elara'],
   [ROUTES.LOGIN, 'Guest Sign In | Hotel Elara'],
   [ROUTES.ADMIN_LOGIN, 'Admin Sign In | Hotel Elara'],

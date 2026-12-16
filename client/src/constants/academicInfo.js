@@ -9,7 +9,7 @@ export const ACADEMIC_PROJECT = {
   subtitle: 'An Amazon Web Services (AWS) internship project focused on cloud computing and web application development.',
   internship: 'AWS Internship Project',
   semester: '5th Semester',
-  team: 'Team 04 – Six Of A Kind',
+  team: 'Six Of A Kind',
   teamSize: 6,
 };
 
