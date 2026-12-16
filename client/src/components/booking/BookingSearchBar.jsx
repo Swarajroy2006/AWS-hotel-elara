@@ -11,7 +11,7 @@ import {
 import { useBookingSearch } from '../../context/BookingSearchContext.jsx';
 import { ROOM_CATEGORIES } from '../../constants/roomCatalog.js';
 import { ROUTES } from '../../constants/routes.js';
-import { addDaysToISODate, calculateNights, formatCurrency, formatDateDDMMYYYY, formatDateTextDDMMYYYY, getTodayISODate } from '../../utils/formatters.js';
+import { addDaysToISODate, calculateNights, formatCurrency, formatDateDDMMYYYY, formatDateTextDDMMYYYY, formatTimeInHotelTimeZone, getTodayISODate } from '../../utils/formatters.js';
 import DateInput from '../common/DateInput.jsx';
 import Button from '../common/Button.jsx';
 import RazorpayBadge from '../common/RazorpayBadge.jsx';
@@ -565,10 +565,7 @@ export function BookingSearchBar({ mode = 'hero', room = null }) {
           <div className="mt-4 space-y-3 rounded-sm border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
             <p>
               Your room hold is active until{' '}
-              {new Date(pendingBooking.holdExpiresAt).toLocaleTimeString([], {
-                hour: 'numeric',
-                minute: '2-digit',
-              })}. The booking is not confirmed until Razorpay verifies a captured payment.
+              {formatTimeInHotelTimeZone(pendingBooking.holdExpiresAt)} IST. The booking is not confirmed until Razorpay verifies a captured payment.
             </p>
             <div className="flex justify-center">
               <RazorpayBadge />

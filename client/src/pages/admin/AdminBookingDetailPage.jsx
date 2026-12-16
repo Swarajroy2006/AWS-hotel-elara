@@ -224,11 +224,11 @@ function AdminBookingDetailPage() {
               <dd>{booking.guestCount} guests</dd>
             </div>
             <div>
-              <dt className="text-xs text-elara-muted">Check-in (UTC)</dt>
+              <dt className="text-xs text-elara-muted">Check-in (Asia/Kolkata)</dt>
               <dd>{formatDateDDMMYYYY(booking.checkIn)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-elara-muted">Check-out (exclusive, UTC)</dt>
+              <dt className="text-xs text-elara-muted">Check-out (exclusive, Asia/Kolkata)</dt>
               <dd>{formatDateDDMMYYYY(booking.checkOut)} ({booking.nightCount} nights)</dd>
             </div>
           </dl>

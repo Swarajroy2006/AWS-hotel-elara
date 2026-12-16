@@ -1,12 +1,31 @@
 import { randomUUID } from 'node:crypto';
 import { AppError } from '../utils/app-error.js';
 import { formatCurrency } from '../utils/currency.js';
+import { HOTEL_TIME_ZONE, getHotelTodayISODate } from '../utils/dates.js';
 
 export const SERVICE_FEE_RATE = 0.05;
 export const GST_STANDARD_RATE = 0.12;
 export const GST_LUXURY_RATE = 0.18;
 export const GST_LUXURY_THRESHOLD_INR = 7500;
 export const FREE_CANCELLATION_HOURS = 48;
+
+function formatHotelDateTime(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  const datePart = new Intl.DateTimeFormat('en-GB', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    timeZone: HOTEL_TIME_ZONE,
+  }).format(date);
+  const timePart = new Intl.DateTimeFormat('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: HOTEL_TIME_ZONE,
+  }).format(date);
+  return `${datePart} ${timePart} IST`;
+}
 
 export const PROMO_CODES = Object.freeze({
   ELARA10: {
@@ -172,7 +191,7 @@ export function calculateBookingPricing({ rooms, nights, promoCode }) {
  * Builds the server-enforced cancellation policy snapshot for a stay.
  */
 export function buildCancellationPolicy({ checkIn, rooms, pricing }) {
-  const checkInMs = new Date(`${checkIn}T00:00:00.000Z`).getTime();
+  const checkInMs = new Date(`${checkIn}T00:00:00.000+05:30`).getTime();
   const freeUntilMs = checkInMs - FREE_CANCELLATION_HOURS * 3600 * 1000;
   const freeCancellationUntil = new Date(freeUntilMs).toISOString();
   const firstNightAmount = Math.min(
@@ -181,11 +200,11 @@ export function buildCancellationPolicy({ checkIn, rooms, pricing }) {
   );
 
   return {
-    timezone: 'UTC',
+    timezone: HOTEL_TIME_ZONE,
     freeCancellationUntil,
     penaltyType: 'FIRST_NIGHT',
     penaltyValue: firstNightAmount,
-    summary: `Free cancellation until ${freeCancellationUntil.slice(0, 10)} 00:00 UTC (${FREE_CANCELLATION_HOURS}h before check-in). Afterwards, a 1-night fee (${formatCurrency(firstNightAmount, 'INR')}) applies. No online cancellation on or after check-in.`,
+    summary: `Free cancellation until ${formatHotelDateTime(freeCancellationUntil)} (${FREE_CANCELLATION_HOURS}h before check-in). Afterwards, a 1-night fee (${formatCurrency(firstNightAmount, 'INR')}) applies. No online cancellation on or after check-in.`,
   };
 }
 
@@ -194,9 +213,9 @@ export function buildCancellationPolicy({ checkIn, rooms, pricing }) {
  */
 export function evaluateCancellation(booking, nowMs = Date.now()) {
   const nowIso = new Date(nowMs).toISOString();
-  const todayUtc = nowIso.slice(0, 10);
+  const todayHotel = getHotelTodayISODate(nowMs);
 
-  if (booking.status === 'CONFIRMED' && booking.checkIn <= todayUtc) {
+  if (booking.status === 'CONFIRMED' && booking.checkIn <= todayHotel) {
     throw new AppError(409, 'A stay that has started cannot be cancelled online.', 'CANCELLATION_CLOSED');
   }
 

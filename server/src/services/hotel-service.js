@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { AppError } from '../utils/app-error.js';
-import { getNights } from '../utils/dates.js';
+import { getHotelTodayISODate, getNights } from '../utils/dates.js';
 import {
   assertS3Configured,
   deleteRoomImage,
@@ -414,7 +414,7 @@ export async function updateAdminBooking(
   if (booking.status !== 'CONFIRMED') {
     throw new AppError(409, 'Only confirmed bookings can be completed.', 'INVALID_BOOKING_TRANSITION');
   }
-  if (booking.checkOut > new Date().toISOString().slice(0, 10)) {
+  if (booking.checkOut > getHotelTodayISODate()) {
     throw new AppError(409, 'A booking cannot be completed before check-out.', 'STAY_NOT_COMPLETED');
   }
   const updated = await repository.setBookingStatus(bookingId, status);
@@ -431,7 +431,7 @@ export async function getDashboardStats(repository) {
     repository.listBookings({ limit: 10000 }),
   ]);
   const activeRooms = rooms.filter((room) => room.status === 'ACTIVE');
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getHotelTodayISODate();
   const occupiedRoomIds = new Set(
     bookings
       .filter(

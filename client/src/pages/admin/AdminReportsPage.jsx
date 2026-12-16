@@ -6,7 +6,7 @@ import EmptyState from '../../components/admin/EmptyState.jsx';
 import ErrorState from '../../components/admin/ErrorState.jsx';
 import LoadingSkeleton from '../../components/admin/LoadingSkeleton.jsx';
 import { getAdminRevenueReport, getAdminRooms } from '../../services/api/adminService.js';
-import { formatCurrency, formatDateDDMMYYYY } from '../../utils/formatters.js';
+import { formatCurrency, formatDateDDMMYYYY, getTodayISODate } from '../../utils/formatters.js';
 
 function addDays(dateStr, days) {
   const d = new Date(`${dateStr}T00:00:00.000Z`);
@@ -16,7 +16,7 @@ function addDays(dateStr, days) {
 
 function AdminReportsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const todayUtc = new Date().toISOString().slice(0, 10);
+  const todayUtc = getTodayISODate();
   const from = searchParams.get('from') || addDays(todayUtc, -29);
   const to = searchParams.get('to') || addDays(todayUtc, 1);
   const groupBy = searchParams.get('groupBy') || 'day';
@@ -99,7 +99,7 @@ function AdminReportsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="font-ui text-sm font-medium text-elara-gold">Financial reporting (UTC)</p>
+        <p className="font-ui text-sm font-medium text-elara-gold">Financial reporting (Asia/Kolkata)</p>
         <h2 className="font-display text-3xl text-elara-dark">Revenue report</h2>
       </div>
 

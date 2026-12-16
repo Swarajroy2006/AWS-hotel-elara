@@ -34,7 +34,7 @@ import {
   uploadProfilePhoto,
   removeProfilePhoto,
 } from '../../services/api/authService.js';
-import { formatCurrency, formatDateDDMMYYYY, getTodayISODate } from '../../utils/formatters.js';
+import { formatCurrency, formatDateDDMMYYYY, formatTimeInHotelTimeZone, getTodayISODate } from '../../utils/formatters.js';
 
 const today = () => getTodayISODate('Asia/Kolkata');
 const formatDate = formatDateDDMMYYYY;
@@ -613,7 +613,7 @@ function GuestAccountPage() {
         {holdActive && booking.paymentStatus === 'FAILED' && (
           <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
             Last payment attempt failed. Your room hold remains active until{' '}
-            {new Date(booking.holdExpiresAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.
+            {formatTimeInHotelTimeZone(booking.holdExpiresAt)} IST.
             Click &ldquo;Retry payment&rdquo; to start a fresh attempt.
           </p>
         )}

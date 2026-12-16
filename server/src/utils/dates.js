@@ -1,6 +1,7 @@
 import { AppError } from './app-error.js';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+export const HOTEL_TIME_ZONE = 'Asia/Kolkata';
 
 function isValidCalendarDate(year, month, day) {
   if (
@@ -52,6 +53,18 @@ export function formatDateTextDDMMYYYY(value) {
   ));
 }
 
+/** Returns the hotel's current calendar date as YYYY-MM-DD. */
+export function getHotelTodayISODate(nowMs = Date.now()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: HOTEL_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date(nowMs));
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
 export function getNights(checkIn, checkOut) {
   if (
     typeof checkIn !== 'string' ||
@@ -73,7 +86,7 @@ export function getNights(checkIn, checkOut) {
     throw new AppError(400, 'Check-in and check-out must be valid calendar dates.', 'INVALID_DATES');
   }
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getHotelTodayISODate();
   if (checkIn <= today) {
     throw new AppError(400, 'Check-in must be a future date.', 'CHECK_IN_NOT_FUTURE');
   }

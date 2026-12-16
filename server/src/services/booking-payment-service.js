@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { environment } from '../config/environment.js';
 import { AppError } from '../utils/app-error.js';
-import { getNights } from '../utils/dates.js';
+import { getHotelTodayISODate, getNights } from '../utils/dates.js';
 import { normalizeRoomPrice } from '../utils/currency.js';
 import { errorFields, logger } from '../utils/logger.js';
 import { getRequestId } from '../observability/request-context.js';
@@ -969,7 +969,7 @@ export async function modifyBooking(
   }
 
   const { nowEpoch, nowIso } = nowValues(now);
-  const todayUtc = nowIso.slice(0, 10);
+  const todayUtc = getHotelTodayISODate(now());
 
   if (booking.status === 'PENDING_PAYMENT') {
     booking = await releaseExpiredHolds(repository, booking, nowEpoch);

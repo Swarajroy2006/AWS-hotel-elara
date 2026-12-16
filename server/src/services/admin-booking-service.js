@@ -6,6 +6,7 @@ import { sendBookingCancellation, sendBookingStatusUpdate } from './email-servic
 import { defaultRefundProvider } from './refund-provider.js';
 import { errorFields, logger } from '../utils/logger.js';
 import { getBookingRoomNights, normalizeBookingRecord } from './booking-domain.js';
+import { getHotelTodayISODate } from '../utils/dates.js';
 
 async function notifySafely(sender, message) {
   try {
@@ -185,7 +186,7 @@ export async function checkInAdminBooking(
 
   const nowMs = now();
   const nowIso = new Date(nowMs).toISOString();
-  const todayUtc = nowIso.slice(0, 10);
+  const todayUtc = getHotelTodayISODate(now());
 
   if (todayUtc >= booking.checkOut) {
     throw new AppError(
@@ -271,7 +272,7 @@ export async function checkOutAdminBooking(
 
   const nowMs = now();
   const nowIso = new Date(nowMs).toISOString();
-  const todayUtc = nowIso.slice(0, 10);
+  const todayUtc = getHotelTodayISODate(now());
 
   if (booking.checkedInAt && nowIso < booking.checkedInAt) {
     throw new AppError(409, 'Check-out cannot occur before check-in.', 'CHECK_OUT_NOT_ALLOWED');
@@ -361,7 +362,7 @@ export async function cancelAdminBookingService(
   }
 
   const nowIso = new Date(now()).toISOString();
-  const todayUtc = nowIso.slice(0, 10);
+  const todayUtc = getHotelTodayISODate(now());
   const allNights = getBookingRoomNights(booking);
   const nightsToRelease =
     booking.status === 'CHECKED_IN'

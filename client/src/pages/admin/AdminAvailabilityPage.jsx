@@ -8,7 +8,7 @@ import ErrorState from '../../components/admin/ErrorState.jsx';
 import LoadingSkeleton from '../../components/admin/LoadingSkeleton.jsx';
 import { ROUTES } from '../../constants/routes.js';
 import { getAdminAvailability, getAdminRooms } from '../../services/api/adminService.js';
-import { formatDateDDMMYYYY } from '../../utils/formatters.js';
+import { formatDateDDMMYYYY, getTodayISODate } from '../../utils/formatters.js';
 
 const CELL_STYLES = {
   AVAILABLE: 'border-emerald-200 bg-emerald-50 text-emerald-900',
@@ -34,7 +34,7 @@ function addDays(dateStr, days) {
 
 function AdminAvailabilityPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const todayUtc = new Date().toISOString().slice(0, 10);
+  const todayUtc = getTodayISODate();
   const from = searchParams.get('from') || todayUtc;
   const to = searchParams.get('to') || addDays(from, 14);
   const roomId = searchParams.get('roomId') || '';
@@ -83,7 +83,7 @@ function AdminAvailabilityPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="font-ui text-sm font-medium text-elara-gold">Inventory calendar (UTC)</p>
+          <p className="font-ui text-sm font-medium text-elara-gold">Inventory calendar (Asia/Kolkata)</p>
           <h2 className="font-display text-3xl text-elara-dark">Room availability</h2>
         </div>
         <div className="flex flex-wrap gap-2">

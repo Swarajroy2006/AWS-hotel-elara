@@ -56,7 +56,7 @@ const sampleInvoice = {
     ],
   },
   cancellationPolicy: {
-    summary: 'Free cancellation until 2026-12-19 00:00 UTC (48h before check-in).',
+    summary: 'Free cancellation until 19/12/2026 00:00 IST (48h before check-in).',
   },
 };
 

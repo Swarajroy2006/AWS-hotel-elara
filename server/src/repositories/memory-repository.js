@@ -8,6 +8,7 @@ import {
 } from '../utils/admin-booking-query.js';
 import { decodeCursor, encodeCursor } from '../utils/pagination.js';
 import { createTimelineEvent, getBookingRoomNights } from '../services/booking-domain.js';
+import { getHotelTodayISODate } from '../utils/dates.js';
 
 function normalizeRoomNightsInput(booking, nightsOrRoomNights = []) {
   return nightsOrRoomNights.map((item) =>
@@ -921,7 +922,7 @@ export class MemoryRepository {
     ) {
       throw new AppError(409, 'The payment hold has expired.', 'PAYMENT_HOLD_EXPIRED');
     }
-    if (expectedStatus === 'CONFIRMED' && booking.checkIn <= new Date().toISOString().slice(0, 10)) {
+    if (expectedStatus === 'CONFIRMED' && booking.checkIn <= getHotelTodayISODate()) {
       throw new AppError(409, 'A stay that has started cannot be cancelled online.', 'CANCELLATION_CLOSED');
     }
 
@@ -1020,7 +1021,7 @@ export class MemoryRepository {
     if (booking.status !== 'CONFIRMED' || status !== 'COMPLETED') {
       throw new AppError(409, 'This booking status transition is not permitted.', 'INVALID_BOOKING_TRANSITION');
     }
-    if (booking.checkOut > new Date().toISOString().slice(0, 10)) {
+    if (booking.checkOut > getHotelTodayISODate()) {
       throw new AppError(409, 'A booking cannot be completed before check-out.', 'STAY_NOT_COMPLETED');
     }
     booking.status = status;

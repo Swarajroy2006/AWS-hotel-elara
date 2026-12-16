@@ -1,4 +1,5 @@
 import { AppError } from '../utils/app-error.js';
+import { getHotelTodayISODate, HOTEL_TIME_ZONE } from '../utils/dates.js';
 
 function addUtcDays(dateStr, days) {
   const d = new Date(`${dateStr}T00:00:00.000Z`);
@@ -31,7 +32,7 @@ function isoWeekKey(dateStr) {
 export async function getAdminAvailabilityCalendar(repository, query = {}, { now = Date.now } = {}) {
   const nowMs = now();
   const nowEpoch = Math.floor(nowMs / 1000);
-  const todayUtc = new Date(nowMs).toISOString().slice(0, 10);
+  const todayUtc = getHotelTodayISODate(nowMs);
   const from = query.from || todayUtc;
   const to = query.to || addUtcDays(from, 14);
   const nights = enumerateUtcDates(from, to, 60);
@@ -133,7 +134,7 @@ export async function getAdminAvailabilityCalendar(repository, query = {}, { now
       from,
       to,
       nights,
-      timezone: 'UTC',
+      timezone: HOTEL_TIME_ZONE,
       checkoutExclusive: true,
     },
     rooms,
@@ -143,7 +144,7 @@ export async function getAdminAvailabilityCalendar(repository, query = {}, { now
 export async function getExpandedDashboardStats(repository, query = {}, { now = Date.now } = {}) {
   const nowMs = now();
   const nowEpoch = Math.floor(nowMs / 1000);
-  const todayUtc = new Date(nowMs).toISOString().slice(0, 10);
+  const todayUtc = getHotelTodayISODate(nowMs);
   const from = query.from || addUtcDays(todayUtc, -6);
   const to = query.to || addUtcDays(todayUtc, 8);
   const trendDates = enumerateUtcDates(from, to, 90);
@@ -284,7 +285,7 @@ export async function getExpandedDashboardStats(repository, query = {}, { now = 
     roomUtilization,
     occupancyTrend,
     recentBookings: bookings.slice(0, 8),
-    range: { from, to, today: todayUtc, timezone: 'UTC' },
+    range: { from, to, today: todayUtc, timezone: HOTEL_TIME_ZONE },
     paymentSimulationEnabled: true,
   };
 }
@@ -306,7 +307,7 @@ const CAPTURED_PAYMENT_STATUSES = new Set([
 ]);
 
 export async function getAdminRevenueReport(repository, query = {}, { now = Date.now } = {}) {
-  const todayUtc = new Date(now()).toISOString().slice(0, 10);
+  const todayUtc = getHotelTodayISODate(now());
   const from = query.from || addUtcDays(todayUtc, -29);
   const to = query.to || addUtcDays(todayUtc, 1);
   const dates = enumerateUtcDates(from, to, 366);
@@ -382,7 +383,7 @@ export async function getAdminRevenueReport(repository, query = {}, { now = Date
   const averageDailyRatePaise = totalNights > 0 ? Math.round(grossBookedPaise / totalNights) : 0;
 
   return {
-    range: { from, to, days: dates.length, timezone: 'UTC', checkoutExclusive: true },
+    range: { from, to, days: dates.length, timezone: HOTEL_TIME_ZONE, checkoutExclusive: true },
     groupBy,
     currency: 'INR',
     summary: {

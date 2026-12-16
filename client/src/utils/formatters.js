@@ -14,6 +14,7 @@ export function formatCurrency(amount, currency = 'INR') {
 const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const ISO_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/i;
 const DAY_FIRST_DATE_PATTERN = /^(\d{2})\/(\d{2})\/(\d{4})$/;
+export const HOTEL_TIME_ZONE = 'Asia/Kolkata';
 
 export function isValidCalendarDate(year, month, day) {
   if (
@@ -93,7 +94,7 @@ export function formatDateDDMMYYYY(value, fallback = '—') {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
-    timeZone: 'Asia/Kolkata',
+    timeZone: HOTEL_TIME_ZONE,
   }).format(parsed);
 }
 
@@ -111,7 +112,20 @@ export function formatDateTimeDDMMYYYY(value, fallback = '—') {
     hour: '2-digit',
     minute: '2-digit',
     hour12: true,
-    timeZone: 'Asia/Kolkata',
+    timeZone: HOTEL_TIME_ZONE,
+  }).format(parsed);
+}
+
+/** Formats a timestamp as hotel-local time in 12-hour HH:MM AM/PM style. */
+export function formatTimeInHotelTimeZone(value, fallback = '—') {
+  if (!value) return fallback;
+  const parsed = typeof value === 'string' ? new Date(value) : value;
+  if (!(parsed instanceof Date) || Number.isNaN(parsed.getTime())) return fallback;
+  return new Intl.DateTimeFormat('en-IN', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+    timeZone: HOTEL_TIME_ZONE,
   }).format(parsed);
 }
 
@@ -142,7 +156,7 @@ export function addDaysToISODate(value, days) {
 }
 
 /** Returns the current calendar date in the supplied time zone as YYYY-MM-DD. */
-export function getTodayISODate(timeZone = 'Asia/Kolkata') {
+export function getTodayISODate(timeZone = HOTEL_TIME_ZONE) {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone,
     year: 'numeric',
